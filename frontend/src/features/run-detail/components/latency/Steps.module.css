@@ -30,6 +30,7 @@
 /* Export: the right end of the toolbar, as the CSV button of the Items bar. */
 .toolsEnd {
   display: inline-flex;
+  gap: var(--space-sm);
   margin-inline-start: auto;
 }
 
@@ -37,12 +38,15 @@
   overflow-x: auto;
 }
 
+/* r24 QA: the plot column keeps --plot-min (room for four or five axis labels) on both pages; a narrower card
+   scrolls the table instead of squeezing the plot. */
 .table {
-  --cols: minmax(300px, 380px) minmax(0, 1fr) 96px 112px 116px 76px;
+  --plot-min: 200px;
+  --cols: minmax(300px, 380px) minmax(var(--plot-min), 1fr) 96px 112px 116px 76px;
 
   display: flex;
   flex-direction: column;
-  min-width: 760px;
+  min-width: calc(700px + var(--plot-min));
 }
 
 .row {
@@ -168,6 +172,11 @@
 
 .ticks span:first-child {
   transform: translate(0, -50%);
+}
+
+/* r24 QA: the last label ends at the plot's end instead of passing into the next column (fitTicks counts on it). */
+.ticks span:last-child:not(:first-child) {
+  transform: translate(-100%, -50%);
 }
 
 .label {

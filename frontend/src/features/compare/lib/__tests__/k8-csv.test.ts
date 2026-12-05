@@ -1,6 +1,6 @@
 /** K8 (C210): CSV presets and the change-vs-baseline column. */
 import { describe, expect, it } from 'vitest';
-import { buildCompareCsv, discoverExportColumns, exportCell, presetKeys } from '../csv';
+import { buildCompareCsv, csvScopeText, discoverExportColumns, exportCell, presetKeys } from '../csv';
 import { buildCompareModel } from '../model';
 import { makePayload } from './fixtures';
 
@@ -51,5 +51,15 @@ describe('the CSV export (C210)', () => {
       { key: 'run:1:quality_score', label: 'quality score', checked: true },
     ]);
     expect(csv.split('\n')[0]).toContain('run-cand / quality score');
+  });
+});
+
+describe('csvScopeText (r24 QA)', () => {
+  it('says "N items" with no filter and "shown of total (filtered)" with one', () => {
+    expect(csvScopeText(12, 12, false, 5, 'runs')).toBe('12 items across 5 runs');
+    expect(csvScopeText(4, 12, true, 5, 'runs')).toBe('4 of 12 items (filtered) across 5 runs');
+    // a filter that keeps every item still says it is filtered
+    expect(csvScopeText(12, 12, true, 2, 'passes')).toBe('12 of 12 items (filtered) across 2 passes');
+    expect(csvScopeText(1, 1, false, 2, 'runs')).toBe('1 item across 2 runs');
   });
 });

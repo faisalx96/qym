@@ -3,8 +3,10 @@
 A task worker hands a finished output to the metric queue and immediately
 takes the next item; metric workers (``metric_concurrency`` /
 ``QYM_METRIC_CONCURRENCY``) score the outputs. These tests pin that tasks are
-never blocked by metrics, that metric concurrency is bounded, and that
-results, progress, checkpoints and repeat passes still come out complete.
+never blocked by metrics inside a pass, that metric concurrency is bounded,
+that results, progress, checkpoints and repeat passes still come out
+complete, and that repeat passes are strictly sequential: pass n+1 starts no
+task until every item of pass n is scored (the scoring gate).
 """
 
 from __future__ import annotations
@@ -520,11 +522,12 @@ def test_eval_span_context_moves_from_task_worker_to_metric_worker():
     }
 
 
-def test_stuck_metric_never_stalls_tasks_across_passes():
-    """A metric stuck on pass 1 must not hold up pass 2's (or any) tasks.
+def test_stuck_metric_holds_the_next_pass_but_not_its_own_tasks():
+    """A metric stuck on pass 1 holds up pass 2, never pass 1's own tasks.
 
-    Task execution and scoring are fully independent queues: the pass
-    barrier gates tasks only, scoring drains on its own.
+    Inside a pass task execution and scoring are independent queues (every
+    task of pass 1 runs while its first metric is stuck); between passes the
+    scoring gate holds pass 2 until pass 1 is scored.
     """
     recorder = _Recorder()
     # Built inside the loop: on Python 3.9 an asyncio.Event binds to the loop current at creation.
@@ -537,7 +540,7 @@ def test_stuck_metric_never_stalls_tasks_across_passes():
         return question
 
     async def sticky(output: str, expected: str) -> float:
-        # First scored item of the run blocks until every task has run.
+        # First scored item of the run blocks until the test releases it.
         if not seen["passes"]:
             seen["passes"].add("blocked")
             await release["event"].wait()
@@ -555,13 +558,17 @@ def test_stuck_metric_never_stalls_tasks_across_passes():
     async def _go():
         release["event"] = asyncio.Event()
         run = asyncio.create_task(evaluator.arun(show_tui=False, auto_save=False))
-        # All 9 task executions (3 items x 3 passes) finish while the first
-        # metric is still stuck.
+        # The 3 tasks of pass 1 finish while the first metric is stuck...
         deadline = time.monotonic() + 5.0
-        while len(task_calls) < 9 and time.monotonic() < deadline:
+        while len(task_calls) < 3 and time.monotonic() < deadline:
             await asyncio.sleep(0.01)
-        assert len(task_calls) == 9, task_calls
+        assert len(task_calls) == 3, task_calls
+        # ...and pass 2 starts no task while pass 1 is not scored.
+        for _ in range(20):
+            await asyncio.sleep(0.01)
+        assert len(task_calls) == 3, task_calls
         assert not recorder.completed  # nothing scored yet
+        assert not recorder.passes
         release["event"].set()
         return await asyncio.wait_for(run, 10.0)
 
@@ -573,3 +580,250 @@ def test_stuck_metric_never_stalls_tasks_across_passes():
             assert entry.get("pass_number", pass_number) == pass_number
     assert [p["pass_number"] for p in recorder.passes] == [1, 2, 3]
     assert all(p["metrics"] for p in recorder.passes)
+
+
+# --------------------------------------------------------------- pass gate
+
+
+def _pass_counter():
+    """Ground-truth pass number of a task call: the n-th call for an input."""
+    calls: Dict[str, int] = {}
+
+    def _next(question: str) -> int:
+        calls[question] = calls.get(question, 0) + 1
+        return calls[question]
+
+    return _next
+
+
+class _PassLog(EvaluationObserver):
+    def __init__(self, log: List[tuple]) -> None:
+        self.log = log
+
+    def on_pass_completed(self, *, pass_number, **kwargs) -> None:
+        self.log.append(("pass_completed", pass_number, time.monotonic()))
+
+
+def test_next_pass_starts_only_after_the_previous_pass_is_scored():
+    """With a slow metric, no task of pass n+1 starts before pass n is scored."""
+    log: List[tuple] = []  # (event, pass, monotonic time), in event order
+    next_pass = _pass_counter()
+
+    async def task(question: str) -> str:
+        p = next_pass(question)
+        log.append(("task_start", p, time.monotonic()))
+        await asyncio.sleep(0.001)
+        return f"{question}|{p}"
+
+    async def slow_metric(output: str) -> float:
+        await asyncio.sleep(0.02)
+        log.append(("scored", int(output.split("|")[1]), time.monotonic()))
+        return 1.0
+
+    evaluator = Evaluator(
+        task=task,
+        dataset=_Dataset(6),
+        metrics=[slow_metric],
+        observer=_PassLog(log),
+        samples=3,
+        config=_config(max_concurrency=3, metric_concurrency=1),
+    )
+    result = _run(evaluator)
+
+    def _positions(event: str, p: int) -> List[int]:
+        return [i for i, ev in enumerate(log) if ev[0] == event and ev[1] == p]
+
+    for p in (1, 2):
+        last_scored = max(_positions("scored", p))
+        (completed,) = _positions("pass_completed", p)
+        first_next_task = min(_positions("task_start", p + 1))
+        assert last_scored < completed < first_next_task, log
+        assert log[last_scored][2] <= log[first_next_task][2]
+    assert [ev[1] for ev in log if ev[0] == "pass_completed"] == [1, 2, 3]
+    assert sum(1 for ev in log if ev[0] == "scored") == 18
+    for entries in result.passes.values():
+        assert sorted(entries) == [1, 2, 3]
+
+
+def test_tasks_of_a_pass_never_wait_on_its_metrics():
+    """Inside a pass every metric waits for ALL tasks of that pass.
+
+    With one task worker this deadlocks (and times out) if a task waited on
+    a metric; with the gate only between passes it completes.
+    """
+    n = 4
+    next_pass = _pass_counter()
+    ran: Dict[int, int] = {1: 0, 2: 0}
+
+    async def task(question: str) -> str:
+        p = next_pass(question)
+        ran[p] += 1
+        return f"{question}|{p}"
+
+    async def waits_for_its_pass(output: str) -> float:
+        p = int(output.split("|")[1])
+        while ran[p] < n:
+            await asyncio.sleep(0.005)
+        return 1.0
+
+    evaluator = Evaluator(
+        task=task,
+        dataset=_Dataset(n),
+        metrics=[waits_for_its_pass],
+        samples=2,
+        config=_config(max_concurrency=1, metric_concurrency=n, metric_timeout=10),
+    )
+    result = _run(evaluator, timeout=15.0)
+
+    assert ran == {1: n, 2: n}
+    for entries in result.passes.values():
+        assert sorted(entries) == [1, 2]
+        assert all(e["scores"]["waits_for_its_pass"] == 1.0 for e in entries.values())
+
+
+@pytest.mark.parametrize("failing_pass", [1, 2])
+def test_a_pass_whose_tasks_all_fail_still_opens_the_gate(failing_pass):
+    recorder = _Recorder()
+    next_pass = _pass_counter()
+
+    async def task(question: str) -> str:
+        if next_pass(question) == failing_pass:
+            raise RuntimeError("pass down")
+        return question
+
+    async def slow_metric(output: str) -> float:
+        await asyncio.sleep(0.01)
+        return 1.0
+
+    evaluator = Evaluator(
+        task=task,
+        dataset=_Dataset(3),
+        metrics=[slow_metric],
+        observer=recorder,
+        samples=3,
+        config=_config(max_concurrency=2, metric_concurrency=1),
+    )
+    result = _run(evaluator, timeout=10.0)
+
+    assert [p["pass_number"] for p in recorder.passes] == [1, 2, 3]
+    for entries in result.passes.values():
+        assert sorted(entries) == [1, 2, 3]
+        for p, entry in entries.items():
+            assert ("error" in entry) == (p == failing_pass)
+
+
+def test_graceful_stop_during_the_scoring_gate_ends_the_run():
+    """A stop while pass 1 is being scored: pass 1 is scored, pass 2 never runs."""
+    started: List[str] = []
+    stop = {"flag": False, "scored": 0}
+
+    async def task(question: str) -> str:
+        started.append(question)
+        return question
+
+    async def slow_metric(output: str) -> float:
+        stop["scored"] += 1
+        if stop["scored"] == 2:  # every task of pass 1 ran long before this
+            stop["flag"] = True
+        await asyncio.sleep(0.02)
+        return 1.0
+
+    evaluator = Evaluator(
+        task=task,
+        dataset=_Dataset(4),
+        metrics=[slow_metric],
+        samples=3,
+        config=_config(max_concurrency=4, metric_concurrency=1),
+    )
+    evaluator.config.should_stop = lambda: stop["flag"]
+
+    result = _run(evaluator, timeout=10.0)
+
+    assert result.interrupted
+    assert sorted(started) == ["q0", "q1", "q2", "q3"]  # no pass-2 task
+    for entries in result.passes.values():
+        assert sorted(entries) == [1]
+        assert entries[1]["scores"]["slow_metric"] == 1.0
+
+
+def test_cancel_during_the_scoring_gate_ends_the_run():
+    """Cancelling while the gate waits on a stuck metric ends the run promptly."""
+    failed: List[int] = []
+    started: List[str] = []
+
+    class _Failures(EvaluationObserver):
+        def on_item_error(self, *, item_index, error, **kwargs):
+            failed.append(item_index)
+
+    async def task(question: str) -> str:
+        started.append(question)
+        return question
+
+    async def stuck_metric(output: str) -> float:
+        await asyncio.sleep(30)
+        return 1.0
+
+    evaluator = Evaluator(
+        task=task,
+        dataset=_Dataset(3),
+        metrics=[stuck_metric],
+        observer=_Failures(),
+        samples=2,
+        config=_config(
+            max_concurrency=3,
+            metric_concurrency=1,
+            metric_timeout=None,
+            interrupt_grace_seconds=0.1,
+        ),
+    )
+
+    async def _go():
+        run = asyncio.ensure_future(evaluator.arun(show_tui=False, auto_save=False))
+        deadline = time.monotonic() + 5.0
+        while len(started) < 3 and time.monotonic() < deadline:
+            await asyncio.sleep(0.01)
+        await asyncio.sleep(0.1)  # pass 1's tasks ran; the gate is waiting
+        assert len(started) == 3
+        run.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(run, 5.0)
+
+    asyncio.run(_go())
+    assert len(started) == 3  # pass 2 never started
+    # The stuck item and the two queued behind it are reported, none lost.
+    assert sorted(failed) == [0, 1, 2]
+
+
+def test_dead_metric_worker_fails_the_run_instead_of_hanging(monkeypatch):
+    """An item a metric worker dies on is never recorded: the gate must not wait for it."""
+    import qym.core.evaluator as evaluator_module
+
+    real = evaluator_module.serialize_checkpoint_row
+    calls = {"n": 0}
+
+    def explodes_once(**kwargs):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("recording exploded")
+        return real(**kwargs)
+
+    monkeypatch.setattr(evaluator_module, "serialize_checkpoint_row", explodes_once)
+    started: List[str] = []
+
+    async def task(question: str) -> str:
+        started.append(question)
+        return question
+
+    async def metric(output: str) -> float:
+        return 1.0
+
+    evaluator = Evaluator(
+        task=task,
+        dataset=_Dataset(3),
+        metrics=[metric],
+        samples=2,
+        config=_config(max_concurrency=3, metric_concurrency=2),
+    )
+    with pytest.raises(RuntimeError, match="recording exploded"):
+        _run(evaluator, timeout=10.0)
+    assert len(started) == 3  # pass 2 never started

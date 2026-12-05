@@ -1,6 +1,6 @@
 /**
- * Compare behaviours of test_performance_views_browser.py (step latency lanes per compared
- * column; a slow superseded search never replaces the newest results).
+ * Compare behaviours of test_performance_views_browser.py (step timings: one run read and one
+ * line per traced compared column; a slow superseded search never replaces the newest results).
  */
 import { expect, test, type Route } from '@playwright/test';
 import { compareUrl, client, expectShown, seedScenario, urlParams, waitLoaded, goSection } from './support';
@@ -28,18 +28,22 @@ const group = (ms: number) => ({
   p95_ms: ms,
 });
 
-test('the Steps tab shows one lane per compared run, with the change against the baseline', async ({
+test('the Steps section is the run page Step timings: each traced column reads its own run, one line per column', async ({
   page,
 }) => {
   const { base, a } = seed.runs;
-  const requests: string[] = [];
+  // Round 18: the section's presence is still the pooled group_by=ref read; the lines are one run read per traced column.
+  const pooled: string[] = [];
+  const perRun: string[] = [];
   await page.route(/\/api\/runs\/step-latency\?/, (route: Route) => {
-    requests.push(route.request().url());
-    const refs = new URL(route.request().url()).searchParams.get('run_ids')!.split(',');
+    const url = new URL(route.request().url());
+    const refs = url.searchParams.get('run_ids')!.split(',');
+    if (url.searchParams.get('group_by') === 'ref') pooled.push(route.request().url());
+    else perRun.push(route.request().url());
     route.fulfill({
       json: {
         run_ids: refs,
-        rollup: 'name',
+        rollup: url.searchParams.get('rollup'),
         passes: [],
         trace_count: refs.length,
         groups: [group(100)],
@@ -50,26 +54,28 @@ test('the Steps tab shows one lane per compared run, with the change against the
   await page.goto(compareUrl([traced, base, a]));
   await waitLoaded(page);
   await goSection(page, 'Steps');
-  // One pooled request carries every lane (group_by=ref) and the columns in order.
-  await expect.poll(() => requests.length).toBe(1);
-  const q = new URL(requests[0]!).searchParams;
-  expect(q.get('group_by')).toBe('ref');
-  expect(q.get('run_ids')!.split(',')).toEqual([traced, base, a]);
-  const table = page.getByRole('region', { name: 'Step latency' });
-  await expect(table.getByRole('columnheader')).toHaveCount(4); // Step + one per run
+  await expect.poll(() => pooled.length).toBe(1);
+  // Only the traced run has spans: one read, of that run alone (its own pass and items).
+  await expect.poll(() => perRun.length).toBe(1);
+  const q = new URL(perRun[0]!).searchParams;
+  expect(q.get('run_ids')).toBe(traced);
+  expect(q.get('group_by')).toBeNull();
+  const card = page.locator('[data-part="step-timings"]');
+  await expect(card.getByRole('toolbar', { name: 'Step timings view' })).toBeVisible();
+  const table = card.getByRole('table');
   await expect(table.getByRole('rowheader', { name: /lookup/ })).toBeVisible();
-  await expect(table.getByRole('cell').nth(0)).toContainText('100ms');
-  await expect(table.getByRole('cell').nth(1)).toContainText('150ms');
-  await expect(table.getByRole('cell').nth(1)).toContainText('+50%');
-  // Removing a column re-requests only the remaining lanes.
+  await expect(table.getByRole('rowgroup').first()).toContainText('100ms');
+  // The columns with no traces are named under the table.
+  await expect(card).toContainText('No traces:');
+  // Removing a column does not read the remaining columns again.
   await page
     .getByRole('button', { name: /^Remove / })
     .last()
     .click();
   await expect.poll(() => urlParams(page).getAll('runs')).toEqual([traced, base]);
   await goSection(page, 'Steps');
-  await expect.poll(() => requests.length).toBe(2);
-  expect(new URL(requests[1]!).searchParams.get('run_ids')!.split(',')).toEqual([traced, base]);
+  await expect.poll(() => pooled.length).toBe(2);
+  expect(perRun).toHaveLength(1);
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 

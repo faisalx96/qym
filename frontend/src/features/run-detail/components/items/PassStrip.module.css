@@ -1,0 +1,55 @@
+/* The Status of an item with many passes (r27, D7b): one segment per pass in its status look; rule in lib/passStrip.ts. */
+
+/* Starts at the cell's start edge, as the single-pass status tag does, centred on the row's middle line. */
+.strip {
+  /* as wide as 12 fixed segments: the strip keeps one width from 12 passes up */
+  --strip-width: calc(12 * 6px + 11 * 2px);
+
+  display: inline-grid;
+  grid-template-rows: repeat(var(--strip-rows), minmax(0, 1fr));
+  gap: 1px;
+  vertical-align: middle;
+  max-inline-size: 100%;
+  overflow: hidden;
+  block-size: max(14px, calc(var(--strip-rows) * 5px - 1px));
+}
+
+/* up to 12 passes: one 6px segment per pass, 2px apart */
+.strip[data-fit='fixed'] {
+  grid-template-columns: repeat(var(--strip-cols), 6px);
+  column-gap: 2px;
+}
+
+/* 13 passes and more: the segments share the strip's width, on up to 4 lines */
+.strip[data-fit='fill'] {
+  grid-template-columns: repeat(var(--strip-cols), minmax(0, 1fr));
+  inline-size: var(--strip-width);
+}
+
+/* One look per outcome (lib/passStrip.ts `stripTone`). With no word the colour is the cue, so an error is never the
+   fail red: it takes the score's ⚠ error marker colour. A lost pass is hollow, so it is not the error's filled amber. */
+.seg {
+  border-radius: 1px;
+  background: var(--text-muted);
+}
+
+.seg[data-seg='pass'] {
+  background: var(--success);
+}
+
+.seg[data-seg='fail'] {
+  background: var(--error);
+}
+
+.seg[data-seg='error'] {
+  background: var(--metric-error);
+}
+
+.seg[data-seg='not-received'] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--warning);
+}
+
+.seg[data-seg='running'] {
+  background: var(--info);
+}

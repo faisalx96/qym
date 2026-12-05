@@ -42,7 +42,12 @@ test('K3 (C029): the baseline chip is neutral, a run chip shows its change; a ta
   await expect(chips.nth(0)).toHaveAttribute('data-baseline', '');
   for (let i = 1; i < 4; i++) {
     await expect(chips.nth(i)).toHaveAttribute('data-move', /^(improved|regressed|same)$/);
-    await expect(chips.nth(i).locator('[data-part="item-chip-delta"]')).toHaveText(/^(▲|▼|≈)/);
+    // r7: a chip equal to the baseline has no mark (no ≈); its tooltip says "same as the baseline"
+    const delta = chips.nth(i).locator('[data-part="item-chip-delta"]');
+    if ((await chips.nth(i).getAttribute('data-move')) === 'same') {
+      await expect(delta).toHaveCount(0);
+      await expect(chips.nth(i)).toHaveAttribute('title', /same as the baseline/);
+    } else await expect(delta).toHaveText(/^(▲|▼)/);
   }
   const errored = page.getByTestId('item-row').and(page.locator('[data-error]')).first();
   await expect(errored).toBeVisible();

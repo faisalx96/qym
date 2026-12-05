@@ -1032,8 +1032,8 @@ describe('consistency v3: family C (dates, numbers, words, notices)', () => {
       'features/run-detail/lib/activeChips.ts',
       'features/run-detail/components/latency/LatencyDistribution.tsx',
       'features/run-detail/components/latency/TimeBudget.tsx',
-      'features/run-detail/lib/rowDisplay.ts',
-      'features/compare/lib/rowCells.ts',
+      // r26 (D7 note): the boolean rate of both items tables (rowDisplay, rowCells) is one shared formatter
+      'lib/metrics.ts',
       'features/run-detail/components/panels/DatasetsSection.tsx',
       'features/runs-list/ChartsTable.tsx',
     ];
@@ -1282,12 +1282,12 @@ describe('consistency v3: family C (dates, numbers, words, notices)', () => {
     const notice = src('ui/InlineNotice/InlineNotice.tsx');
     expect(notice).toMatch(/'info'/);
     expect(notice).toMatch(/'neutral'/);
-    // D-22, superseded by RD11 (17 Nov): each active filter chip of the Items bar has its own labelled ×
-    expect(
-      elements(src('features/run-detail/components/items/FilterBar.tsx'), ['Chip']).filter(
-        (e) => !(/onRemove=/.test(e.attrs) && /removeLabel=/.test(e.attrs)),
-      ),
-    ).toEqual([]);
+    // D-22 / RD11, superseded by S11 (round 27): the run page lists its active filters once, in the ScopeBar, and
+    // each chip there has its own ×; the Items bar does not repeat them
+    expect(elements(src('features/run-detail/components/items/FilterBar.tsx'), ['Chip'])).toEqual([]);
+    const scopeBars = elements(src('features/run-detail/RunBody.tsx'), ['ScopeBar']);
+    expect(scopeBars.length).toBeGreaterThan(0);
+    expect(scopeBars.every((e) => /\bremovable\b/.test(e.attrs))).toBe(true);
     // shim: ScopeBar keeps a deprecated Clear all prop until the cv3-shim removal
     expect(src('ui/ScopeBar/ScopeBar.tsx')).not.toContain('Clear all');
   });
@@ -1536,11 +1536,12 @@ describe('consistency v3: family D (tables, bars, tabs, stats)', () => {
       'ui/Tabs/Tabs.module.css',
       'ui/MultiSelect/MultiSelect.module.css',
       'features/run-detail/components/SectionNav.module.css',
-      'features/compare/components/ReportSections.module.css',
     ])
       expect(rule(src(p), '.count'), p).toContain('text-box: trim-both cap alphabetic');
+    // Round 19: the compare nav is the run page's bar (SectionNavBar), so it has the run nav's links and counts
+    expect(src('features/compare/components/CompareBar.tsx')).toContain('<SectionNavBar');
     expect(
-      rule(src('features/compare/components/ReportSections.module.css'), '.link[aria-current]'),
+      rule(src('features/run-detail/components/SectionNav.module.css'), ".link[aria-current='location']"),
     ).not.toMatch(/background/);
   });
 
@@ -1633,13 +1634,21 @@ describe('consistency v3: family E (pages, dialogs, forms, layout)', () => {
   const dialogTitles = (t: string) =>
     [...t.matchAll(/\btitle=(\{`[^`]*`\}|"[^"]*"|\{'[^']*'\})/g)].map((m) => m[1]!);
 
-  it('E-01: the compare title row holds the title and Export HTML, not the baseline picker', () => {
-    const t = src('features/compare/ComparePage.tsx');
-    const at = t.lastIndexOf('<div', t.indexOf('className={styles.titleRow}'));
+  // Round 19 (owner): the compare header is the run hero. Band 1 has the title at the start and the page controls
+  // (Compare | Sweep, Baseline) with Export HTML at the end, where the run hero has its actions; no row in between.
+  it('E-01: the compare hero band 1 holds the title, then the page controls and Export HTML at the end', () => {
+    const page = src('features/compare/ComparePage.tsx');
+    expect(page).toContain('<CompareHero />');
+    expect(page).not.toContain('styles.titleRow');
+    const t = src('features/compare/components/CompareHero.tsx');
+    const at = t.lastIndexOf('<div', t.indexOf('className={`${heroStyles.top}'));
     const row = balanced(t, at, 'div');
-    expect(row).toContain('data-testid="compare-title"');
-    expect(row).toContain('Export HTML');
-    expect(row).not.toContain('<BaselineSelect');
+    const head = balanced(row, row.indexOf('<div className={heroStyles.headline}>'), 'div');
+    expect(head).toContain('data-testid="compare-title"');
+    expect(head).not.toContain('<BaselineSelect');
+    const end = balanced(row, row.indexOf('<div className={heroStyles.right}'), 'div');
+    expect(end).toContain('<BaselineSelect');
+    expect(end).toContain('Export HTML');
   });
 
   it('E-02: the overview page is titled Dashboard', () => {
@@ -2126,13 +2135,12 @@ describe('cv4 family G (fix round after the merge): cross-agent recipes', () => 
 
   it('X12, Y10, Y18: the glass of a sticky nav comes from the --glass-* tokens', () => {
     for (const t of ['--glass-mix:', '--glass-blur:', '--glass-saturate:']) expect(tokens(), t).toContain(t);
-    for (const f of [
-      'features/run-detail/components/SectionNav.module.css',
-      'features/compare/components/CompareBar.module.css',
-    ]) {
+    for (const f of ['features/run-detail/components/SectionNav.module.css']) {
       expect(css(f), f).toContain('blur(var(--glass-blur)) saturate(var(--glass-saturate))');
       expect(css(f), f).not.toMatch(/^\s*backdrop-filter:\s*blur\(\d/m);
     }
+    // Round 19: Compare draws its nav with the run page's bar, so it has the same glass
+    expect(src('features/compare/components/CompareBar.tsx')).toContain('<SectionNavBar');
   });
 
   it('X17, X18: centred page rules and the sticky bar layer', () => {
@@ -2338,13 +2346,14 @@ describe('cv5 family G (fix round after the merge): area recipes', () => {
     );
   });
 
-  it('Y13: the bar trigger dot has equal space on both sides; the items count sits on the control centre line', () => {
+  it('Y13: the bar trigger dot has equal space on both sides; (D11 B) the Items toolbar shows no count', () => {
     const ms = src('ui/MultiSelect/MultiSelect.tsx');
     expect(ms).toContain('<span className={styles.triggerSep}>·</span>');
     expect(ms).not.toContain('>· {value}<');
-    expect(
-      rule(stripComments(src('features/run-detail/components/items/FilterBar.module.css')), '.count'),
-    ).toMatch(/line-height:\s*1;/);
+    // D11 B (round 26): "a toolbar has no count" (C152) — the count is a screen-reader status only
+    const bar = src('features/run-detail/components/items/ItemsToolbar.tsx');
+    expect(bar).toContain('className={styles.srOnly}');
+    expect(bar).toContain('role="status"');
   });
 
   it('Y15: the field expand dialog is as high as the value (a low editor floor)', () => {
@@ -2594,11 +2603,12 @@ describe('item pane (DESIGN_LANGUAGE §3.6 "Item pane")', () => {
     expect(src(`${PANE}Frame.tsx`)).toMatch(/<Act label="Close item" icon="close"/);
     // the tiles of the pane: the score edit of a metric row, and nothing else
     const anyTile = (file: string) => (src(file).match(/<Act\s+tile\b/g) ?? []).length;
-    for (const f of [`${PANE}metrics.tsx`, `${CPANE}ComparePane.tsx`]) {
-      expect(anyTile(f), `${f}: one tile`).toBe(1);
-      expect(src(f)).toMatch(/<Act\s+tile\s+label=\{`Edit the /);
-    }
-    for (const f of [`${PANE}Frame.tsx`, `${PANE}blocks.tsx`, `${PANE}values.tsx`])
+    // D12-B: both drawers render the one shared MetricGrid, so the tile lives there once; each adapter names it
+    expect(anyTile(`${PANE}metrics.tsx`), 'metrics.tsx: one tile').toBe(1);
+    expect(src(`${PANE}metrics.tsx`)).toMatch(/<Act\s+tile\s+label=\{r\.editLabel\}/);
+    for (const f of [`${PANE}metrics.tsx`, `${CPANE}ComparePane.tsx`])
+      expect(src(f)).toMatch(/`Edit the \$\{/);
+    for (const f of [`${PANE}Frame.tsx`, `${PANE}blocks.tsx`, `${PANE}values.tsx`, `${CPANE}ComparePane.tsx`])
       expect(anyTile(f), f).toBe(0);
     none(grep(under(shippedTsx, PANE, CPANE, 'features/run-detail/components/traces/'), /[Ll]angfuse/));
   });
@@ -2638,10 +2648,10 @@ describe('item pane (DESIGN_LANGUAGE §3.6 "Item pane")', () => {
       if (/\.eyebrow/.test(sel)) expect(body, sel).not.toMatch(/--text-(muted|dim)/);
     // the Output row takes the tone of the one output in view, in both drawers
     expect(src(`${PANE}blocks.tsx`)).toMatch(
-      /tone=\{passes\.length === 1 \? outputTone\(passes\[0\]!\) : undefined\}/,
+      /tone=\{!side && passes\.length === 1 \? outputTone\(passes\[0\]!\) : undefined\}/,
     );
     expect(src(`${CPANE}ComparePane.tsx`)).toMatch(
-      /tone=\{inView\.length === 1 \? colTone\(inView\[0\]!\) : undefined\}/,
+      /tone=\{!side && inView\.length === 1 \? colTone\(inView\[0\]!\) : undefined\}/,
     );
   });
 
@@ -2650,16 +2660,18 @@ describe('item pane (DESIGN_LANGUAGE §3.6 "Item pane")', () => {
     expect(table).toContain('onRowOpen={(it) => ui.toggleExpanded(it.row.item_id)}');
     expect(table).toContain('activeKey={openId}');
     expect(table).not.toMatch(/renderExpanded|expandOnRowClick/);
+    // round 18 (owner note 8): the compare item list is the same DataTable, opened and marked current the same way
     const list = src('features/compare/components/items/ItemList.tsx');
-    expect(list).toContain("aria-current={open ? 'true' : undefined}");
-    expect(list).not.toMatch(/aria-expanded|aria-pressed|chevron/);
-    // the sweep rows and the pane's focus return depend on this contract
-    expect(list).toContain('id={`item-${it.itemId}`}');
-    expect(list).toContain('data-part="item-head"');
+    expect(list).toContain('<DataTable');
+    expect(list).toContain('onRowOpen={(it) => onToggle(it.itemId)}');
+    expect(list).toContain('activeKey={openId}');
+    expect(list).not.toMatch(/aria-expanded|aria-pressed|chevron|renderExpanded|expandOnRowClick/);
+    // the sweep rows and the pane's focus return depend on this contract: the row is `#item-<id>`
+    expect(list).toContain('id: `item-${it.itemId}`');
+    expect(list).toContain("'data-part': 'item-row'");
+    // the table draws the hover and the current row: the list has no row style of its own
     const lcss = stripComments(src('features/compare/components/items/ItemList.module.css'));
-    expect(rule(lcss, '.head:hover')).toContain('var(--row-hover)');
-    expect(rule(lcss, '.item[data-open] > .head')).toContain('var(--row-hover)');
-    expect(lcss).toMatch(/\.head:hover \.no,\s*\.head:focus-visible \.no\s*\{[^}]*var\(--accent-primary\)/);
+    expect(lcss).not.toMatch(/\.head\b|--row-hover/);
     // the pane's own open-row style is gone: the table draws its current row
     expect(css).not.toContain('data-item-pane');
   });

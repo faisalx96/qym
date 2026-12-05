@@ -66,8 +66,9 @@ test('Sweep: verdict banner and five stat cards', async ({ page }) => {
   await expect(part(page, 'sweep-verdict')).toContainText(/improved|regressed|within noise/i);
   await expect(part(page, 'sweep-verdict')).toContainText('paired items');
   const stats = sweep(page).getByRole('region', { name: 'Cohort metrics', exact: true });
-  // the five stat cards (no data-testid exists for them: located through their data-verdict attribute)
-  const cards = stats.locator('[data-verdict]');
+  // round 25: the five cohort tiles are StatTiles (a list); each value carries its verdict
+  await expect(stats.locator('[data-testid="sweep-stat"][data-verdict]')).toHaveCount(5);
+  const cards = stats.getByRole('list', { name: 'Cohort metrics' }).getByRole('listitem');
   await expect(cards).toHaveCount(5);
   await expect(cards.nth(0)).toContainText('Pass@2');
   await expect(cards.nth(1)).toContainText('Avg@2');
@@ -81,10 +82,14 @@ test('Sweep: verdict banner and five stat cards', async ({ page }) => {
 test('Sweep: outcome cards set sweepMove / sweepOutcome and filter the table', async ({ page }) => {
   await page.goto(url({ tab: 'sweep' }));
   await expect(sweep(page)).toBeVisible();
-  const rows = sweep(page).getByRole('region', { name: 'Items' }).locator('tbody tr');
+  const rows = sweep(page).getByRole('region', { name: 'Items' }).locator('[data-part="sweep-item-row"]');
   const total = await rows.count();
   expect(total).toBeGreaterThan(5);
-  const card = (label: string) => sweep(page).getByRole('button', { name: new RegExp(`${label}$`) });
+  // round 25: an outcome tile's count is a button named "<n> <label>"
+  const card = (label: string) =>
+    sweep(page)
+      .getByRole('list', { name: 'Outcome summary' })
+      .getByRole('button', { name: new RegExp(`^\\d+ ${label}$`) });
   const num = async (label: string) => Number((await card(label).innerText()).split('\n')[0]);
 
   const improved = await num('Improved');
@@ -114,17 +119,16 @@ test('Sweep: a row opens the item in the pane at the side (no dialog); Escape cl
 }) => {
   await page.goto(url({ tab: 'sweep' }));
   await expect(sweep(page)).toBeVisible();
-  const opener = sweep(page)
-    .getByRole('button', { name: /^Open item cmp-/ })
-    .first();
-  const label = (await opener.getAttribute('aria-label')) ?? '';
-  const id = label.replace('Open item ', '');
+  // round 25: the row of the platform DataTable is the opener (as the Compare tab's items)
+  const opener = sweep(page).locator('[data-part="sweep-item-row"]').first();
+  const id = (await opener.getAttribute('data-item-id')) ?? '';
+  expect(id).toMatch(/^cmp-/);
   await opener.click();
   // the same pane as the compare list: not a dialog, so the Sweep table stays in reach and no focus trap exists
   const pane = itemDetail(page, id);
   await expect(pane).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(opener).toHaveAttribute('aria-current', 'true');
+  await expect(opener).toHaveAttribute('aria-current', /.+/);
   await expect(paneOutputs(pane)).toHaveCount(4);
   // the pane header shows the two cohort sides with their pass dots
   await expect(pane.locator('[data-part="sweep-pane-sides"]')).toBeVisible();
@@ -140,13 +144,14 @@ test('Sweep: Reverse sides flips the sides and the delta sign', async ({ page })
   const headers = () =>
     sweep(page).getByRole('region', { name: 'Items' }).getByRole('columnheader').allInnerTexts();
   const norm = async () => (await headers()).map((h) => h.replace(/[↕↑↓]/g, '').trim().toLowerCase());
-  expect(await norm()).toEqual(['item', 'metadata', 'weak', 'strong', 'move']);
+  // round 25: the Compare tab's # and Input cells; Metadata shows because the seed items carry domain / complexity
+  expect(await norm()).toEqual(['#', 'input', 'metadata', 'weak', 'strong', 'move']);
   const word = await verdictWord(page);
   const btn = sweep(page).getByRole('button', { name: 'Reverse sides' });
   await btn.click();
   await expect.poll(() => urlParams(page).get('sweepReverse')).toBe('1');
   await expect(btn).toHaveAttribute('aria-pressed', 'true');
-  await expect.poll(norm).toEqual(['item', 'metadata', 'strong', 'weak', 'move']);
+  await expect.poll(norm).toEqual(['#', 'input', 'metadata', 'strong', 'weak', 'move']);
   const flipped = await verdictWord(page);
   const mirror: Record<string, string> = {
     IMPROVED: 'REGRESSED',

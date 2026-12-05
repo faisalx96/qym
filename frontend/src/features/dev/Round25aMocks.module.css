@@ -1,0 +1,183 @@
+/* Round 25 mocks (MOCKA): the parts of the D1-A, D2-A and D4-B / D4-C proposals. The rules marked "recipe" are what
+   would move into the compare components. */
+
+.frame {
+  padding: var(--space-md);
+  background: var(--bg-surface);
+}
+
+/* ── D1-A recipe: the verdict band of the compare hero ── */
+
+.verdicts {
+  gap: var(--space-xs);
+}
+
+.verdictHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-sm);
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.verdictBase {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.verdictBase [data-part='run-name'] {
+  font-size: var(--font-sm);
+}
+
+/* one grid for the rows, so every column starts level; a row is its cells */
+.verdictRows {
+  display: grid;
+  grid-template-columns: repeat(6, max-content);
+  justify-content: start;
+  align-items: center;
+  column-gap: var(--space-lg);
+}
+
+.verdictRow {
+  display: contents;
+}
+
+.verdictRow > * {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 24px;
+}
+
+.mean {
+  justify-content: end;
+  min-inline-size: 6ch;
+  font-family: var(--font-mono);
+  font-weight: 650;
+}
+
+.delta {
+  justify-content: end;
+  min-inline-size: 10ch;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--font-sm);
+}
+
+.mark {
+  gap: var(--space-xs);
+  color: var(--text-muted);
+  font-size: var(--font-base);
+  font-weight: 600;
+}
+
+.verdictRow[data-verdict='improved'] > .delta,
+.verdictRow[data-verdict='improved'] > .mark {
+  color: var(--success);
+}
+
+.verdictRow[data-verdict='regressed'] > .delta,
+.verdictRow[data-verdict='regressed'] > .mark {
+  color: var(--error-text);
+}
+
+.band {
+  color: var(--text-muted);
+  font-size: var(--font-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── D2-A recipe: the Averages change with its mark and its band ── */
+
+.cells {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.marked {
+  white-space: nowrap;
+}
+
+.changeBand {
+  margin-inline-start: var(--space-xs);
+  color: var(--text-muted);
+}
+
+/* ── D4 recipe: the line of what every run shares ── */
+
+.same {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-sm);
+  margin: 0;
+  font-size: var(--font-base);
+  color: var(--text-muted);
+}
+
+.sameLead {
+  color: var(--text-muted);
+}
+
+.sameFact {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.sameLabel {
+  color: var(--text-muted);
+  font-size: var(--font-sm);
+  font-weight: 600;
+}
+
+.sameValue {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.sep {
+  color: var(--text-dim);
+}
+
+/* ── D4-B recipe: the runs table ── */
+
+.runsBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.runLink {
+  display: inline-flex;
+  min-inline-size: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+/* a column whose values are equal on every run */
+.sameCell {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sameCell[data-mono] {
+  font-family: var(--font-mono);
+}
+
+.rowEnd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-xs);
+}
+
+/* the ⋯ slot keeps its width on the baseline row, so the X stays in one column */
+.menuSlot {
+  display: inline-flex;
+  min-inline-size: 24px;
+}

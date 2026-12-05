@@ -48,8 +48,9 @@ test('C-kbd-1: Tab follows the visual order and every stop has the 2 px focus ri
       else if (part('[role="radiogroup"]') && part('[data-part="section-overview"]')) kind = 'metric-tabs';
       else if (part('[data-part="winner-bar"]')) kind = 'winner';
       else if (part('[data-part="distribution-bar"]')) kind = 'distribution';
-      else if (part('[data-part="category-chip-bar"]')) kind = 'chips';
-      else if (part('[data-part="category-card"]') || part('[data-part="error-card"]')) kind = 'cards';
+      // r19 (note 5): the run page's Category picker (one tab stop) and the value buttons of the key table
+      else if (part('[data-part="category-picker"]')) kind = 'chips';
+      else if (part('[data-part="category-table"]') || part('[data-part="error-card"]')) kind = 'cards';
       else if (
         e.matches('input[type="search"], [role="searchbox"], input') &&
         part('[data-part="items-toolbar"]')
@@ -58,7 +59,7 @@ test('C-kbd-1: Tab follows the visual order and every stop has the 2 px focus ri
       else if (e.matches('[data-part="items-filters-btn"]')) kind = 'filters';
       else if (e.matches('[data-part="items-display-btn"]')) kind = 'display';
       else if (e.matches('[data-part="items-csv-btn"]')) kind = 'csv';
-      else if (e.matches('[data-part="item-head"]')) kind = 'row-head';
+      else if (e.matches('tr[data-part="item-row"]')) kind = 'row-head';
       else if (part('[data-part="pagination"]')) kind = 'pagination';
       const cs = getComputedStyle(e);
       return {
@@ -111,7 +112,10 @@ test('C-kbd-3: colour is never the only signal: the verdict carries a glyph and 
   page,
 }) => {
   await openCompare(page, s.four, 1440);
-  await expect(page.locator('[data-part="averages-delta"]').first()).toContainText(/[▲▼≈]/);
+  // r19: the change carries its verdict in words (screen reader text) and the noise band in its title
+  const delta = page.locator('[data-part="averages-delta"][data-verdict]').first();
+  await expect(delta).toContainText(/(beyond|within) noise/);
+  await expect(delta).toHaveAttribute('title', /vs baseline/);
   const chip = page.locator('[data-part="item-score-chip"][data-state="error"]').first();
   await expect(chip.locator('svg')).toBeVisible();
   await expect(chip).toContainText('task error');

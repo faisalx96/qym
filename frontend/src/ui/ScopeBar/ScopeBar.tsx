@@ -12,8 +12,8 @@ export interface ScopeChip {
 }
 
 /**
- * The filter chips of a scope (ScopeBar and the sidebar's Active group share them). `removable={false}` (the run
- * ScopeBar, C-44) draws the chips with no × and a click does nothing: the one Clear is in the sticky section nav.
+ * The filter chips of a scope (ScopeBar and the sidebar's Active group share them). `removable={false}` draws the chips
+ * with no × and a click does nothing (the ScopeBar's default; the run page passes `removable`, S11).
  */
 export function ScopeChips({
   chips,
@@ -63,9 +63,14 @@ export interface ScopeBarProps {
   noun?: string;
   /** The sidebar beside the report already lists the chips (Active group). */
   hideChips?: boolean;
+  /** Each chip has its own × (S11: the run page shows its active filters here only, so they must be removable). */
+  removable?: boolean;
 }
 
-/** The scope strip above the report: "N of M items", the filters (no ×, no Clear: C-44) and the sidebar toggle. */
+/**
+ * The scope strip above the report: "N of M items", the filters and the sidebar toggle. No Clear (C-44: it is in the
+ * sticky section nav); the chips have no × unless `removable` (the run page, S11).
+ */
 export function ScopeBar({
   shown,
   total,
@@ -77,6 +82,7 @@ export function ScopeBar({
   maxChips = 6,
   noun = 'items',
   hideChips = false,
+  removable = false,
 }: ScopeBarProps) {
   return (
     <div className={styles.bar} role="region" aria-label="Scope of this report" data-testid="scope-bar">
@@ -85,7 +91,7 @@ export function ScopeBar({
       </Text>
       {hideChips ? null : (
         <div className={styles.chips}>
-          <ScopeChips chips={chips} maxChips={maxChips} removable={false} />
+          <ScopeChips chips={chips} maxChips={maxChips} removable={removable} />
         </div>
       )}
       <div className={styles.actions}>

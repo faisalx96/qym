@@ -1,6 +1,6 @@
 # November 2026 — Platform 2.2.0 (unreleased) / SDK 2.1.0
 
-Projects gain a **Live** tab for real user turns reported by the evaluation worker, with daily health, searchable turns and evaluation evidence. SDK 2.1.0 is unchanged.
+Projects gain a **Live** tab for real user turns reported by the evaluation worker, with daily health, searchable turns and evaluation evidence. The next SDK release makes repeat passes strictly sequential (below).
 
 ## Before you update
 
@@ -9,6 +9,10 @@ Projects gain a **Live** tab for real user turns reported by the evaluation work
 - **Six platform settings.** `QYM_LIVE_RETENTION_DAYS=180` keeps turns, scores and canary results for 180 days; `QYM_LIVE_CHART_IMAGE_RETENTION_DAYS=30` keeps chart screenshots for 30 days after their upload; `QYM_LIVE_STALE_AFTER_SECONDS=300` controls heartbeat staleness; `QYM_LIVE_TURN_BATCH_MAX=100` caps turns per ingest batch; `QYM_LIVE_DETAIL_MAX_BYTES=524288` caps a turn's opaque detail; `QYM_LIVE_TREND_MAX_DAYS=90` caps the trend window. These are the defaults.
 - **Ingestion routing.** `/v1/projects/{project_id}/live/*` belongs on the ingestion surface and requires a project API key. The main app also serves it when `QYM_MAIN_INCLUDE_INGEST` is enabled. The ingestion alias uses `QYM_INGESTION_PREFIX` (default `/ingestion`); unprefixed ingestion paths depend on `QYM_INGESTION_LEGACY_PATHS`. In split deployments, include the rule from `docker/nginx.split.conf`: `location ~ ^/v1/projects/[^/]+/live/ { proxy_pass http://qym_ingestion; }`. UI reads under `/api/projects/{slug}/live` stay on main.
 - **Optional compose `live` profile.** Both compose files provide `live-worker`. Configure the separate worker image with `QYM_LIVE_WORKER_IMAGE` and its credentials in `QYM_LIVE_WORKER_ENV_FILE` (default `./live-worker.env`), then run `docker compose -f docker/docker-compose.yml --profile live up -d` (or use `docker/docker-compose.split.yml`). The default image `qym-live-worker:unset` is a placeholder; the profile needs a supplied worker image. The worker sends reports to qym's ingest API; see [operations](internal/OPERATIONS.md) for deployment details.
+
+## SDK (next release)
+
+- **Repeat passes are strictly sequential.** With `samples=k`, pass n+1 starts no task until every item of pass n is scored and recorded (its `pass_completed` has been sent). Before, the next pass started as soon as the previous pass's tasks had run, so with slow metrics several passes ran tasks while an earlier pass was still being scored. Inside a pass nothing changes: task workers never wait on metrics. A run with slow metrics now takes longer (each pass waits for its own scoring tail); single-pass runs are unchanged. On the run page a pass in its scoring tail shows as running until it completes.
 
 ## What changed
 

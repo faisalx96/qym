@@ -23,6 +23,8 @@ export interface CohortGroups {
   explicit: boolean;
   /** Executions per cohort. */
   k: number;
+  /** r27 (S9): true when the shown sides are the URL's swapped, so the baseline's side is side A (the controller). */
+  swapped?: boolean;
 }
 
 const GENERIC_LABELS = new Set(['cohort a', 'cohort b', 'model a', 'model b', 'left cohort', 'right cohort']);

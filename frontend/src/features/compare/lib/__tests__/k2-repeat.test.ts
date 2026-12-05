@@ -79,9 +79,21 @@ describe('a repeat run counts executions (C062)', () => {
   it('counts every pass once, so the counts add up', () => {
     const payload = makePayload([{ id: 'rep', samples: 3, scores }]);
     const rows = payload.runs[0]!.snapshot.rows!;
-    rows[0]!.execution_error_count = 1;
-    rows[1]!.execution_error_count = 2;
+    // r26 COUNT: Errors are the passes whose task raised (1 + 2 here) ...
+    rows[0]!.pass_attempts![1]!.status = 'error';
+    rows[1]!.pass_attempts![0]!.status = 'error';
+    rows[1]!.pass_attempts![2]!.status = 'failed';
+    // ... not the server's execution_error_count, which also counts scorer errors.
+    rows[0]!.execution_error_count = 2;
     expect(runCounts(payload.runs[0]!).executions).toEqual({ total: 6, succeeded: 3, errors: 3, passes: 3 });
+  });
+
+  it('keeps a pass with only a scorer error under Completed (r26 COUNT)', () => {
+    const payload = makePayload([{ id: 'rep', samples: 3, scores }]);
+    const row = payload.runs[0]!.snapshot.rows![0]!;
+    row.pass_metric_meta!.quality![1] = { status: 'error', error: 'JudgeError' };
+    row.execution_error_count = 1;
+    expect(runCounts(payload.runs[0]!).executions).toEqual({ total: 6, succeeded: 6, errors: 0, passes: 3 });
   });
 
   it('keeps item counts for a single-pass run', () => {

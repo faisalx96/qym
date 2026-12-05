@@ -1,6 +1,6 @@
 /**
  * The runs list table: columns, cells and runs-specific selection rules on the
- * shared DataTable (pinned Run column, header bands, zebra rows,
+ * shared DataTable (pinned Run and Actions columns, header bands, zebra rows,
  * passes panel as the expanded row, select mode as `selection`).
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
@@ -98,6 +98,8 @@ export interface RunsTableProps {
   error?: unknown;
   onRetry?: () => void;
   dimmed?: boolean;
+  /** The filters of the rows on screen: the columns take the width of their content again when it changes. */
+  refitKey?: string;
   /** DataTable.Toolbar props (search, filters, chips, trailing). */
   toolbar?: ToolbarProps;
   /** DataTable.Footer props (summary, pagination, trailing). */
@@ -385,7 +387,14 @@ export function RunsTable(p: RunsTableProps) {
     [p.columns, anyAnalysis],
   );
   const hostRef = useRef<HTMLDivElement>(null);
-  const statusFloor = useStatusFloor(hostRef, [runRows, tableColumns]);
+  // The pass rows of an opened run are drawn when their data arrives, after the run rows: re-observe then, and
+  // when a pass changes status (its cell can change from "items 3/40" to "run 40/40 · scored 3/40").
+  const passStatuses = (runId: string) =>
+    passesOf(runId)
+      ?.data?.passes.map((x) => x.status)
+      .join('.') ?? '-';
+  const passFitKey = openRuns.map((r) => `${r.run_id}:${passStatuses(r.run_id)}`).join(',');
+  const statusFloor = useStatusFloor(hostRef, [runRows, tableColumns, passFitKey]);
   const columns = useMemo<Column<TableRow>[]>(() => {
     let metricRank = 0;
     const h: CellHandlers = {
@@ -407,8 +416,14 @@ export function RunsTable(p: RunsTableProps) {
         width: def.width,
         minWidth: def.id === 'status' && statusFloor ? statusFloor : undefined,
         align: def.align,
-        // the identity columns pin; the Actions column never does (feedback 17 Nov D3)
-        pin: def.id === 'run' || (wide && def.id === 'status') ? 'start' : undefined,
+        // the identity columns pin at the start. The Actions column pins at the end, so the row's menu handle is in
+        // reach at every scroll position (it is a see-through menu column: no line, no shade, one handle on the row)
+        pin:
+          def.id === 'actions'
+            ? 'end'
+            : def.id === 'run' || (wide && def.id === 'status')
+              ? 'start'
+              : undefined,
         lockOrder: def.id === 'actions',
         // one row menu handle per row (owner decision, Nov 1); see-through while columns remain past the end
         menuColumn: def.id === 'actions',
@@ -483,7 +498,11 @@ export function RunsTable(p: RunsTableProps) {
   const cardMetric = openRuns[0] ? activeFor(openRuns[0]) : null;
 
   return (
-    <div ref={hostRef} className={[styles.host, p.className].filter(Boolean).join(' ')} data-testid="runs-table">
+    <div
+      ref={hostRef}
+      className={[styles.host, p.className].filter(Boolean).join(' ')}
+      data-testid="runs-table"
+    >
       <DataTable<TableRow>
         aria-label="Runs"
         storageKey="runs.v2"
@@ -499,6 +518,7 @@ export function RunsTable(p: RunsTableProps) {
         rowKey={(r) => r.key}
         loading={p.loading}
         refreshing={p.dimmed}
+        refitKey={p.refitKey}
         empty={p.emptyState ?? <EmptyState compact title="No runs match these filters" />}
         sort={{ key: p.sort.field, direction: p.sort.direction }}
         allowUnsorted

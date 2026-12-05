@@ -1,188 +1,38 @@
+/*
+ * Round 18 (owner note 8): the aligned item list is the run page's items table (DataTable). This file holds only the
+ * compare parts: the score cell (ScoreValue plain, as the run page) with its change mark against the baseline.
+ */
 .list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-md);
+  gap: var(--space-sm);
   min-width: 0;
 }
 
-.rows {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.list tr[data-item-id] {
+  scroll-margin-block-start: calc(var(--report-nav-h, var(--bar-nav-h)) + var(--space-md));
 }
 
-.item {
-  border: 1px solid var(--card-edge);
-  border-radius: 8px;
-  background: var(--card-bg);
-  scroll-margin-block-start: calc(var(--bar-link-h) + var(--space-md));
-}
-
-.item[data-error] {
-  border-color: var(--error);
-}
-
-.head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-sm) var(--space-md);
-  min-block-size: 52px;
-  padding: 0 var(--space-md);
-  border-radius: 8px;
-  cursor: pointer;
-}
-
-/* cv4 F11: the hover step of the row ladder, as a DataTable row */
-.head:hover {
-  background: var(--row-hover);
-}
-
-/* cv4 F4: the row's primary text (the item number) turns accent while the row is hovered or holds keyboard focus */
-.head:hover .no,
-.head:focus-visible .no {
-  color: var(--accent-primary);
-}
-
-.head:focus-visible {
-  outline: 2px solid var(--accent-primary);
-  outline-offset: -2px;
-}
-
-.no {
-  flex: none;
-  min-inline-size: 2.5ch;
-  color: var(--text-muted);
-  font-family: var(--font-mono);
-  font-size: var(--font-md);
-  font-weight: 600;
-  transition: color var(--transition-fast);
-}
-
-.title {
-  display: -webkit-box;
-  flex: 1 1 14rem;
-  min-inline-size: 0;
-  overflow: hidden;
-  color: var(--text-secondary);
-  font-size: var(--font-md);
-  font-weight: 600;
-  line-height: 1.4;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow-wrap: anywhere;
-}
-
-.chips {
-  display: flex;
-  flex: 0 1 auto;
-  max-inline-size: 100%;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-xs);
-  margin-inline-start: auto;
-}
-
-/* swatch + letter + value: self-describing without a column header (owner decision H1) */
-.chip {
+/* one run's score: the value centred, the change glyph after it */
+.cell {
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
+  justify-content: center;
   gap: var(--space-xs);
-  min-inline-size: 68px;
-  block-size: 22px;
-  padding-inline: 6px;
-  border-radius: var(--control-radius);
-  background: color-mix(in srgb, var(--score, var(--border-strong)) 12%, var(--bg-elevated));
-  color: var(--score, var(--text-secondary));
-  font-family: var(--font-mono);
-  font-size: var(--font-base);
-  font-weight: 600;
-  white-space: nowrap;
+  min-width: 0;
 }
 
-.chip[data-band='1'] {
-  --score: var(--score-1);
-  color: var(--error-text);
-}
-
-.chip[data-band='2'] {
-  --score: var(--score-2);
-}
-
-.chip[data-band='3'] {
-  --score: var(--score-3);
-}
-
-.chip[data-band='4'] {
-  --score: var(--score-4);
-}
-
-.chip[data-band='5'] {
-  --score: var(--score-5);
-}
-
-/* K3 (C029): the baseline chip is neutral; a run chip takes the colour of its change against the baseline */
-.chip[data-baseline] {
-  --score: var(--border-strong);
-  color: var(--text-secondary);
-}
-
-.chip[data-move='improved'] {
-  --score: var(--success);
-}
-
-.chip[data-move='regressed'] {
-  --score: var(--error);
-  color: var(--error-text);
-}
-
-.chip[data-move='same'] {
-  --score: var(--border-strong);
-  color: var(--text-secondary);
-}
-
-.delta {
+.move {
   font-size: var(--font-sm);
-  font-weight: 600;
-}
-
-.chip[data-state='error'] {
-  justify-content: flex-start;
-  border: 1px solid var(--error);
-  background: color-mix(in srgb, var(--error) 14%, transparent);
-  color: var(--error-text);
-}
-
-.swatch {
-  flex: none;
-  inline-size: 8px;
-  block-size: 8px;
-  border-radius: 2px;
-  background: var(--run);
-}
-
-.letter {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  inline-size: 14px;
-  block-size: 14px;
-  border-radius: var(--control-radius);
-  background: color-mix(in srgb, var(--run) 16%, transparent);
-  color: var(--run);
-  font-size: var(--font-xs);
   font-weight: 700;
-  line-height: 1;
 }
 
-.pager {
-  display: flex;
-  justify-content: center;
+.move[data-move='improved'] {
+  color: var(--success);
+}
+
+.move[data-move='regressed'] {
+  color: var(--error-text);
 }
 
 .srOnly {
@@ -194,36 +44,33 @@
   white-space: nowrap;
 }
 
-/* 390: four chips with a swatch AND a letter measure 292 px in a 247 px row; the letter badge keeps the run colour, the swatch steps aside */
-@media (max-width: 640px) {
-  .chip {
-    min-inline-size: 0;
-    padding-inline: 3px;
-    gap: 3px;
-  }
-
-  .title {
-    flex-basis: 6rem;
-  }
-
-  .head {
-    padding-block: var(--space-sm);
-  }
-
-  .chip .swatch {
-    display: none;
-  }
-
-  .chips {
-    justify-content: flex-start;
-    flex-basis: 100%;
-    gap: 2px;
-    margin-inline-start: 0;
-  }
+/*
+ * Round 21 (owner: "I hate this eyebrow"): no group band over a metric's columns. Each metric head names its own
+ * column in the table's header recipe (11px, 650, muted, uppercase: DataTable's .thead th), centred over the values:
+ * the metric's name, the run's letter tile under it. A quiet start line opens each metric's set after the first, so
+ * the sets still read as sets.
+ */
+.colHead {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+  padding-block: var(--space-xs);
+  vertical-align: middle;
 }
 
-/* cv4 X7: the item in the pane is the list's current row. It takes the focused-row tone of a DataTable (the hover
-   step of the row ladder), as the open row of the run page's items table. */
-.item[data-open] > .head {
-  background: var(--row-hover);
+.colName {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.3;
+}
+
+.list th[data-col^='metric:']:has([data-set-start]),
+.list td[data-col^='metric:']:has([data-set-start]) {
+  border-inline-start: 1px solid var(--border-subtle);
 }

@@ -43,7 +43,7 @@ for (const width of [1440, 1024, 390]) {
       const elevated = await tokenColor(page, '--bg-elevated');
       for (const sel of [
         '[data-part=run-card] > article',
-        width === 390 ? '[data-part=averages-table] > *' : '[data-part=averages-table]',
+        '[data-part=averages-table]',
         '[data-part=item-row]',
       ]) {
         const e = await fillAndEdge(page, sel);

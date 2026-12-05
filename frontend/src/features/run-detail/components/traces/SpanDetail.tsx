@@ -37,6 +37,7 @@ import {
 } from '../../lib/traceTree';
 import {
   callerOf,
+  decodeJsonString,
   lastConversation,
   parseJsonish,
   spanDocuments,
@@ -161,7 +162,7 @@ function TraceBlock({
 function PayloadBlock({
   title,
   tone,
-  value,
+  value: stored,
   label,
   json = false,
 }: {
@@ -173,6 +174,8 @@ function PayloadBlock({
   json?: boolean;
 }) {
   const [raw, setRaw] = useState(json);
+  // a text stored as a JSON string literal (quotes, \uXXXX escapes) reads as its text; the Raw tab keeps the stored value
+  const value = useMemo(() => decodeJsonString(stored), [stored]);
   const structured = isStructuredValue(value);
   // a tool's value that is not JSON still goes through the JSON view: a query text there is the formatted query
   const asJson = structured ? raw : json;
@@ -263,13 +266,14 @@ function Response({ node }: { node: SpanNode }) {
 
 /** The query of a retriever: its input, or the one text field of its input ({"query": "…"}). */
 function retrieverQuery(value: unknown): unknown {
-  const v = parseJsonish(value);
+  const text = decodeJsonString(value);
+  const v = parseJsonish(text);
   if (v && typeof v === 'object' && !Array.isArray(v)) {
     const o = v as Record<string, unknown>;
     const q = o.query ?? o.question ?? o.input ?? o.q;
     if (typeof q === 'string') return q;
   }
-  return value;
+  return text;
 }
 
 /** A metadata value as a chip shows it: text as written, anything else as compact JSON. */

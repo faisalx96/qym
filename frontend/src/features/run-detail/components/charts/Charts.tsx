@@ -721,7 +721,8 @@ export function Curve({
   const ticks = tickPositions(ks.length, narrow);
   const unit = domain[1] === 1 && domain[0] === 0;
   // a score reads in fifths (0, 20 … 100%) like the first qym; a raw average keeps quarters; a fitted axis brings its own
-  const steps = yTicks ?? (unit ? [0, 0.2, 0.4, 0.6, 0.8, 1] : [0, 0.25, 0.5, 0.75, 1]).map((f) => domain[0] + f * span);
+  const steps =
+    yTicks ?? (unit ? [0, 0.2, 0.4, 0.6, 0.8, 1] : [0, 0.25, 0.5, 0.75, 1]).map((f) => domain[0] + f * span);
   const tickText = tickFormat ?? (unit ? (t: number) => `${Math.round(t * 100)}%` : format);
   return (
     <ChartTooltipHost>
@@ -833,30 +834,5 @@ export function Curve({
   );
 }
 
-export function PassCountBars({
-  counts,
-  total,
-  onPick,
-  selected,
-}: {
-  counts: number[];
-  total: number;
-  onPick: (bucket: number) => void;
-  selected: number | null;
-}) {
-  const last = counts.length - 1;
-  const bars: BarSpec[] = counts.map((c, i) => ({
-    key: i,
-    count: c,
-    label: String(i),
-    color: i === last ? 'var(--score-5)' : i === 0 ? 'var(--score-1)' : 'var(--score-3)',
-    tip: `${i} of ${total} passes passed: ${plural(c, 'item')}`,
-    name: `${c} ${i}/${total}${i === 0 ? ' always fail' : i === last ? ' always pass' : ''}: ${i} of ${total} passes passed, ${plural(c, 'item')}, filter the table`,
-    onPick: () => onPick(i),
-    selected: selected === i,
-    disabled: c === 0,
-    zero: 'show',
-    data: { 'data-passes': i },
-  }));
-  return <BarColumns bars={bars} name="Items by number of passes that passed" />;
-}
+// Round 25: the passes-passed bars (PassCountBars) moved to PassCountCard.tsx, the one card of the run page's Repeat
+// section and the compare Overview.

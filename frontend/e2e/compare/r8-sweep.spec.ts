@@ -1,4 +1,7 @@
-/** Round 8: the Sweep page in the legacy structure (C-sw-1..8, C-exp-8). */
+/**
+ * Round 8: the Sweep page (C-sw-1..8, C-exp-8). Round 25: the Compare tab's frame - a section nav, ReportSection
+ * panels, StatTiles and the platform DataTable.
+ */
 import { expect, test, type Page } from '@playwright/test';
 import { cohortUrl, itemDetail, paneOutputs, waitLoaded } from './support';
 import { box, noSidewaysScroll, part, seedR8, within, type R8Seed } from './r8';
@@ -18,7 +21,7 @@ const open = async (page: Page, width: number) => {
   await expect(page.getByTestId('sweep-view')).toBeVisible();
 };
 
-test('C-sw-1: the header carries Compare | Sweep and Export; the page head says what is compared', async ({
+test('C-sw-1: the header carries Compare | Sweep and Export; the Sweep sections have the section nav', async ({
   page,
 }) => {
   await open(page, 1440);
@@ -27,13 +30,15 @@ test('C-sw-1: the header carries Compare | Sweep and Export; the page head says 
   await expect(block.getByRole('link', { name: 'Export HTML' })).toBeVisible();
   await expect(part(page, 'cohort-banner')).toBeVisible();
   const sweep = page.getByTestId('sweep-view');
-  await expect(sweep.getByRole('heading', { name: 'Sweep', level: 2 })).toBeVisible();
-  await expect(sweep).toContainText(
-    /Weak vs Strong across 2 runs per cohort · metric: quality · \d+\/40 items shown/,
+  // round 25: the Compare tab's section nav, with the Metric picker and Reverse sides at its end
+  const nav = sweep.getByRole('navigation', { name: 'Sweep sections' });
+  await expect(nav).toBeVisible();
+  for (const label of ['Cohort metrics', 'Outcomes', 'Items']) await expect(nav).toContainText(label);
+  await expect(nav.locator('[data-part="metric-control"]')).toBeVisible();
+  await expect(nav.getByRole('button', { name: 'Reverse sides' })).toBeVisible();
+  await expect(part(page, 'sweep-section-metrics')).toContainText(
+    'Weak vs Strong across 2 runs per cohort, on quality.',
   );
-  await expect(sweep.getByRole('button', { name: 'Reverse sides' })).toBeVisible();
-  // no sticky nav and no scope bar / sidebar on the Sweep page
-  await expect(part(page, 'section-nav')).toHaveCount(0);
   await expect(page.getByTestId('scope-bar')).toHaveCount(0);
 });
 
@@ -91,71 +96,67 @@ test('C-sw-3: the filter bar is one row of five fields, at most 90 high', async 
   expect(new Set(tops.map((t) => t.split(':')[1])).size, tops.join(' ')).toBe(1);
 });
 
-test('C-sw-4: five equal stat cells in one frame with a 3 px edge; from -> to, delta pill, noise', async ({
-  page,
-}) => {
+test('C-sw-4: five equal StatTiles; from -> to, the change and the noise band under it', async ({ page }) => {
   await open(page, 1440);
-  const cells = part(page, 'sweep-stat-cards').getByTestId('sweep-stat');
-  await expect(cells).toHaveCount(5);
-  const ws = await cells.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width)));
+  const tiles = part(page, 'sweep-stat-cards').getByRole('listitem');
+  await expect(tiles).toHaveCount(5);
+  const ws = await tiles.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width)));
   expect(Math.max(...ws) - Math.min(...ws)).toBeLessThanOrEqual(2);
+  const cells = part(page, 'sweep-stat-cards').getByTestId('sweep-stat');
   for (const c of await cells.all()) {
-    expect((await box(c)).w).toBeGreaterThanOrEqual(176); // 11 rem
     await expect(c).toContainText('→');
     await expect(c).toContainText(/noise|no band/);
-    expect(await c.evaluate((e) => getComputedStyle(e, '::after').height)).toBe('3px');
+    expect(['improved', 'regressed', 'within_noise', 'none']).toContain(await c.getAttribute('data-verdict'));
   }
-  const to = await cells
-    .first()
-    .locator('strong')
-    .evaluate((e) => ({ f: getComputedStyle(e).fontFamily, w: getComputedStyle(e).fontWeight }));
-  expect(to.f).toMatch(/mono/i);
-  expect(Number(to.w)).toBe(650);
-  const edges = await cells.evaluateAll((els) => els.map((e) => e.getAttribute('data-edge')));
-  expect(new Set(edges).size).toBeGreaterThanOrEqual(1);
+  // the StatTiles value: mono
+  const f = await cells.first().evaluate((e) => getComputedStyle(e).fontFamily);
+  expect(f).toMatch(/mono/i);
 });
 
-test('C-sw-5/6: the metadata table has 31 px rows; seven outcome cards of 56 with coloured values', async ({
+test('C-sw-5/6: the breakdown is a DataTable with text deltas; seven outcome StatTiles with coloured values', async ({
   page,
 }) => {
   await open(page, 1440);
-  const table = page.getByRole('region', { name: /^Cohort metrics by / });
+  const table = part(page, 'sweep-by-table');
   await expect(table).toBeVisible();
   const rows = table.locator('tbody tr');
   expect(await rows.count()).toBeGreaterThan(1);
-  within((await box(rows.first())).h, 31, 2, 'metadata row');
   await expect(table.locator('thead th').first()).toBeVisible();
-  const cards = part(page, 'sweep-outcome-cards').locator('> *');
-  await expect(cards).toHaveCount(7);
-  for (const c of await cards.all()) within((await box(c)).h, 56, 2, 'outcome card');
-  const improved = part(page, 'sweep-outcome-cards').getByRole('button', { name: /Improved$/ });
-  const value = await improved
-    .locator('b')
-    .evaluate((e) => ({ f: getComputedStyle(e).fontFamily, c: getComputedStyle(e).color }));
+  // round 25: a change is text (value -> value, then the change), never a pill
+  const delta = table.locator('[data-part="sweep-domain-delta"]').first();
+  await expect(delta).toContainText(/\d\.\d pts/);
+  expect(await delta.evaluate((e) => getComputedStyle(e).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+  const tiles = part(page, 'sweep-outcome-cards').getByRole('listitem');
+  await expect(tiles).toHaveCount(7);
+  const card = (label: string) =>
+    part(page, 'sweep-outcome-cards').getByRole('button', { name: new RegExp(`^\\d+ ${label}$`) });
+  const value = await card('Improved').evaluate((e) => ({
+    f: getComputedStyle(e).fontFamily,
+    c: getComputedStyle(e).color,
+  }));
   expect(value.f).toMatch(/mono/i);
-  const regressed = await part(page, 'sweep-outcome-cards')
-    .getByRole('button', { name: /Regressed$/ })
-    .locator('b')
-    .evaluate((e) => getComputedStyle(e).color);
+  const regressed = await card('Regressed').evaluate((e) => getComputedStyle(e).color);
   expect(regressed).not.toBe(value.c);
 });
 
-test('C-sw-7/C-exp-8: item rows are 34 high with badges, dots and k/n, a move pill; a row opens the item pane', async ({
+test('C-sw-7/C-exp-8: item rows have the # and Input cells, dots and k/n, a move; a row opens the item pane', async ({
   page,
 }) => {
   await open(page, 1440);
   const rows = part(page, 'sweep-item-row');
   expect(await rows.count()).toBeGreaterThan(5);
-  within((await box(rows.first())).h, 34, 2, 'sweep row');
   const first = rows.first();
+  // round 25: the Compare tab's # and Input cells; the id is the Input cell's second line
+  await expect(first.locator('[data-part="item-index"]')).toHaveText(/^#\d+$/);
+  await expect(first.locator('[data-part="item-title"]')).toBeVisible();
   await expect(first.locator('[data-part="sweep-pass-cell"]')).toHaveCount(2);
   const dot = first.locator('[data-part="sweep-pass-cell"]').first().getByRole('img').locator('span').first();
   within((await box(dot)).w, 13, 1, 'pass dot');
   await expect(first.locator('[data-part="sweep-pass-cell"]').first()).toContainText(/\d\/2/);
   await expect(first).toContainText(/[+−0]\d?/);
-  const opener = first.locator('th button');
-  const id = (await opener.innerText()).trim();
-  await first.click({ position: { x: 24, y: 10 } }); // a click on the row, not only on the id
+  const opener = first; // the row of the platform DataTable is the opener
+  const id = (await first.getAttribute('data-item-id')) ?? '';
+  await first.click({ position: { x: 24, y: 10 } });
   // the item opens in the pane at the side (the pane of the compare list), not in a dialog
   const pane = itemDetail(page, id);
   await expect(pane).toBeVisible();
@@ -166,7 +167,7 @@ test('C-sw-7/C-exp-8: item rows are 34 high with badges, dots and k/n, a move pi
   await page.keyboard.press('Escape');
   await expect(pane).toHaveCount(0);
   await expect(opener).toBeFocused();
-  // Enter on the id opens it too
+  // Enter on the row opens it too
   await page.keyboard.press('Enter');
   await expect(pane).toBeVisible();
 });
@@ -175,7 +176,7 @@ test('C-sw-8: at 390 the stat cards are two per row and only the tables scroll s
   page,
 }) => {
   await open(page, 390);
-  const cells = part(page, 'sweep-stat-cards').getByTestId('sweep-stat');
+  const cells = part(page, 'sweep-stat-cards').getByRole('listitem');
   const tops = await cells.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().y)));
   expect(tops.filter((t) => t === tops[0]).length).toBe(2);
   await noSidewaysScroll(page);

@@ -121,7 +121,6 @@ export function PassTable({ passes, model, metric, basePath, medianHint, queued 
           className={styles.passLink}
           data-link="name"
         >
-          <span className={styles.passDot} aria-hidden="true" />
           Pass {p.pass_number}
         </Link>
       ),

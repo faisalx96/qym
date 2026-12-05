@@ -340,6 +340,54 @@ export function metricErrorRuleLabel(direction: MetricDirection): string {
   return errorsLeftOut(direction) ? 'not counted in the mean' : 'counted as 0%';
 }
 
+/** Some passes of a repeat item errored for one metric while at least one other pass scored it. */
+export interface PartialMetricErrors {
+  passes: number;
+  scorer: number;
+  task: number;
+}
+
+/**
+ * DISPLAY only (the runs list's rule, 17 Nov R5, applied to one repeat item): when some passes errored and at least
+ * one pass has a value, the item shows its value with the ⚠ marker, not "Error". Null when the row is not a repeat
+ * aggregate (a single-pass run, one selected pass), when no pass errored, or when no pass has a value. On a
+ * lower-is-better metric a task error still reads "Error", as in the runs list: leaving it out flatters the mean.
+ * `getRowScore`, the means, counts, filters and sorting do not read this.
+ */
+export function partialMetricErrors(
+  row: MetricRow | null | undefined,
+  metricName: string,
+  direction: MetricDirection,
+): PartialMetricErrors | null {
+  if (!row || !isRepeatAggregateRow(row) || isNotReceivedRow(row)) return null;
+  const passes = repeatPassOutcomes(row, metricName);
+  if (!passes) return null;
+  const scorer = passes.filter((pass) => pass.scorerError).length;
+  const task = passes.filter((pass) => pass.taskError).length;
+  if (!scorer && !task) return null;
+  if (!passes.some((pass) => !pass.scorerError && !pass.taskError && pass.value !== null)) return null;
+  if (task && errorsLeftOut(direction)) return null;
+  return { passes: passes.length, scorer, task };
+}
+
+/** The ⚠ marker's tone and words for partial pass errors; the tone follows the runs list's marker. */
+export function partialMetricErrorMarker(
+  metricName: string,
+  partial: PartialMetricErrors,
+  direction: MetricDirection,
+): { tone: 'task' | 'metric'; label: string } {
+  const leftOut = errorsLeftOut(direction);
+  const parts = [
+    partial.scorer ? `${partial.scorer} of ${partial.passes} passes: ${metricName} scorer error` : '',
+    partial.task ? `${partial.task} of ${partial.passes} passes: task error` : '',
+  ].filter(Boolean);
+  const rule = leftOut ? 'not counted in the mean, lower is better' : 'counted as 0%';
+  return {
+    tone: leftOut || !partial.scorer ? 'task' : 'metric',
+    label: `${parts.join('; ')} (${rule})`,
+  };
+}
+
 export function scoreWithoutMetricErrors(
   row: MetricRow,
   metricIdx: number,
@@ -387,6 +435,29 @@ export function calculateMedian(values: number[]): number | null {
 export function formatPercent(value: number | null | undefined, decimals = 1): string {
   if (value === undefined || value === null || Number.isNaN(value)) return '—';
   return (value * 100).toFixed(decimals) + '%';
+}
+
+/**
+ * How many passes a row's value of one metric stands for: the length of its per-pass scores on a repeat item, else 1
+ * (one run, or a row scoped to one pass).
+ */
+export function rowPassCount(row: MetricRow | null | undefined, metricName: string): number {
+  if (!row || row.__pass_scope === true) return 1;
+  const scores = row.pass_scores?.[metricName];
+  return Array.isArray(scores) && scores.length > 1 ? scores.length : 1;
+}
+
+/**
+ * A boolean metric's cell text (r26, D7). One value reads True or False (a mean between them, as a percent); a cell
+ * that aggregates more than one pass or run always reads as the rate of True (100%, 92%, 0%), so an average never
+ * reads as one outcome.
+ */
+export function formatBooleanCell(score: number, aggregated: boolean): string {
+  if (!aggregated) {
+    if (score >= 0.9999) return 'True';
+    if (score <= 0.0001) return 'False';
+  }
+  return formatPercent(score, 0);
 }
 
 /** One duration format (C164): lib/format. */

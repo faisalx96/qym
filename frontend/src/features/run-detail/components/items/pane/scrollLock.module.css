@@ -1,0 +1,13 @@
+/* The scroll lock sits at the end of the Output row head, over the hit area of the row's title (pane.module.css) */
+.lock {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  margin-inline-start: auto;
+}
+
+.label {
+  display: inline-flex;
+  gap: var(--space-xs);
+  align-items: center;
+}

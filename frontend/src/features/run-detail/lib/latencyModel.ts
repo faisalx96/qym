@@ -982,6 +982,44 @@ export function stepsAxis(stats: StepStats[], scale: 'linear' | 'log'): StepsAxi
   return { x: (v) => (100 * v) / top, ticks };
 }
 
+/** The axis labels' size (--font-sm mono): about 7 px a character, and the space kept between two labels. */
+const TICK_CHAR_PX = 7;
+const TICK_GAP_PX = 8;
+
+/**
+ * r24 QA: the ticks whose labels fit side by side in a plot `width` px wide (a narrow plot or a log axis printed
+ * "100ms300ms1s" over one another). The first label is start-aligned and the last end-aligned (Steps.module.css
+ * `.ticks`); the ends are kept first, then each middle tick that clears its kept neighbours. A width of 0 (not
+ * measured yet) keeps every tick.
+ */
+export function fitTicks(axis: StepsAxis, width: number, label: (t: number) => string = tickLabel): number[] {
+  const { ticks } = axis;
+  if (width <= 0 || ticks.length < 2) return ticks;
+  const box = (t: number, i: number): [number, number] => {
+    const w = label(t).length * TICK_CHAR_PX;
+    const at = (axis.x(t) / 100) * width;
+    if (i === 0) return [at, at + w];
+    if (i === ticks.length - 1) return [at - w, at];
+    return [at - w / 2, at + w / 2];
+  };
+  const clear = (a: [number, number], b: [number, number]) => a[1] + TICK_GAP_PX <= b[0];
+  const first = box(ticks[0]!, 0);
+  const lastIdx = ticks.length - 1;
+  const last = box(ticks[lastIdx]!, lastIdx);
+  if (!clear(first, last)) return [ticks[0]!];
+  const kept = [ticks[0]!];
+  let prev = first;
+  for (let i = 1; i < lastIdx; i++) {
+    const b = box(ticks[i]!, i);
+    if (clear(prev, b) && clear(b, last)) {
+      kept.push(ticks[i]!);
+      prev = b;
+    }
+  }
+  kept.push(ticks[lastIdx]!);
+  return kept;
+}
+
 /** A row's colour and icon: its kind's, as in the trace. */
 export const stepTone = (node: StepNode): string => KIND_TONE[node.kind];
 export const stepIcon = (node: StepNode): IconName => KIND_ICON[node.kind];

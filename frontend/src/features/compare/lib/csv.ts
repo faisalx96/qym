@@ -73,9 +73,15 @@ const body = (row: Row | null, field: 'input' | 'expected' | 'output') =>
 
 /**
  * `baseIdx`: the baseline run's position. Each other run gets a '<metric> change vs baseline' column per metric (K8,
- * C210).
+ * C210). `order`: the runs' model indexes in display order (lib/order, the baseline first); the run groups follow it,
+ * their keys keep the model index. Default: model order.
  */
-export function discoverExportColumns(model: CompareModel, items: ExportItem[], baseIdx = 0): ExportGroup[] {
+export function discoverExportColumns(
+  model: CompareModel,
+  items: ExportItem[],
+  baseIdx = 0,
+  order: readonly number[] = model.runs.map((_, i) => i),
+): ExportGroup[] {
   const groups: ExportGroup[] = [];
   const inputKeys = new Set<string>();
   const expectedKeys = new Set<string>();
@@ -128,7 +134,9 @@ export function discoverExportColumns(model: CompareModel, items: ExportItem[], 
         .sort()
         .map((k) => ({ key: `meta:${k}`, label: k, checked: true })),
     });
-  model.runs.forEach((run, ri) => {
+  order.forEach((ri) => {
+    const run = model.runs[ri];
+    if (!run) return;
     const cols: ExportColumn[] = [
       {
         key: `run:${ri}:output`,
@@ -249,4 +257,20 @@ export function presetKeys(groups: ExportGroup[], preset: ExportPreset, metric: 
       (preset === 'outputs' && /^run:\d+:output(\.|$)/.test(k)),
   );
   return new Set(keep);
+}
+
+/**
+ * The CSV dialog's description (r24 QA): "12 items across 5 runs" with no filter; "4 of 12 items (filtered) across 5
+ * runs" when a filter or search narrows the list. `noun` is the column noun ("runs", or "passes" of one run).
+ */
+export function csvScopeText(
+  shown: number,
+  total: number,
+  filtered: boolean,
+  columns: number,
+  noun: string,
+): string {
+  const items = (n: number) => `item${n === 1 ? '' : 's'}`;
+  const scope = filtered ? `${shown} of ${total} ${items(total)} (filtered)` : `${total} ${items(total)}`;
+  return `${scope} across ${columns} ${noun}`;
 }

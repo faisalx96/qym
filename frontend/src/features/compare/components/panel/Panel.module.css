@@ -371,13 +371,6 @@
   gap: var(--space-xs);
 }
 
-.stackGap {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-md);
-  min-width: 0;
-}
-
 /* Category tables share one column template so run columns line up across metadata keys. */
 .fixed {
   table-layout: fixed;
@@ -416,9 +409,4 @@
 .keyMark {
   flex: none;
   color: var(--text-muted);
-}
-
-/* C217: trace stats are numbers, centred like every number column */
-.table td.traceValue {
-  text-align: center;
 }

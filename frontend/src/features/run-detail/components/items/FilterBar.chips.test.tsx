@@ -1,6 +1,10 @@
-/** RD11: an active filter chip in the Items bar is labelled (field apart from value), clamped, and removable with ×. */
+/**
+ * S11 (round 27): the run page shows its active filters in one place, the ScopeBar above the report. The Items bar
+ * does not repeat them; the ScopeBar chips keep their own × (on the run page) so one filter can still be removed.
+ */
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { ScopeBar } from '@/ui';
 import { emptyView, type RunView } from '../../lib/filterRules';
 
 const long = `RateLimitError: ${'the upstream service refused the call '.repeat(6)}`;
@@ -8,11 +12,10 @@ const view: RunView = {
   ...emptyView(),
   filters: { ...emptyView().filters, errors: { task: { kind: 'Task error', label: long } } },
 };
-const replaceView = vi.fn();
 
 vi.mock('../../RunContext', () => ({
   useRunPage: () => ({
-    api: { view, defs: [], selectedMetric: 'quality', setView: () => {}, replaceView },
+    api: { view, defs: [], selectedMetric: 'quality', setView: () => {}, replaceView: () => {} },
     model: { allMetadataKeys: [], allMetricMetaKeys: [], samples: 1 },
     items: [],
     payload: { run: { run_id: 'r1' }, snapshot: { rows: [] } },
@@ -21,15 +24,35 @@ vi.mock('../../RunContext', () => ({
 
 import { FilterBar } from './FilterBar';
 
-describe('FilterBar active chips (RD11)', () => {
-  it('names the field, keeps the full error on hover, and × removes only that filter', () => {
+describe('S11: the active filter chips show in the page filter bar only', () => {
+  it('the Items bar shows no chip for an active filter', () => {
     render(<FilterBar display={{ textMode: 'wrap' as never, onTextMode: () => {} }} />);
-    const text = screen.getByTestId('active-filter');
-    expect(text).toHaveAttribute('title', `Task error: ${long}`);
-    expect(text.querySelector('[class*=chipField]')).toHaveTextContent('Task error');
-    expect(text.querySelector('[class*=chipValue]')).toHaveTextContent(long.trim());
-    fireEvent.click(screen.getByRole('button', { name: /^Remove filter: Task error: RateLimitError/ }));
-    expect(replaceView).toHaveBeenCalledTimes(1);
-    expect(replaceView.mock.calls[0]![0].filters.errors).toEqual({});
+    expect(screen.queryByTestId('active-filter')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Remove filter/ })).toBeNull();
+    expect(screen.getByTestId('items-toolbar')).not.toHaveTextContent('Task error');
+  });
+
+  it('the ScopeBar chip has its own × when removable, and × clears only that filter', () => {
+    const clearTask = vi.fn();
+    const clearSearch = vi.fn();
+    const chips = [
+      { key: 'err', label: `Task error: ${long}`, onClear: clearTask },
+      { key: 'q', label: 'Search: policy', onClear: clearSearch },
+    ];
+    const props = {
+      shown: 3,
+      total: 12,
+      chips,
+      onJumpToItems: () => {},
+      sidebarOpen: false,
+      onToggleSidebar: () => {},
+    };
+    const { unmount } = render(<ScopeBar {...props} />);
+    expect(screen.queryByRole('button', { name: /from scope$/ })).toBeNull();
+    unmount();
+    render(<ScopeBar {...props} removable />);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Search: policy from scope' }));
+    expect(clearSearch).toHaveBeenCalledTimes(1);
+    expect(clearTask).not.toHaveBeenCalled();
   });
 });

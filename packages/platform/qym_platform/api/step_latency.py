@@ -19,7 +19,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response
 from fastapi.responses import PlainTextResponse
 from sqlalchemy import and_, func, or_
 from sqlalchemy.exc import IntegrityError
@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session
 
 from qym_platform.api.ingest import _span_oi_kind, _span_usage_scope
 from qym_platform.auth import Principal, require_ui_principal
-from qym_platform.db.models import Run, RunItemAttempt, RunStepLatencySummary, Span
+from qym_platform.db.models import Run, RunItem, RunItemAttempt, RunStepLatencySummary, Span
 from qym_platform.deps import get_db
 from qym_platform.middleware.etag import mark_cacheable
 from qym_platform.permissions import can_view_run
@@ -724,6 +724,10 @@ PASS_REF_SEP = "::pass"
 # run cap matches GET /api/compare, whose lanes this endpoint serves.
 MAX_STEP_LATENCY_RUNS = 20
 MAX_STEP_LATENCY_REFS = 500
+# The run page's item filter (POST /api/runs/step-latency): at most this many item ids in one body, and at most this
+# many of their trace ids sent to SQL as parameters (more are matched in Python over the run's spans).
+MAX_FILTER_ITEM_IDS = 200_000
+MAX_ITEM_TRACE_PARAMS = 2_000
 # The attributes this module reads, for spans stored before promoted columns.
 _LEGACY_ATTRIBUTE_KEYS = (
     "openinference.span.kind",
@@ -751,16 +755,46 @@ def _parse_run_ref(ref: str) -> tuple:
         return text[:idx], None
 
 
+def _item_trace_ids(
+    db: Session, run_id: str, item_ids: Sequence[str], pass_number: Optional[int]
+) -> List[str]:
+    """The trace ids of the listed items in one run, or in one pass of it:
+    their attempts' traces (every attempt, retries included) and, for the
+    whole run, the item row's own trace (a run that sent no attempt events
+    keeps its trace there, as the item trace drawer reads it). The pass scope
+    reads attempts only, as the unfiltered pass scope does. Rows are read as
+    two narrow columns and matched here, so the item list never becomes SQL
+    parameters however long it is; unknown ids match nothing."""
+    wanted = set(item_ids)
+    if not wanted:
+        return []
+    query = db.query(RunItemAttempt.item_id, RunItemAttempt.trace_id).filter(
+        RunItemAttempt.run_id == run_id, RunItemAttempt.trace_id.isnot(None)
+    )
+    if pass_number is not None:
+        query = query.filter(RunItemAttempt.pass_number == pass_number)
+    traces = {trace_id for item_id, trace_id in query if item_id in wanted}
+    if pass_number is None:
+        items = db.query(RunItem.item_id, RunItem.trace_id).filter(
+            RunItem.run_id == run_id, RunItem.trace_id.isnot(None)
+        )
+        traces.update(trace_id for item_id, trace_id in items if item_id in wanted)
+    return sorted(traces)
+
+
 def _load_spans(
     db: Session,
     principal: Optional[Principal],
     run_ids: List[str],
     pass_number: Optional[int] = None,
+    item_ids: Optional[Sequence[str]] = None,
 ) -> tuple:
     """Load spans for the given run refs plus the passes available on them.
 
     Refs may be plain run ids or pass refs ("<run_id>::pass2"). A global
-    ``pass_number`` applies to refs that don't carry their own.
+    ``pass_number`` applies to refs that don't carry their own. ``item_ids``
+    (the run page's item filter) keeps only the traces of those items'
+    attempts in each ref's scope.
     """
     if not run_ids:
         raise HTTPException(status_code=400, detail="No run ids given")
@@ -803,8 +837,19 @@ def _load_spans(
     # pass's trace selection bound to the run whose access was checked.
     whole_runs: List[str] = []
     filters = []
+    # Item filter: up to MAX_ITEM_TRACE_PARAMS trace ids go into SQL; past that the ref's whole scope is read and
+    # its spans are matched to the trace set here.
+    kept: Dict[str, set] = {}
     for base, ref_pass in refs:
         effective = ref_pass if ref_pass is not None else pass_number
+        if item_ids is not None:
+            traces = _item_trace_ids(db, base, item_ids, effective)
+            if not traces:
+                continue
+            if len(traces) <= MAX_ITEM_TRACE_PARAMS:
+                filters.append(and_(spans_of_runs_clause(db, [base]), Span.trace_id.in_(traces)))
+                continue
+            kept.setdefault(base, set()).update(traces)
         if effective is None:
             whole_runs.append(base)
         else:
@@ -818,7 +863,15 @@ def _load_spans(
             )
     if whole_runs:
         filters.append(spans_of_runs_clause(db, whole_runs))
-    return _project_spans(db, filters), passes
+    if not filters:
+        return [], passes
+    spans = _project_spans(db, filters)
+    if kept:
+        spans = [
+            span for span in spans
+            if span.run_id not in kept or span.trace_id in kept[span.run_id]
+        ]
+    return spans, passes
 
 
 def _spans_by_ref(
@@ -1054,6 +1107,46 @@ def multi_run_step_latency(
     return _step_latency_response(db, principal, ids, format, level, rollup, pass_number, group_by)
 
 
+def _filter_request(body: Any) -> tuple:
+    """Validate the run page's filtered request: (run_id, item_ids, pass_number, rollup, format, level)."""
+    if not isinstance(body, dict):
+        raise HTTPException(422, "The body must be a JSON object")
+    run_id = body.get("run_id")
+    if not isinstance(run_id, str) or not run_id.strip() or "," in run_id or PASS_REF_SEP in run_id:
+        raise HTTPException(422, "run_id must name one run")
+    values = body.get("item_ids")
+    if not isinstance(values, list) or len(values) > MAX_FILTER_ITEM_IDS:
+        raise HTTPException(422, f"item_ids must list at most {MAX_FILTER_ITEM_IDS} IDs")
+    if any(not isinstance(value, str) or not value or len(value) > 200 for value in values):
+        raise HTTPException(422, "Each item ID must be a non-empty string of at most 200 characters")
+    pass_number = body.get("pass_number")
+    if pass_number is not None and (type(pass_number) is not int or pass_number < 1):
+        raise HTTPException(422, "pass_number must be a positive integer")
+    choices = {"rollup": ("site", "name", "kind"), "format": ("json", "csv"), "level": ("summary", "spans")}
+    picked = {}
+    for key, allowed in choices.items():
+        value = body.get(key, allowed[0])
+        if value not in allowed:
+            raise HTTPException(422, f"{key} must be one of: {', '.join(allowed)}")
+        picked[key] = value
+    item_ids = list(dict.fromkeys(values))
+    return run_id.strip(), item_ids, pass_number, picked["rollup"], picked["format"], picked["level"]
+
+
+@router.post("/api/runs/step-latency")
+def filtered_step_latency(
+    body: Dict[str, Any] = Body(...),
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(require_ui_principal),
+):
+    """The run page's step latency over the items its filter keeps: the traces of those items' attempts only.
+
+    A POST because the item list can hold thousands of ids. Read-only and never stored (the unfiltered summary stays
+    the stored one); access is checked as for GET (``_load_spans``: the run must exist and be viewable)."""
+    run_id, item_ids, pass_number, rollup, fmt, level = _filter_request(body)
+    return _step_latency_response(db, principal, [run_id], fmt, level, rollup, pass_number, None, item_ids=item_ids)
+
+
 def _summary_payload(
     db: Session, principal: Optional[Principal], ids: List[str], rollup: str, pass_number: Optional[int]
 ) -> Dict[str, Any]:
@@ -1072,11 +1165,14 @@ def _step_latency_response(
     rollup: str,
     pass_number: Optional[int],
     group_by: Optional[str],
+    item_ids: Optional[List[str]] = None,
 ):
-    spans, passes = _load_spans(db, principal, ids, pass_number=pass_number)
+    spans, passes = _load_spans(db, principal, ids, pass_number=pass_number, item_ids=item_ids)
     trace_count = len(
         {(span.run_id, span.trace_id) for span in spans if span.trace_id}
     )
+    # A filtered answer says how many items it was asked for (the run page's "of the N filtered items").
+    scope = {} if item_ids is None else {"item_count": len(item_ids)}
     # Call-site rows name their model and sub-agent; CSV exports keep them.
     site_fields = ["model", "agent"] if rollup == "site" else []
     if level == "spans":
@@ -1085,7 +1181,7 @@ def _step_latency_response(
             fields = _SPAN_FIELDS[:7] + site_fields + _SPAN_FIELDS[7:]
             return _csv_response(fields, rows, "step_latency_spans.csv")
         return {"run_ids": ids, "pass_number": pass_number, "passes": passes,
-                "trace_count": trace_count, "spans": rows}
+                "trace_count": trace_count, **scope, "spans": rows}
     if format == "csv":
         groups = compute_step_latency(spans, rollup=rollup)
         fields = _SUMMARY_FIELDS[:3] + site_fields + _SUMMARY_FIELDS[3:]
@@ -1098,6 +1194,7 @@ def _step_latency_response(
         "pass_number": pass_number,
         "passes": passes,
         "trace_count": trace_count,
+        **scope,
         "groups": summary["groups"],
         # Phase headers draw their parent spans, which steps leave out.
         "phases": summary["phases"],

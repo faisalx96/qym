@@ -3,8 +3,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { Button, Checkbox, Dialog, SegmentedControl, Text } from '@/ui';
 import { useCompare } from '../../CompareContext';
 import { resolveRow, useDetailsStore, useDetailsVersion, useEnsureBodies } from '../../hooks/useDetails';
+import { useScope } from '../../hooks/useScope';
+import { columnNoun, comparesPasses } from '../../lib/labels';
 import {
   buildCompareCsv,
+  csvScopeText,
   discoverExportColumns,
   presetKeys,
   type ExportColumn,
@@ -24,8 +27,10 @@ function download(name: string, text: string) {
 }
 
 export function CsvDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const { model, items, baseline, metric } = useCompare();
+  const { model, items, baseline, metric, order } = useCompare();
   const baseIdx = baseline.runIdxs[0] ?? 0;
+  // r24 QA: "(filtered)" only when a filter or search narrows the list, as the page's scope chips
+  const scope = useScope();
   // K8 (C210): a preset picks the columns; 'Scores and change' is the default
   const [preset, setPreset] = useState<ExportPreset>('scores');
   const store = useDetailsStore();
@@ -57,8 +62,8 @@ export function CsvDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
     [ready, items, model.runs, store, version],
   );
   const groups = useMemo(
-    () => (ready ? discoverExportColumns(model, exportItems, baseIdx) : []),
-    [ready, model, exportItems, baseIdx],
+    () => (ready ? discoverExportColumns(model, exportItems, baseIdx, order) : []),
+    [ready, model, exportItems, baseIdx, order],
   );
   const picked = useMemo(() => presetKeys(groups, preset, metric), [groups, preset, metric]);
   const isOn = (c: ExportColumn) => checked[c.key] ?? picked.has(c.key);
@@ -71,7 +76,13 @@ export function CsvDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
       onOpenChange={onOpenChange}
       size="lg"
       title="Export CSV"
-      description={`${items.length} filtered item${items.length === 1 ? '' : 's'} across ${model.runs.length} runs`}
+      description={csvScopeText(
+        items.length,
+        model.itemIds.length,
+        scope.active,
+        model.runs.length,
+        columnNoun(comparesPasses(model.runs), true),
+      )}
       footer={
         <>
           <Button variant="neutral" onPress={() => onOpenChange(false)}>

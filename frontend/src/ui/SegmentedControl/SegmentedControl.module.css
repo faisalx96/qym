@@ -54,6 +54,11 @@
   cursor: not-allowed;
 }
 
+/* r26 (D8): the wrap of a disabled option with a reason (Button.module.css .reasonWrap) is as tall as the option */
+.reasonWrap {
+  align-self: stretch;
+}
+
 /* Inside a narrow report column (the phone, after the 30px of the section panel) the options give up half their padding so a four-option control still fits a card. */
 @container (max-width: 300px) {
   .option {

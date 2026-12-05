@@ -125,6 +125,14 @@
   line-clamp: 2;
 }
 
+/* r24 QA: a keyboard open puts the focus on the pane's heading (the prompt, else the identity). */
+.title:focus-visible,
+.ident:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
 .stepBtn {
   padding: 0;
   border: 0;
@@ -197,15 +205,25 @@
   color: var(--text-muted);
 }
 
-/* ---------- the Output row (feedback round 2): Input, Expected and the output each on a row of their own ---------- */
-/* the row: its head on the pane ground ("Output" once, then the row's own controls), then the outputs in view */
+/* ---------- the Output section (feedback round 2; owner, 2 Dec: one family with Input and Expected) ---------- */
+/* the section is a block: the inset fill, the 3px start rail (the tone of the one output in view; several, or Expected
+   in it: no single tone, no rail), the block head. Its body holds the outputs as tiles one step lighter. */
 .outRow {
-  display: grid;
-  gap: var(--space-xs);
+  display: flex;
+  flex-direction: column;
   min-width: 0;
+  border-inline-start: var(--rail-width) solid var(--tone, transparent);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
 }
 
-/* the head lines its title up with the titles inside the blocks (the block rail, then the block padding) */
+.outRow:not([data-tone]),
+.outRow[data-tone='neutral'] {
+  border-inline-start-color: transparent;
+}
+
+/* the head of a block (.blockHead): the title, then the end of the line (the layout switch, the scroll lock); the
+   section's own controls take a line of their own under it */
 .outRowHead {
   display: flex;
   flex-wrap: wrap;
@@ -213,22 +231,125 @@
   align-items: center;
   min-width: 0;
   min-height: 36px;
-  padding-inline: calc(var(--rail-width) + var(--space-md)) 0;
+  padding-inline: var(--space-md) var(--space-sm);
 }
 
-/* the controls of the row: they follow the title and wrap under it when the pane is narrow */
+/* the controls of the section: the line under the title, wrapped when the pane is narrow. They take the width of the
+   head, so the gaps between them let a click through to the title (the whole head folds the section) */
 .outRowControls {
+  pointer-events: none;
   display: flex;
-  flex: 1 1 auto;
+  flex: 1 1 100%;
   flex-wrap: wrap;
   gap: var(--space-xs) var(--space-md);
   align-items: center;
   min-width: 0;
+  padding-block-end: var(--space-sm);
 }
 
-/* the outputs in view: one column each (one output takes the full width); a column that no longer fits goes to the
-   next line. Each block keeps its own height: a long output never stretches its neighbour. */
-.outs {
+/* the end of the title line: the switch of the texts layout, then the scroll lock; over the hit area of the title */
+.outRowEnd {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-md);
+  align-items: center;
+  margin-inline-start: auto;
+}
+
+.outRowEnd:empty {
+  display: none;
+}
+
+/* the body of the section: Expected (side by side) in one column the full height of the outputs, then the bands */
+.outFrame {
+  min-width: 0;
+  padding: 0 var(--space-sm) var(--space-sm);
+}
+
+.outBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-sm);
+  align-items: stretch;
+  min-width: 0;
+}
+
+.outLead {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.outLead > * {
+  flex: 1 1 auto;
+}
+
+/* the bands stack and share the height of the body, so with Expected beside them they end on its line */
+.outBands {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  min-width: 0;
+}
+
+.outBand {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+
+/* a band after the first: a hairline over its head, so the sides read apart */
+.outBand + .outBand[data-part='output-group'] {
+  padding-block-start: var(--space-sm);
+  border-block-start: 1px solid var(--border-subtle);
+}
+
+/* the head of a band: the side (or run) it holds, then how many of its outputs are in view */
+.outBandHead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-sm);
+  align-items: center;
+  min-width: 0;
+  min-height: 24px;
+  padding-inline: var(--space-xs);
+}
+
+/* one line of outputs: its columns share the full width (the count is set inline), and end on one line */
+.outLine {
+  display: grid;
+  flex: 1 1 auto;
+  gap: var(--space-sm);
+  align-items: stretch;
+  min-width: 0;
+}
+
+/* an output (or Expected) inside the section: a tile one step lighter than the section, its own rail kept */
+.outBody .block {
+  background: color-mix(in srgb, var(--text-primary) 4%, transparent);
+}
+
+.layoutPick {
+  display: inline-flex;
+  gap: var(--space-sm);
+  align-items: center;
+}
+
+/* the label of a control group: the switch-group label (--font-sm, 600, muted) */
+.pickLabel {
+  font-size: var(--font-sm);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+/* the loading frame of the outputs (Frame.tsx), and Expected beside the output of a single-pass item: one column each
+   (one takes the full width); a column that no longer fits goes to the next line */
+.outs,
+.pair {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
   gap: var(--space-md);
@@ -341,6 +462,17 @@
   overscroll-behavior: contain;
 }
 
+/* Expected beside the outputs: the body fills its column and asks for its own height up to the cap, no more (the
+   inline min-block-size); its text never makes the column taller */
+.blockBody[data-stretch] {
+  flex: 1 1 0;
+  contain: size;
+}
+
+.stretchInner {
+  min-width: 0;
+}
+
 /* the scrollbar of a capped body is always on screen, so the reader sees the box scrolls without trying it: where
    the browser has the platform's classic scrollbar (base.css ::-webkit-scrollbar, 10px, the --scrollbar-* tokens),
    the inherited thin overlay one gives way to it (Chromium and Safari; Firefox keeps the inherited token colours) */
@@ -383,8 +515,42 @@
   transition: background-color var(--transition-fast);
 }
 
-.partToggle:hover {
+/* the whole head of a part that folds opens and closes it, not the title alone: the hit area of the title covers the
+   row of the head, and the controls of the head stay over it */
+.blockHead,
+.outRowHead,
+.section [data-part='subsection-head'] {
+  position: relative;
+  isolation: isolate;
+}
+
+.partToggle::before,
+.partToggle::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--control-radius);
+}
+
+/* the hover fill of the row lies under the texts of the head; the hit area lies over them */
+.partToggle::before {
+  z-index: -1;
+  transition: background-color var(--transition-fast);
+}
+
+.partToggle:hover::before {
   background: var(--row-hover);
+}
+
+.blockActions,
+.outRowControls,
+.section [data-part='subsection-head'] > div {
+  position: relative;
+  z-index: 1;
+}
+
+.outRowControls > * {
+  pointer-events: auto;
 }
 
 .partToggle:focus-visible {
@@ -398,8 +564,8 @@
   color: var(--text-muted);
 }
 
-/* a closed Output row: its head alone */
-.outRow[data-closed] > .outs {
+/* a closed Output section: its head alone */
+.outRow[data-closed] > .outFrame {
   display: none;
 }
 
@@ -677,6 +843,18 @@
   border: 0;
   border-radius: var(--control-radius);
   background: transparent;
+}
+
+/* a table inside a value is read beside its neighbours (the other outputs of the row): a dense row (28px, not the
+   36px of a page table), the header as high as a row, the cell text one step down (owner: "the table feels too large") */
+.tableWrap > [data-stripe][data-density] {
+  --row-h: calc(var(--control-height) + var(--space-xs));
+  --table-header-height: calc(var(--control-height) + var(--space-xs));
+}
+
+.tableWrap tbody td .scalar {
+  font-size: var(--font-base);
+  line-height: 1.4;
 }
 
 .tableWrap thead th {
@@ -1003,8 +1181,11 @@
   font-weight: 650;
 }
 
+/* the pill, and on the compare page its change against the baseline beside it (under it when the column is narrow) */
 .cellScore {
   display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
   align-items: center;
   justify-content: center;
   min-width: 52px;
@@ -1154,12 +1335,11 @@
   display: grid;
   gap: var(--space-sm);
   min-width: 0;
-  margin-block-start: var(--space-sm);
 }
 
-/* the block's fill replaces the component's own lead-in line */
-.rootCause > * {
-  border-block-start: 0;
+/* the cards of the section: a hairline between two metrics, none before the first */
+.rootCauseBody {
+  min-width: 0;
 }
 
 .rootCause:empty {
@@ -1227,8 +1407,124 @@
   outline-offset: 1px;
 }
 
+/* r18 note 9: in deep data the whole row of a nested value is its toggle, not only the key's text */
+.keyToggle[data-row] {
+  display: flex;
+  inline-size: calc(100% + var(--space-xs));
+}
+
 .keyArrow {
   display: inline-flex;
   flex: none;
   color: var(--text-muted);
+}
+
+/* ---------- deep data (r7, the item metadata): one level of structure in view at a time ---------- */
+
+/* a closed nested value: its size and its first keys or values, one muted line beside its key */
+.summary {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-sm);
+  align-items: baseline;
+  min-inline-size: 0;
+  font-family: var(--font-sans);
+  font-size: var(--font-sm);
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.summaryPreview {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+}
+
+/* a nested level is one hairline at its start, not a tile in a tile: the indent stays one step at every depth */
+.fields[data-deep][data-nested] {
+  margin-block-start: var(--space-xs);
+  padding-block: 0;
+  padding-inline: var(--space-md) 0;
+  border-inline-start: 1px solid var(--border-subtle);
+  border-radius: 0;
+  background: none;
+  gap: var(--space-sm) var(--space-xl);
+}
+
+/* the type of the design language: keys --font-sm at every depth, values --font-base */
+.fields[data-deep] .field[data-shape] > .key {
+  font-size: var(--font-sm);
+}
+
+.fields[data-deep] .scalar,
+.items[data-deep] .scalar {
+  font-size: var(--font-base);
+}
+
+.fields[data-deep] .prose > div {
+  font-size: var(--font-base);
+}
+
+.items[data-deep] {
+  gap: var(--space-xs);
+}
+
+/* the value of an open list entry, under its summary line */
+.deepBody {
+  margin-block-start: var(--space-xs);
+  padding-inline-start: var(--space-md);
+  border-inline-start: 1px solid var(--border-subtle);
+}
+
+/* a long list: its first entries, then "Show N more", centred under the list (the platform's Show more recipe) */
+.paged {
+  display: grid;
+  gap: var(--space-sm);
+  justify-items: center;
+  min-inline-size: 0;
+}
+
+.paged > :first-child {
+  inline-size: 100%;
+}
+
+/* ---------- Fields | JSON ---------- */
+.fieldsOrJson {
+  display: grid;
+  gap: var(--space-md);
+  justify-items: start;
+  min-inline-size: 0;
+}
+
+.fieldsOrJson > :last-child {
+  inline-size: 100%;
+}
+
+/* the JSON of a value: the code fill, a height limit, then it scrolls; Copy at its top end */
+.jsonBox {
+  position: relative;
+  min-inline-size: 0;
+}
+
+.jsonActs {
+  position: absolute;
+  inset-block-start: var(--space-xs);
+  inset-inline-end: var(--space-md);
+  z-index: 1;
+}
+
+.jsonScroll {
+  max-block-size: min(60vh, 32rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--control-radius);
+}
+
+.jsonScroll:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 1px;
+}
+
+.jsonScroll > .code {
+  padding-inline-end: calc(var(--space-md) + 28px);
 }

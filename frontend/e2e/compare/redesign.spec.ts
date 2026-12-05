@@ -11,7 +11,6 @@ import {
   itemPane,
   paneOutputs,
   seedScenario,
-  urlParams,
   waitLoaded,
 } from './support';
 import { createApiKey, ensureProject, seedCompareRun, type CompareSeed } from './seed';
@@ -103,29 +102,30 @@ test.describe('run identity and chrome', () => {
 });
 
 test.describe('category and error cards', () => {
-  test('categories are cards with a baseline tick; a card filters; Table keeps the old view in the URL', async ({
+  test('categories are the run page Compare card (r19 note 5): a value filters, the change has its own column', async ({
     page,
   }) => {
     await page.goto(compareUrl(four()));
     await waitLoaded(page);
     await goSection(page, 'Categories');
-    const card = page.getByTestId('category-card').filter({ hasText: /^easy/i }).first();
-    await expect(card).toBeVisible();
-    await expect(card.getByTestId('category-run')).toHaveCount(4);
-    // the baseline run has no tick, each other run has one
-    await expect(card.locator('[data-part="category-tick"]')).toHaveCount(3);
-    await card.click();
+    // r19 (note 5): one key at a time, as on the run page; complexity is picked when the picker shows
+    const pick = page.locator('[data-part="category-picker"]').getByRole('radio', { name: /^complexity/ });
+    if (await pick.count()) await pick.click();
+    const easy = page
+      .locator('[data-part="category-table"] [data-testid="category-row"][data-value="easy"]')
+      .first();
+    await expect(easy).toBeVisible();
+    await expect(easy.locator('[data-part="category-cell"]')).toHaveCount(4);
+    // the baseline run has no Change column, each other run has one
+    await expect(easy.locator('[data-part="category-change"]')).toHaveCount(3);
+    await easy.click();
     await expect(page.getByTestId('baseline-delta-banner')).toContainText('easy');
-    await card.click();
-    await page.getByRole('radiogroup', { name: 'Categories view' }).getByText('Table').click();
-    await expect.poll(() => urlParams(page).get('catView')).toBe('table');
+    await easy.click();
     await expect(page.getByTestId('category-card')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: /^easy/ }).first()).toBeVisible();
-    await page.getByRole('radiogroup', { name: 'Categories view' }).getByText('Cards').click();
-    await expect.poll(() => urlParams(page).get('catView')).toBeNull();
+    await expect(page.getByRole('radiogroup', { name: 'Categories view' })).toHaveCount(0);
   });
 
-  test('error cards list every run with its count and change against the baseline', async ({ page }) => {
+  test('error cards list every run with its count, by its tag (r18: the run page card)', async ({ page }) => {
     await page.goto(compareUrl(four()));
     await waitLoaded(page);
     await goSection(page, 'Errors');
@@ -133,15 +133,15 @@ test.describe('category and error cards', () => {
       .getByTestId('error-card')
       .filter({ hasText: /TimeoutError/ })
       .first();
-    await expect(card.getByTestId('error-run')).toHaveCount(4);
-    await expect(card.getByTestId('error-run').first()).toContainText('Baseline');
-    await expect(card.getByTestId('error-run').nth(1)).toContainText(/[+−=]/);
+    const runs = card.locator('[data-part="error-run"]');
+    await expect(runs).toHaveCount(4);
+    await expect(runs.first()).toContainText(/\d$/);
   });
 
   test('the winner bar has a named legend with counts', async ({ page }) => {
     await page.goto(compareUrl(four()));
     await waitLoaded(page);
-    await goSection(page, 'Overview');
+    await goSection(page, 'Consistency');
     const legend = page.getByRole('list', { name: 'Winner legend' });
     await expect(legend.getByTestId('run-tag')).toHaveCount(4);
     await expect(legend).toContainText('Ties');
@@ -283,19 +283,23 @@ test.describe('polish', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
   });
 
-  test('category key chips sit above the cards; table view shares one column template', async ({ page }) => {
-    await page.goto(compareUrl(four(), { catView: 'table' }));
+  test('category key chips sit above the key tables; every key table has the same column widths', async ({
+    page,
+  }) => {
+    await page.goto(compareUrl(four()));
     await waitLoaded(page);
     await goSection(page, 'Categories');
-    const chips = page.getByRole('group', { name: 'Metadata keys' });
+    const chips = page.getByRole('group', { name: 'Categories shown' });
     const table = page.locator('#compare-categories table').first();
     expect((await chips.boundingBox())!.y).toBeLessThan((await table.boundingBox())!.y);
-    const lefts = await page
-      .locator('#compare-categories table')
-      .evaluateAll((ts) =>
-        ts.map((t) => Math.round((t.querySelectorAll('th')[1] as HTMLElement).getBoundingClientRect().left)),
-      );
-    expect(new Set(lefts).size).toBe(1);
+    const widths = await page.locator('#compare-categories table').evaluateAll((ts) =>
+      ts.map((t) =>
+        Array.from(t.querySelectorAll('thead th'))
+          .map((th) => Math.round(th.getBoundingClientRect().width))
+          .join(','),
+      ),
+    );
+    expect(new Set(widths).size).toBe(1);
   });
 
   test('cohort run cards say which side they belong to', async ({ page }) => {
@@ -311,19 +315,18 @@ test.describe('polish', () => {
     ).toHaveCount(2);
   });
 
-  test('390px: the sticky bar holds the links, then the page controls on a second row; the Baseline select sits by the page title', async ({
+  test('390px: the sticky bar is the run nav: one row, sections past the edge in More, then the page controls; the Baseline select sits in the hero', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(compareUrl(four()));
     await waitLoaded(page);
     const bar = page.locator('[data-compare-sticky]');
-    await expect(bar.getByRole('link')).toHaveCount(6);
-    // K6 (C154): Metric, the slider and Filters wrap under the links
-    const controls = bar.locator('[data-part="page-controls"]');
-    expect((await controls.boundingBox())!.y).toBeGreaterThan(
-      (await bar.getByRole('link').first().boundingBox())!.y,
-    );
+    await expect(bar.getByTestId('nav-more')).toBeVisible();
+    // K6 (C154), r19: Metric and Filters sit on the right of the same row
+    const filters = bar.getByTestId('nav-open-filters');
+    const rowGap = (await filters.boundingBox())!.y - (await bar.getByTestId('nav-more').boundingBox())!.y;
+    expect(Math.abs(rowGap), 'one row').toBeLessThanOrEqual(8);
     await expect(page.locator('[data-part="title-block"] [data-part="baseline-control"]')).toBeVisible();
   });
 });
@@ -340,8 +343,8 @@ test.describe('accessibility and phone', () => {
       await page.getByTestId('item-row').first().click();
       const pane = itemPane(page);
       await expect(paneOutputs(pane)).toHaveCount(n);
-      // up to four runs the Metrics table has a row for each metric; above four it has a row for each run
-      await pane.getByRole('button', { name: /^Show the details of every (metric|run)$/ }).click();
+      // D12-B: the Metrics table is the run page table, a row for each metric and a column for each run
+      await pane.getByRole('button', { name: 'Expand all' }).click();
       await expect(pane.locator('[data-part="metric-details"]').first()).toBeVisible();
       expect(await axe(page)).toEqual([]);
     });

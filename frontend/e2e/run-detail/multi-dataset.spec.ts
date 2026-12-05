@@ -104,9 +104,9 @@ test.describe('union run page', () => {
   for (const width of WIDTHS) {
     test(`Datasets section, nav and table at ${width}`, async ({ page }) => {
       await open(page, width, url(union));
-      // QC-U11: the nav entry follows Overview with the count; the nav stays 44 px
+      // QC-U11: the nav entry follows Scores (D10b-A) with the count; the nav stays 44 px
       const links = page.locator('[data-section]');
-      await expect(links.nth(1)).toHaveText('Overview');
+      await expect(links.nth(1)).toHaveText('Scores');
       await expect(links.nth(2)).toHaveText(/^Datasets\s*3$/);
       expect((await size(page, '[data-section="datasets"]')).h).toBeLessThan(44);
       const nav = await page
@@ -182,7 +182,7 @@ test.describe('union run page', () => {
       page.locator('[data-run-filters]').getByText('Dataset: support-tickets v1', { exact: true }),
     ).toBeVisible();
     // the page-wide scope follows; the Datasets section is the breakdown of the whole run and does not
-    await expect(page.locator('#run-section-overview')).toContainText('over 412 of 946 items');
+    await expect(page.locator('#run-section-overview')).toContainText('Only the 412 filtered items.');
     await expect(page.locator('#run-section-datasets')).toContainText('All datasets');
     expect(requests.filter((u) => u.includes('/datasets'))).toEqual([]);
     // the one Clear in the sticky nav returns to all (C-44: the tag has no ×)

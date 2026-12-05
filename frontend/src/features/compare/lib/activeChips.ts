@@ -23,9 +23,11 @@ const SHOW_LABEL: Record<string, string> = {
   edited_metrics: 'With edited metrics',
   all_correct: 'All runs correct',
   all_wrong: 'No run correct',
-  partially_correct: 'Partially correct',
   rarely_solved: 'Rarely solved',
   unique_solve: 'Uniquely solved',
+  // D11 B: the Items toolbar's outcome filter (lib/itemOutcome)
+  changed: 'Changed',
+  failed: 'Fails in some run',
 };
 const BUCKET_LABEL: Record<string, string> = {
   a_sweeps_b: 'A sweeps B',
@@ -52,7 +54,12 @@ export function activeChips(
     });
   if (view.winner !== 'any') {
     const [kind, idx] = view.winner.split('_');
-    const name = idx !== undefined ? (model.runs[Number(idx)] ? runShortName(model.runs[Number(idx)]!) : `run ${idx}`) : '';
+    const name =
+      idx !== undefined
+        ? model.runs[Number(idx)]
+          ? runShortName(model.runs[Number(idx)]!)
+          : `run ${idx}`
+        : '';
     out.push({
       key: 'winner',
       label: kind === 'win' ? `${name} won` : kind === 'only' ? `Only ${name} solved` : 'Ties only',
@@ -65,9 +72,11 @@ export function activeChips(
         f.baseline.kind as DeltaKind
       ] ?? f.baseline.kind;
     const word = model.directions[f.baseline.metric] ? verb : kindLabel(f.baseline.kind as DeltaKind, null);
+    // r27 (S8): a cohort count names a side ('Side B improved on correct')
+    const side = /^side:([AB])$/.exec(f.baseline.columnKey)?.[1];
     out.push({
       key: 'baseline',
-      label: `${columnLabel(f.baseline.columnKey)} ${word} on ${f.baseline.metric}`,
+      label: `${side ? `Side ${side}` : columnLabel(f.baseline.columnKey)} ${word} on ${f.baseline.metric}`,
       clear: setF({ baseline: null }),
     });
   }

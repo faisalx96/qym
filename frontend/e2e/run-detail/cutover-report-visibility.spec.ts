@@ -82,7 +82,7 @@ test('run page: errors, root causes and categories vanish with the filtered data
   // nothing matches: no scored items, and the search box stays to change it
   await search.fill('no matching question');
   await expect.poll(() => itemsCount(page)).toEqual([0, 4]);
-  await tab(page, 'Overview');
+  await tab(page, 'Scores');
   await expect(page.getByText('No scored items for these filters')).toBeVisible();
   await expect(search).toBeVisible();
 

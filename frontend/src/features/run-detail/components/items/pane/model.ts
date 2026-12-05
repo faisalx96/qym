@@ -4,7 +4,7 @@ import { formatHeaderDate, toDate } from '@/lib/dates';
 import { formatNumericValue, isItemTaskError, passThresholdLabel, type MetricDirection } from '@/lib/metrics';
 import { parseStructured, promptPreview } from '@/ui';
 import { bodyText, formatCompact, itemLink } from '../../../lib/itemText';
-import { metricPassesFor } from '../../../lib/filterRules';
+import { metricPassesFor, rowPassesFor } from '../../../lib/filterRules';
 import { itemVerdict, type ItemVerdict } from '../../../lib/itemVerdict';
 import { scopeRowToPass } from '../../../lib/passScope';
 import {
@@ -48,6 +48,88 @@ export interface Fact {
   label: string;
   value: string;
   bad?: boolean;
+  /** The number behind `value`: what a change against another run reads from (the compare pane). */
+  n: number;
+  /** Lower is better (a change is good or bad); null when a change is neither. */
+  lowerBetter: boolean | null;
+}
+
+/**
+ * The execution facts of one row, as the Execution tiles show them (run page and compare pane): latency (left out for
+ * a multi-pass item, whose passes each have their own), tokens, cost, LLM and tool calls, tool and provider errors,
+ * retries. A fact the row did not record is left out.
+ */
+export function rowFacts(row: Row, withLatency = true): Fact[] {
+  const ts = (row.trace_stats ?? {}) as Record<string, unknown>;
+  const facts: Fact[] = [];
+  if (withLatency && row.latency_ms != null && Number.isFinite(Number(row.latency_ms)))
+    facts.push({
+      key: 'latency',
+      label: 'Latency',
+      value: latencyLabel(row.latency_ms),
+      n: Number(row.latency_ms),
+      lowerBetter: true,
+    });
+  if (ts.tokens != null && Number.isFinite(Number(ts.tokens)))
+    facts.push({
+      key: 'tokens',
+      label: 'Tokens',
+      value: formatCompact(Number(ts.tokens)),
+      n: Number(ts.tokens),
+      lowerBetter: true,
+    });
+  if (Number(ts.cost) > 0)
+    facts.push({
+      key: 'cost',
+      label: 'Cost',
+      value: '$' + Number(ts.cost).toFixed(3),
+      n: Number(ts.cost),
+      lowerBetter: true,
+    });
+  if (Number(ts.llm_calls))
+    facts.push({
+      key: 'llm',
+      label: 'LLM calls',
+      value: String(ts.llm_calls),
+      n: Number(ts.llm_calls),
+      lowerBetter: null,
+    });
+  if (Number(ts.tool_calls)) {
+    const errs = Number(ts.tool_errors || ts.malformed_tool_calls || 0);
+    facts.push({
+      key: 'tools',
+      label: 'Tool calls',
+      value: String(ts.tool_calls),
+      n: Number(ts.tool_calls),
+      lowerBetter: null,
+    });
+    facts.push({
+      key: 'tool-errors',
+      label: 'Tool errors',
+      value: String(errs),
+      bad: errs > 0,
+      n: errs,
+      lowerBetter: true,
+    });
+  }
+  if (Number(ts.provider_errors) > 0)
+    facts.push({
+      key: 'provider',
+      label: 'Provider errors',
+      value: String(ts.provider_errors),
+      bad: true,
+      n: Number(ts.provider_errors),
+      lowerBetter: true,
+    });
+  if (Number(row.retry_count) > 0)
+    facts.push({
+      key: 'retries',
+      label: 'Retries',
+      value: String(row.retry_count),
+      n: Number(row.retry_count),
+      lowerBetter: true,
+    });
+  return facts;
 }
 
 const REASON_KEYS = ['reason', 'explanation', 'reasoning', 'label'];
@@ -213,7 +295,10 @@ export function useItem(row: Row) {
         (onePass && model.metricIsBoolean[name] && model.metricDirections[name])) &&
       c.value !== null &&
       !c.error
-        ? metricPassesFor(ctx, name, c.value)
+        ? c.marker
+          ? // a mean with some errored passes is judged as the item's status is (lower is better: an error fails it)
+            rowPassesFor(ctx, name, { score: c.value, isError: true })
+          : metricPassesFor(ctx, name, c.value)
         : null;
     return names.map((name): MetricRow => {
       const cells = passes.map((p) => metricCell(ctx, p.scoped, name));
@@ -243,24 +328,7 @@ export function useItem(row: Row) {
     ),
   );
 
-  const ts = (row.trace_stats ?? {}) as Record<string, unknown>;
-  const facts: Fact[] = [];
-  if (!multi && row.latency_ms != null)
-    facts.push({ key: 'latency', label: 'Latency', value: latencyLabel(row.latency_ms) });
-  if (ts.tokens != null)
-    facts.push({ key: 'tokens', label: 'Tokens', value: formatCompact(Number(ts.tokens)) });
-  if (Number(ts.cost) > 0)
-    facts.push({ key: 'cost', label: 'Cost', value: '$' + Number(ts.cost).toFixed(3) });
-  if (ts.llm_calls) facts.push({ key: 'llm', label: 'LLM calls', value: String(ts.llm_calls) });
-  if (ts.tool_calls) {
-    const errs = Number(ts.tool_errors || ts.malformed_tool_calls || 0);
-    facts.push({ key: 'tools', label: 'Tool calls', value: String(ts.tool_calls) });
-    facts.push({ key: 'tool-errors', label: 'Tool errors', value: String(errs), bad: errs > 0 });
-  }
-  if (Number(ts.provider_errors) > 0)
-    facts.push({ key: 'provider', label: 'Provider errors', value: String(ts.provider_errors), bad: true });
-  if (Number(row.retry_count) > 0)
-    facts.push({ key: 'retries', label: 'Retries', value: String(row.retry_count) });
+  const facts = rowFacts(row, !multi);
 
   const rawInput = row.input_full ?? row.input ?? row.input_preview;
   const rawExpected = row.expected_full ?? row.expected;
@@ -291,7 +359,13 @@ export function useItem(row: Row) {
     noScores,
     canEdit,
     restricted: !!run.items_restricted,
-    link: itemLink(window.location.pathname, row.item_id, model.viewPass, window.location.origin),
+    link: itemLink(
+      window.location.pathname,
+      row.item_id,
+      model.viewPass,
+      window.location.origin,
+      window.location.search,
+    ),
   };
 }
 

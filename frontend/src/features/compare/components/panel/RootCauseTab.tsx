@@ -1,25 +1,32 @@
-/** Root-cause categories over the filtered items, per run (brief 05 J5); solutions sit under each category (the Sankey's right-hand side). */
+/**
+ * Root causes over the filtered items (r18: the run page's Root cause, the same recipe): the Metric picker, then the
+ * run page's cards (`RootCauseCards`): a category, the items it explains, its rejected issues and its subcategories. The
+ * one addition a compare needs: the count of each compared run or pass, by its tag. Under the cards, a link to the
+ * analyzer of each run.
+ */
 import { useMemo } from 'react';
 import { Select, Text } from '@/ui';
 import { platformUrl } from '@/lib/runtime';
-import { hasAnyRootCause, rootCauseSummary } from '../../lib/breakdown';
+import { RootCauseCards, rootCausesOf } from '@/features/run-detail/components/panels/RootCauseCards';
+import rd from '@/features/run-detail/components/panels/Panels.module.css';
+import type { Row } from '@/features/run-detail/types';
 import { useCompare } from '../../CompareContext';
 import { columnName } from '../../lib/columnName';
-import { RunDot } from '../common';
+import { inDisplayOrder } from '../../lib/order';
 import { RunTag } from '../RunTag';
 import cardStyles from './Errors.module.css';
 import styles from './Panel.module.css';
 
 /** Links to each run's auto-analysis workspace. */
 export function AnalyzeLinks() {
-  const { model, slug, letter } = useCompare();
+  const { model, slug, order } = useCompare();
   return (
     <div className={`${styles.stack} ${styles.analyzeLinks}`}>
       <Text variant="sm" tone="muted">
         Analyze a run:
       </Text>
       <ul className={styles.analyzeList} aria-label="Analyze a run">
-        {model.runs.map((run, i) => {
+        {inDisplayOrder(model.runs, order).map(({ item: run, index: i }) => {
           const project = slug ?? run.run.project?.slug;
           const id = encodeURIComponent(run.base);
           const href = project
@@ -28,7 +35,7 @@ export function AnalyzeLinks() {
           return (
             <li key={run.ref}>
               <a href={platformUrl(href)} title={`Analyze ${run.title}`} data-link="name">
-                <RunDot index={i} /> {letter(i)} · {run.label}
+                <RunTag index={i} name={run.label} title={`Analyze ${run.title}`} compact />
               </a>
             </li>
           );
@@ -41,98 +48,77 @@ export function AnalyzeLinks() {
 export function RootCauseTab() {
   const { model, columns, items, c } = useCompare();
   const f = c.view.filters;
-  const ids = useMemo(() => new Set(items.map((i) => i.itemId)), [items]);
   const metric = f.rootCauseMetric;
-  const cats = useMemo(() => rootCauseSummary(model, columns, ids, metric), [model, columns, ids, metric]);
-  const any = useMemo(() => hasAnyRootCause(model, ids), [model, ids]);
-  const toggle = (category: string) => {
-    const same = f.rootCause && f.rootCause.length === 1 && f.rootCause[0] === category;
-    c.setView({ filters: { ...f, rootCause: same ? null : [category] } });
-  };
-  if (!any)
-    return (
-      <div className={styles.stack}>
-        <Text variant="sm" tone="muted">
-          No root-cause analyses on the filtered items. Run the analyzer on a run to add them.
-        </Text>
-        <AnalyzeLinks />
-      </div>
+  // every row in view with its column; a category counts the items it explains in each column, as the run page does
+  const { causes, counts } = useMemo(() => {
+    const colOf = new Map<Row, number>();
+    columns.forEach((col, ci) => {
+      for (const { itemId } of items)
+        for (const ri of col.runIdxs) {
+          const row = model.runs[ri]?.byItem.get(itemId);
+          if (row) colOf.set(row, ci);
+        }
+    });
+    const all = rootCausesOf([...colOf.keys()], metric, false, (row) => `${colOf.get(row)}|${row.item_id}`);
+    const per = new Map<string, number[]>(
+      all.categories.map(([cat, entry]) => {
+        const n = columns.map(() => 0);
+        entry.items.forEach((key) => {
+          const ci = Number(key.slice(0, key.indexOf('|')));
+          n[ci] = (n[ci] ?? 0) + 1;
+        });
+        return [cat, n];
+      }),
     );
+    return { causes: all, counts: per };
+  }, [model, columns, items, metric]);
+  const names = columns.map((col) => columnName(model, col));
+  const isActive = (cat: string) => !!f.rootCause?.includes(cat);
   return (
-    <div className={styles.stack}>
-      {model.metrics.length > 1 ? (
+    <div className={rd.stack}>
+      <div className={rd.controls}>
         <Select
           label="Metric"
           value={metric}
-          onChange={(k) => k && c.setView({ filters: { ...f, rootCauseMetric: String(k) } })}
+          onChange={(k) => k !== null && c.setView({ filters: { ...f, rootCauseMetric: String(k) } })}
           items={[{ key: 'all', label: 'All metrics' }, ...model.metrics.map((m) => ({ key: m, label: m }))]}
-          width={190}
+          width="16ch"
         />
-      ) : null}
-      {cats.length === 0 ? (
-        <Text variant="sm" tone="muted">
-          No root causes for this metric.
-        </Text>
-      ) : (
-        <ul className={cardStyles.grid} aria-label="Root causes" data-part="root-cause-cards">
-          {cats.map((cat) => {
-            const on = !!f.rootCause?.includes(cat.category);
-            return (
-              <li key={cat.category} className={cardStyles.item}>
-                <div
-                  className={cardStyles.card}
-                  data-kind="metric"
-                  role="button"
-                  tabIndex={0}
-                  aria-pressed={on}
-                  data-part="root-cause-card"
-                  onClick={() => toggle(cat.category)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      toggle(cat.category);
-                    }
-                  }}
+      </div>
+      <RootCauseCards
+        causes={causes}
+        isActive={isActive}
+        onToggle={(cat) =>
+          c.setView({
+            filters: { ...f, rootCause: isActive(cat) && f.rootCause?.length === 1 ? null : [cat] },
+          })
+        }
+        extra={(cat) => (
+          <span className={cardStyles.runs} data-part="root-cause-runs">
+            {columns.map((col, i) => {
+              const n = counts.get(cat)?.[i] ?? 0;
+              return (
+                <span
+                  key={col.key}
+                  className={cardStyles.run}
+                  data-part="root-cause-run"
+                  data-zero={n ? undefined : ''}
                 >
-                  <div className={cardStyles.top}>
-                    <b>{cat.category}</b>
-                    <span className={cardStyles.count}>
-                      {cat.count} <i>{cat.count === 1 ? 'issue' : 'issues'}</i>
-                    </span>
-                  </div>
-                  {cat.subcauses.map(([name, n]) => (
-                    <p key={name} className={cardStyles.detail}>
-                      {name} · {n}
-                    </p>
-                  ))}
-                  {cat.solutions.length ? (
-                    <p className={cardStyles.detail} aria-label={`Solutions for ${cat.category}`}>
-                      {cat.solutions.map(([name, n]) => `→ ${name} ${n}`).join(' · ')}
-                    </p>
-                  ) : null}
-                  <table className={cardStyles.table} aria-label="Issues per run">
-                    <tbody>
-                      {columns.map((col, i) => (
-                        <tr key={col.key} className={cardStyles.run} data-part="root-cause-run">
-                          <td>
-                            <RunTag
-                              index={col.runIdxs[0] ?? 0}
-                              name={columnName(model, col)}
-                              title={col.title}
-                              bare
-                            />
-                          </td>
-                          <td className={cardStyles.num}>{cat.counts[i] ?? 0}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+                  <RunTag
+                    index={col.runIdxs[0] ?? 0}
+                    name={names[i]}
+                    title={`${names[i]}: ${n} ${n === 1 ? 'item' : 'items'}`}
+                    showName={false}
+                    compact
+                  />
+                  <span className={cardStyles.srOnly}>{names[i]}:</span>
+                  <span className={cardStyles.count}>{n}</span>
+                </span>
+              );
+            })}
+          </span>
+        )}
+      />
       <AnalyzeLinks />
     </div>
   );

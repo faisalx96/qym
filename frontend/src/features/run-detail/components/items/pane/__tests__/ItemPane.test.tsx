@@ -5,7 +5,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/ui';
 import { effectiveThresholds, type FilterContext } from '../../../../lib/filterRules';
 import { buildRunModel } from '../../../../lib/runModel';
@@ -22,6 +22,7 @@ vi.mock('@/api/runs', () => ({
 }));
 
 import { ItemPane } from '../ItemPane';
+import { setTextsLayout } from '../prefs';
 
 const specs = {
   resolution: { score_type: 'percentage', direction: 'maximize', pass_threshold: 0.7, schema_version: 2 },
@@ -92,7 +93,7 @@ function show(rows: Row[], { lazy = false, loadError = false, samples = 1 } = {}
     requestScroll: vi.fn(),
     clearScroll: vi.fn(),
   } as unknown as ItemsUiValue;
-  render(
+  const view = render(
     <QueryClientProvider client={new QueryClient()}>
       <ToastProvider>
         <MemoryRouter>
@@ -103,7 +104,7 @@ function show(rows: Row[], { lazy = false, loadError = false, samples = 1 } = {}
       </ToastProvider>
     </QueryClientProvider>,
   );
-  return { toggleExpanded, openTrace, pane: screen.getByTestId('item-pane') };
+  return { toggleExpanded, openTrace, pane: screen.getByTestId('item-pane'), unmount: view.unmount };
 }
 
 /** An item of a repeat run with four passes: pass 1 passes, passes 2 and 3 fail, pass 4 passes. */
@@ -129,6 +130,58 @@ const partsOf = (pane: HTMLElement, wanted: string[]) =>
     .filter((x) => wanted.includes(x));
 
 describe('ItemPane', () => {
+  afterEach(() => setTextsLayout('side'));
+
+  it('shows Expected beside Output at first, and stacks them with the switch in the head of Expected', () => {
+    const { pane } = show([row(0), row(1)]);
+    const pair = pane.querySelector<HTMLElement>('[data-part="texts-pair"]')!;
+    expect(partsOf(pair, ['expected', 'output'])).toEqual(['expected', 'output']);
+    // beside the output, Expected grows as high as an output does
+    const cap = (part: string) =>
+      pane.querySelector(`[data-part="${part}"] [data-cap]`)!.getAttribute('data-cap');
+    expect(cap('expected')).toBe('output');
+    fireEvent.click(
+      within(pane.querySelector<HTMLElement>('[data-part="expected"]')!).getByRole('button', {
+        name: 'Stack Expected and Output',
+      }),
+    );
+    expect(pane.querySelector('[data-part="texts-pair"]')).toBeNull();
+    expect(partsOf(pane, ['input', 'expected', 'output'])).toEqual(['input', 'expected', 'output']);
+    expect(cap('expected')).toBe('expected');
+    // the choice lasts: a new tab opens the pane the same way
+    expect(window.localStorage.getItem('qym:item-pane:texts')).toBe('stacked');
+    fireEvent.click(within(pane).getByRole('button', { name: 'Show Expected beside Output' }));
+    expect(pane.querySelector('[data-part="texts-pair"]')).not.toBeNull();
+    expect(window.localStorage.getItem('qym:item-pane:texts')).toBeNull();
+  });
+
+  it('puts Expected first in the row of a multi-pass item, before the passes in view', () => {
+    const { pane } = show([repeatRow()], { samples: 4 });
+    const outRow = pane.querySelector<HTMLElement>('[data-part="output-row"]')!;
+    expect(partsOf(outRow, ['expected', 'output'])).toEqual(['expected', 'output', 'output', 'output']);
+    expect(within(outRow).getByRole('button', { name: 'Expected and output' })).toBeTruthy();
+    // a row of outputs holds the named switch in its head, not an icon in the head of Expected
+    expect(within(outRow).queryByRole('button', { name: 'Stack Expected and Output' })).toBeNull();
+    const layout = within(outRow).getByRole('radiogroup', { name: 'Expected layout' });
+    fireEvent.click(within(layout).getByRole('radio', { name: 'Stacked' }));
+    expect(partsOf(outRow, ['expected', 'output'])).toEqual(['output', 'output', 'output']);
+    expect(partsOf(pane, ['expected', 'output'])[0]).toBe('expected');
+    expect(within(outRow).getByRole('button', { name: 'Output' })).toBeTruthy();
+  });
+
+  it('heads the root causes as Metrics and Execution: the section title opens them, with no line before it', () => {
+    const { pane } = show([row(0), row(1)]);
+    const section = pane.querySelector<HTMLElement>('[data-part="root-cause"]')!;
+    // the pane's own section head, not the disclosure of the cards
+    expect(section.querySelector('[data-part="subsection-head"]')).not.toBeNull();
+    expect(pane.querySelector('[data-part="disclosure-header"]')).toBeNull();
+    const title = within(section).getByRole('button', { name: 'Root cause' });
+    expect(title.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(title);
+    expect(title.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(title);
+  });
+
   it('shows the parts in the approved order: Input, Expected beside Output, Metrics, Execution, Metadata', () => {
     const { pane } = show([row(0), row(1)]);
     expect(pane.getAttribute('aria-label')).toBe('Item #1');
@@ -287,6 +340,8 @@ describe('ItemPane', () => {
   });
 
   it('gives the Output title the tone of the one pass in view, and no single tone to several', () => {
+    // Expected on a row of its own: the row holds the outputs alone (with Expected in it, the title has no tone)
+    setTextsLayout('stacked');
     const { pane } = show([repeatRow()], { samples: 4 });
     const outRow = pane.querySelector<HTMLElement>('[data-part="output-row"]')!;
     expect(outRow.hasAttribute('data-tone')).toBe(false);
@@ -347,6 +402,28 @@ describe('ItemPane', () => {
     expect(toggleExpanded).toHaveBeenCalledWith('tkt-1', false);
   });
 
+  it('r24: is a region named for the item; a deep-link open leaves the focus where it was', () => {
+    const { pane } = show([row(0), row(1)]);
+    expect(screen.getByRole('region', { name: 'Item #1' })).toBe(pane);
+    expect(pane.contains(document.activeElement)).toBe(false);
+  });
+
+  it('r24: Enter on a row moves the focus to the pane heading; closing with the focus inside returns it to the row', async () => {
+    const table = document.createElement('table');
+    table.innerHTML = '<tbody><tr data-item-id="tkt-1" tabindex="0"><td>Row 1</td></tr></tbody>';
+    document.body.append(table);
+    const tr = table.querySelector('tr')!;
+    tr.focus();
+    fireEvent.keyDown(tr, { key: 'Enter' });
+    const { pane, unmount } = show([row(0), row(1)]);
+    const heading = pane.querySelector<HTMLElement>('[data-part="pane-heading"]')!;
+    expect(document.activeElement).toBe(heading);
+    unmount();
+    await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+    expect(document.activeElement).toBe(tr);
+    table.remove();
+  });
+
   it('closes on the same Escape that closes a tooltip, and leaves Escape to an open dialog', () => {
     const { toggleExpanded } = show([row(0)]);
     const tip = document.createElement('div');
@@ -373,5 +450,64 @@ describe('ItemPane', () => {
     expect(toggleExpanded).not.toHaveBeenCalled();
     tip.remove();
     dialog.remove();
+  });
+});
+
+describe('ItemPane metrics table: the Mean of a repeat item with errored passes (17 Nov R5)', () => {
+  const SCORER_ERROR = { status: 'error', error: 'scorer timed out' };
+  /** The cell of one metric in one column, found by the column's header. */
+  const cellOf = (pane: HTMLElement, metric: string, column: string) => {
+    const table = within(pane).getByRole('table', { name: 'Metrics' });
+    const at = within(table)
+      .getAllByRole('columnheader')
+      .findIndex((h) => h.textContent === column);
+    const line = within(table)
+      .getAllByRole('row')
+      .find((r) => r.querySelector('[data-part="metric-name"]')?.textContent === metric)!;
+    return within(line).getAllByRole('cell')[at]!;
+  };
+
+  it('1 of 4 passes errored: the Mean is the mean with the ⚠ marker; the errored pass keeps "Error"', () => {
+    const item = row(0, {
+      metric_values: [0.7, 0.8],
+      pass_scores: { resolution: [0.9, 0, 0.95, 0.95], tone: [0.8, 0.8, 0.8, 0.8] },
+      pass_metric_meta: { resolution: [{}, SCORER_ERROR, {}, {}], tone: [{}, {}, {}, {}] },
+      pass_attempts: [1, 2, 3, 4].map((n) => ({
+        pass_number: n,
+        status: 'completed',
+        output: `Answer ${n}`,
+      })),
+    } as Partial<Row>);
+    const { pane } = show([item], { samples: 4 });
+    const mean = cellOf(pane, 'resolution', 'Mean');
+    expect(mean.textContent).toContain('70.0%');
+    expect(mean.textContent).not.toContain('Error');
+    const marker = within(mean).getByRole('img', {
+      name: '1 of 4 passes: resolution scorer error (counted as 0%)',
+    });
+    expect(marker.getAttribute('title')).toBe('1 of 4 passes: resolution scorer error (counted as 0%)');
+    // the pass that failed reads "Error"; a pass that scored reads its value
+    expect(cellOf(pane, 'resolution', 'Pass 2').textContent).toContain('Error');
+    expect(cellOf(pane, 'resolution', 'Pass 3').textContent).toContain('95.0%');
+  });
+
+  it('every pass errored: the Mean reads "Error" with no marker', () => {
+    const item = row(0, {
+      metric_values: [0, 0.8],
+      pass_scores: { resolution: [0, 0, 0, 0], tone: [0.8, 0.8, 0.8, 0.8] },
+      pass_metric_meta: {
+        resolution: [SCORER_ERROR, SCORER_ERROR, SCORER_ERROR, SCORER_ERROR],
+        tone: [{}, {}, {}, {}],
+      },
+      pass_attempts: [1, 2, 3, 4].map((n) => ({
+        pass_number: n,
+        status: 'completed',
+        output: `Answer ${n}`,
+      })),
+    } as Partial<Row>);
+    const { pane } = show([item], { samples: 4 });
+    const mean = cellOf(pane, 'resolution', 'Mean');
+    expect(mean.textContent).toContain('Error');
+    expect(mean.querySelector('[data-part="score-error-marker"]')).toBeNull();
   });
 });

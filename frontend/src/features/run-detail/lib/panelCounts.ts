@@ -18,13 +18,29 @@ export interface NavErrorCount {
  * count too). It used to add every trace error, so one failed item read "Errors 12".
  */
 export function navErrorCount(rows: Row[]): NavErrorCount {
-  let items = 0;
+  return navErrorCountByItem(rows.map((row) => [row]));
+}
+
+/**
+ * The same badge over items that have one row per compared run (the compare nav, round 25): an item counts once when
+ * at least one of its rows has a task or metric error; `scope` ends the item phrase of the tooltip.
+ */
+export function navErrorCountByItem(
+  items: ReadonlyArray<ReadonlyArray<Row | null | undefined>>,
+  scope = '',
+): NavErrorCount {
+  let count = 0;
   let traceErrors = 0;
-  for (const row of rows) {
-    if (isErrorRow(row)) items += 1;
-    traceErrors += rowTraceErrorCount(row);
+  for (const rows of items) {
+    let failed = false;
+    for (const row of rows) {
+      if (!row) continue;
+      if (isErrorRow(row)) failed = true;
+      traceErrors += rowTraceErrorCount(row);
+    }
+    if (failed) count += 1;
   }
-  const parts = [`${plural(items, 'item')} with a task or metric error`];
+  const parts = [`${plural(count, 'item')} with a task or metric error${scope}`];
   if (traceErrors) parts.push(`${plural(traceErrors, 'tool or provider error')} inside traces`);
-  return { items, traceErrors, tip: parts.join(' · ') };
+  return { items: count, traceErrors, tip: parts.join(' · ') };
 }

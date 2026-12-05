@@ -22,11 +22,14 @@ RunEventV1 schema is documented in `internal/RUN_EVENT_SCHEMA.md`.
 
 `Evaluator(..., samples=k)` evaluates every dataset item k times as k
 sequential passes inside ONE logical run (SDK: `qym/core/reducers.py` +
-pass-aware checkpointing). The barrier between passes gates task execution
-only: pass j+1's tasks start as soon as pass j's tasks have run, while
-scoring drains on its own metric queue. Item events carry `pass_number`; a
-`pass_completed` event fires once every item of a pass has been scored
-(so it may arrive after later passes' item events). The platform stores
+pass-aware checkpointing). The passes are strictly sequential: pass j+1
+starts no task until every item of pass j is scored and recorded. Inside a
+pass, scoring still runs on its own metric queue, so task workers never wait
+on metrics. Item events carry `pass_number`; a `pass_completed` event fires
+once every item of a pass has been scored, before any item event of the next
+pass (SDK 1.9.0 to 2.1.0 started the next pass's tasks before that, so their
+`pass_completed` may arrive after later passes' item events; the platform
+accepts both orders). The platform stores
 per-pass scores in `run_item_pass_scores`, keeps the reduced mean in
 `run_item_scores` (compatibility contract: one row per item/metric), and
 serves per-pass slices (`/api/runs/{id}/passes`) plus on-demand group

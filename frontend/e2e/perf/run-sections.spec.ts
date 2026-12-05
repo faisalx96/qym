@@ -77,7 +77,7 @@ test('switching sections and tabs causes no run request; leaving mid-load aborts
   await openRun(page, s.slug, runId);
   await page.waitForTimeout(1500);
   const log = logRequests(page);
-  for (const name of ['Errors', 'Categories', 'Overview', 'Items']) {
+  for (const name of ['Errors', 'Categories', 'Scores', 'Items']) {
     await page
       .getByRole('navigation', { name: /sections|report/i })
       .getByRole('link', { name })

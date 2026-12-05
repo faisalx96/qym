@@ -456,8 +456,8 @@ def render_comparison_html(cmp: Dict[str, Any], max_items: int = 2000) -> str:
         out.append("<tr>" + "".join(f"<td>{esc(str(c))}</td>" for c in cells) + "</tr>")
     out.append("</tbody></table>")
 
-    # per-run averages
-    out.append('<h2>Per-run averages</h2><p class="muted">Baseline is the first run; change is the paired difference with its 95% noise band (Student t).</p>')
+    # scores (the per-run averages; D10b: one section name on the run page and the compare page)
+    out.append('<h2>Scores</h2><p class="muted">Baseline is the first run; change is the paired difference with its 95% noise band (Student t).</p>')
     out.append('<table class="metrics"><thead><tr><th>Run</th>')
     for m in cmp["metrics"]:
         out.append(f"<th>{esc(m)}</th>")

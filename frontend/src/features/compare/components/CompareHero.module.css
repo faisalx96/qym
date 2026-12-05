@@ -1,0 +1,124 @@
+/* Compare hero (round 19): the run hero's card and bands (RunHero.module.css), plus what comparing adds: facts that
+   name several values, and the cohort sides as compact chips in band 3. */
+
+/* Band 1 as the run hero's: the page controls and Export HTML at the end; they wrap under the title when narrow. */
+.titleRow {
+  row-gap: var(--space-sm);
+}
+
+/* A run id in the title ("2 passes of <id>"): the run page title's id style (RunHero `.name[data-id]`). */
+.titleId {
+  font-family: var(--font-mono);
+}
+
+/* One column per fact (the run hero has seven; a compare has six to eight), spread over the row as there. */
+.facts[aria-label] {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+}
+
+@container (max-width: 899px) {
+  .facts[aria-label] {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 559px) {
+  .facts[aria-label] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* A phrase with a count ("2 of 12") is sans with tabular figures. */
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Several tasks, datasets or models side by side in one fact. */
+.tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  min-inline-size: 0;
+}
+
+.tag {
+  display: inline-flex;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+/* Band 3: the sides as one labelled fact ("Compare sides", side A vs side B), under the run hero's hairline. */
+.sides {
+  flex-direction: row;
+}
+
+.sidesFact {
+  margin: 0;
+  min-inline-size: 0;
+}
+
+.sideRow {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  min-inline-size: 0;
+}
+
+.vs {
+  font-size: var(--font-sm);
+  color: var(--text-muted);
+}
+
+/* One side: letter tile, label, rename, runs. A passive frame around its controls, the KeyValueTag height. */
+.side {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  min-block-size: var(--control-height);
+  padding: 2px var(--space-xs) 2px var(--space-sm);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--control-radius);
+  background: var(--bg-elevated);
+}
+
+.sideName {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-inline-size: 32ch;
+  font-size: var(--font-base);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+/* The runs of a side, in the popover. */
+.members {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  min-inline-size: 240px;
+  max-inline-size: min(480px, 80vw);
+  padding: var(--space-sm) var(--space-md) var(--space-md);
+}
+
+.membersTitle {
+  font-size: var(--font-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.memberList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-base);
+}

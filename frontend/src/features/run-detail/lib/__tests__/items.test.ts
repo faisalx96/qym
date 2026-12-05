@@ -120,6 +120,15 @@ describe('helpers', () => {
     expect(itemLink('/projects/p/runs/r', 'i 1', 2, 'http://h')).toBe(
       'http://h/projects/p/runs/r?item=i+1&pass=2',
     );
+    // the whole current query stays: repeated keys and the active filter, `item` replaced
+    const kept = new URL(
+      itemLink('/compare', 'i2', null, 'http://h', '?runs=a&runs=b&thr=x&thr=y&filters=f1&item=old'),
+    );
+    expect(kept.searchParams.getAll('runs')).toEqual(['a', 'b']);
+    expect(kept.searchParams.getAll('thr')).toEqual(['x', 'y']);
+    expect(kept.searchParams.get('filters')).toBe('f1');
+    expect(kept.searchParams.getAll('item')).toEqual(['i2']);
+    expect(kept.searchParams.has('pass')).toBe(false);
     expect(
       collectOutputValues({
         op: 'and',

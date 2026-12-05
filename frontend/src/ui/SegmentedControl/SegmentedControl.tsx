@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { Radio, RadioGroup } from 'react-aria-components';
+import buttonStyles from '../Button/Button.module.css';
 import styles from './SegmentedControl.module.css';
 
 export interface SegmentedOption<K extends string> {
@@ -7,6 +8,11 @@ export interface SegmentedOption<K extends string> {
   label: ReactNode;
   disabled?: boolean;
   title?: string;
+  /**
+   * Why a disabled option is off, in plain words: the platform's disabled-reason box (Button `disabledReason`), shown
+   * on hover of the option and while the control has keyboard focus (a disabled option takes no focus itself).
+   */
+  disabledReason?: string;
 }
 
 export interface SegmentedControlProps<K extends string> {
@@ -30,6 +36,8 @@ export function SegmentedControl<K extends string>({
   className,
   isDisabled,
 }: SegmentedControlProps<K>) {
+  const baseId = useId();
+  const reasons = options.some((o) => o.disabled && o.disabledReason);
   return (
     <RadioGroup
       aria-label={label}
@@ -38,18 +46,39 @@ export function SegmentedControl<K extends string>({
       orientation="horizontal"
       isDisabled={isDisabled}
       className={[styles.segmented, className].filter(Boolean).join(' ')}
+      data-reason-group={reasons ? '' : undefined}
     >
-      {options.map((opt) => (
-        <Radio
-          key={opt.value}
-          value={opt.value}
-          isDisabled={opt.disabled}
-          className={styles.option}
-          data-title={opt.title}
-        >
-          {opt.label}
-        </Radio>
-      ))}
+      {options.map((opt) => {
+        const reason = opt.disabled ? opt.disabledReason : undefined;
+        const reasonId = `${baseId}-${opt.value}-reason`;
+        const radio = (
+          <Radio
+            key={opt.value}
+            value={opt.value}
+            isDisabled={opt.disabled}
+            className={styles.option}
+            data-title={opt.title}
+            aria-describedby={reason ? reasonId : undefined}
+          >
+            {opt.label}
+          </Radio>
+        );
+        if (!reason) return radio;
+        // A disabled option gets no hover or focus events: a wrapper carries the reason (the Button recipe).
+        return (
+          <span
+            key={opt.value}
+            className={`${buttonStyles.reasonWrap} ${styles.reasonWrap}`}
+            data-reason={reason}
+            data-disabled-reason=""
+          >
+            {radio}
+            <span id={reasonId} className={buttonStyles.srOnly}>
+              {reason}
+            </span>
+          </span>
+        );
+      })}
     </RadioGroup>
   );
 }

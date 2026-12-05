@@ -48,6 +48,13 @@
   color: var(--metric-error);
 }
 
+/* The partial-error marker after a value: the runs list's ⚠ (cells.module.css .metricError), same size and tones. */
+.marker {
+  font-family: var(--font-sans);
+  font-size: var(--font-sm);
+  line-height: 1;
+}
+
 .retries {
   color: var(--info);
   font-size: var(--font-sm);

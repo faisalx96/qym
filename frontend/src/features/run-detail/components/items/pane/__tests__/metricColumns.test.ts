@@ -12,7 +12,6 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { byMetricColumns, byRunColumns } from '../../../../../compare/components/items/pane/ComparePane';
 import { columnStyle, metricColumns } from '../metrics';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -101,13 +100,35 @@ describe('metricColumns', () => {
   });
 });
 
-describe('the compare pane columns', () => {
-  it('writes one track per run and per metric', () => {
-    expect(byMetricColumns(3)).toBe('24px minmax(132px, 184px) repeat(3, minmax(160px, 1fr))');
-    expect(byRunColumns(2)).toBe('24px minmax(200px, 1.6fr) repeat(2, minmax(84px, 1fr))');
-    for (const n of [0, -2, Number.NaN]) {
-      expect(byMetricColumns(n)).toMatch(/repeat\(1, /);
-      expect(byRunColumns(n)).toMatch(/repeat\(1, /);
+describe('the compare pane columns (D12-B: the same table, a column per run)', () => {
+  it('widens the score columns to scoreMin, never below the pill', () => {
+    const base = metricColumns({ multi: true, scores: 3, passIf: true, reason: false });
+    const wide = metricColumns({ multi: true, scores: 3, passIf: true, reason: false, scoreMin: 124 });
+    expect(wide.template).toContain('124px');
+    expect(wide.min - base.min).toBe(3 * (124 - 68));
+    for (const n of [0, 12, Number.NaN]) {
+      expect(metricColumns({ multi: true, scores: 3, passIf: true, reason: false, scoreMin: n })).toEqual(
+        base,
+      );
+    }
+  });
+
+  it('lets the name column give way first with nameFloor: its floor, a small share, the measured width dropped', () => {
+    const cols = metricColumns({
+      multi: true,
+      scores: 6,
+      passIf: true,
+      reason: false,
+      name: 240,
+      nameFloor: 120,
+    });
+    expect(cols.template).toBe('24px minmax(120px, 0.5fr) repeat(6, minmax(68px, 1fr)) 64px 24px');
+    expect(cols.min).toBe(24 + 120 + 6 * 68 + 64 + 24);
+    // a floor that is not a width keeps the run page layout
+    for (const n of [Number.NaN, 0, 12]) {
+      expect(
+        metricColumns({ multi: true, scores: 2, passIf: false, reason: false, nameFloor: n }).template,
+      ).toBe('24px minmax(148px, 1.4fr) repeat(2, minmax(68px, 1fr)) 24px');
     }
   });
 });

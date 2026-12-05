@@ -24,13 +24,14 @@ import {
   DataTable,
   FoldButton,
   Icon,
+  SegmentedControl,
   TextBlock,
   parseStructured,
   type Column,
   type SortState,
 } from '@/ui';
 import { TABLE_PAGE, TABLE_ROW_CAP, detectTable } from '../../../lib/metricTables';
-import { Act } from './actions';
+import { Act, CopyAct } from './actions';
 import { formatSql, jsonTokens, looksLikeSql, sqlWords } from './code';
 import s from './pane.module.css';
 
@@ -356,6 +357,130 @@ interface Tree {
 
 const TreeCtx = createContext<Tree>({ big: false, depth: 0, all: { gen: 0, open: true } });
 
+/* ---------- deep data (r7, r18 note 9): only the first layer is in view; every nested value opens closed ---------- */
+
+/** Entries of a long list in view before "Show N more" (in a field list that folds its deep data). */
+export const LIST_PAGE = 5;
+
+interface Deep {
+  /** The field list folds its deep data (item metadata, span settings; not a value of a block, not metric details). */
+  on: boolean;
+  /** The level of the fields and list entries in view (0: the first level). */
+  level: number;
+}
+
+const DeepCtx = createContext<Deep>({ on: false, level: 0 });
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** A short text of a value for a summary line: a scalar as JSON, a nested part as its brackets. */
+function shortOf(x: unknown): string {
+  if (Array.isArray(x)) return '[…]';
+  if (isPlain(x)) return '{…}';
+  return typeof x === 'string' ? JSON.stringify(x.length > 24 ? `${x.slice(0, 23)}…` : x) : String(x);
+}
+
+/**
+ * The one-line summary of a nested value: `{ 6 fields }` or `[ 12 items ]`, and a preview of its first keys (an object,
+ * a list of objects) or values.
+ */
+export function summaryOf(v: unknown, max = 64): { count: string; preview: string } {
+  const cut = (t: string) => (t.length > max ? `${t.slice(0, max - 1)}…` : t);
+  if (Array.isArray(v)) {
+    const first = v[0];
+    const preview = isPlain(first)
+      ? `{ ${Object.keys(first).join(', ')} }`
+      : v.slice(0, 6).map(shortOf).join(', ') + (v.length > 6 ? ', …' : '');
+    return { count: `[ ${plural(v.length, 'item', 'items')} ]`, preview: cut(preview) };
+  }
+  const keys = isPlain(v) ? Object.keys(v) : [];
+  return { count: `{ ${plural(keys.length, 'field', 'fields')} }`, preview: cut(keys.join(', ')) };
+}
+
+/** The summary line of a closed nested value, in the muted colour. */
+function Summary({ v }: { v: unknown }) {
+  const { count, preview } = summaryOf(v);
+  return (
+    <span className={s.summary} data-part="value-summary">
+      <span>{count}</span>
+      {preview ? <span className={s.summaryPreview}>{preview}</span> : null}
+    </span>
+  );
+}
+
+/**
+ * A nested value or a list entry that opens and closes, from its summary line. It opens closed at every depth (owner,
+ * r18: "nested jsons collapsed by default, always just show the first outer layer"); opening it shows its own first
+ * layer, whose nested values are closed again.
+ */
+function useDeepOpen(): [boolean, (open: boolean) => void] {
+  return useState(false);
+}
+
+/** The first entries of a long list, then the platform's "Show N more" (and "Show fewer" once all are in view). */
+function usePage<T>(list: T[], on: boolean): { shown: T[]; more: ReactNode } {
+  const [all, setAll] = useState(false);
+  if (!on || list.length <= LIST_PAGE) return { shown: list, more: null };
+  return {
+    shown: all ? list : list.slice(0, LIST_PAGE),
+    more: (
+      <Button variant="neutral" size="sm" aria-expanded={all} onPress={() => setAll(!all)}>
+        {all ? 'Show fewer' : `Show ${list.length - LIST_PAGE} more`}
+      </Button>
+    ),
+  };
+}
+
+/** One entry of a list of nested values (deep mode): its index, its summary line as the toggle, its value once open. */
+function DeepEntry({
+  i,
+  x,
+  k,
+  other,
+  side,
+}: {
+  i: number;
+  x: unknown;
+  k: string;
+  other?: unknown;
+  side?: Side;
+}) {
+  const deep = useContext(DeepCtx);
+  const nested = Array.isArray(x) ? x.length > 0 : isPlain(x) && Object.keys(x).length > 0;
+  const [open, setOpen] = useDeepOpen();
+  const body = (
+    <DeepCtx.Provider value={{ on: true, level: deep.level + 1 }}>
+      <Node k={k} v={x} other={other} side={side} />
+    </DeepCtx.Provider>
+  );
+  return (
+    <li className={s.item}>
+      <span className={s.index}>{i}</span>
+      <div className={s.itemBody}>
+        {nested ? (
+          <>
+            <button
+              type="button"
+              className={s.keyToggle}
+              data-row=""
+              aria-expanded={open}
+              onClick={() => setOpen(!open)}
+            >
+              <span className={s.keyArrow} aria-hidden="true">
+                <Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} />
+              </span>
+              <Summary v={x} />
+            </button>
+            {open ? <div className={s.deepBody}>{body}</div> : null}
+          </>
+        ) : (
+          body
+        )}
+      </div>
+    </li>
+  );
+}
+
 /** How many values a JSON value holds, counted up to `cap`. */
 export function countParts(v: unknown, cap = BIG_VALUE + 1): number {
   let n = 0;
@@ -451,8 +576,14 @@ interface NodeProps {
 
 function Node({ k, v, other, side }: NodeProps) {
   const [marks] = useDiffMarks();
+  const deep = useContext(DeepCtx);
   const compare = marks && side !== undefined && other !== undefined;
   const shape = shapeOf(k, v);
+  // a long list in deep data shows its first entries (r7); the hook runs for every shape
+  const page = usePage(
+    Array.isArray(v) ? (v as unknown[]) : [],
+    deep.on && (shape === 'items' || (shape === 'list' && !shortList(v as unknown[]))),
+  );
   switch (shape) {
     case 'data':
       return <ScalarText v={v as Scalar} changed={compare && other !== v} />;
@@ -470,14 +601,22 @@ function Node({ k, v, other, side }: NodeProps) {
     case 'list': {
       const items = v as Scalar[];
       const base = compare && Array.isArray(other) ? new Set(other.map(String)) : null;
-      return (
+      const list = (
         <ul className={s.list} data-long={shortList(items) ? undefined : ''}>
-          {items.map((x, i) => (
+          {(page.shown as Scalar[]).map((x, i) => (
             <li key={i}>
               <ScalarText v={x} changed={!!base && !base.has(String(x))} />
             </li>
           ))}
         </ul>
+      );
+      return page.more ? (
+        <div className={s.paged}>
+          {list}
+          {page.more}
+        </div>
+      ) : (
+        list
       );
     }
     case 'table':
@@ -485,6 +624,24 @@ function Node({ k, v, other, side }: NodeProps) {
     case 'group':
       return <FieldList data={v as Record<string, unknown>} other={other} side={side} nested />;
     case 'items':
+      if (deep.on)
+        return (
+          <div className={s.paged}>
+            <ol className={s.items} data-deep="">
+              {page.shown.map((x, i) => (
+                <DeepEntry
+                  key={i}
+                  i={i}
+                  x={x}
+                  k={k}
+                  other={Array.isArray(other) ? other[i] : undefined}
+                  side={side}
+                />
+              ))}
+            </ol>
+            {page.more}
+          </div>
+        );
       return (
         <ol className={s.items}>
           {(v as unknown[]).map((x, i) => (
@@ -548,9 +705,9 @@ export function Table({
         accessor: (r) => r.values[c],
         align: numeric ? 'center' : 'start',
         flex: long,
-        minWidth: long ? 200 : 64,
-        // room for the text, the cell padding and the sort mark of the title
-        width: long ? undefined : Math.min(240, Math.max(84, Math.round(longest(c) * 8.2) + 44)),
+        minWidth: long ? 200 : 56,
+        // room for the text (12px mono, about 7.3px a letter), the cell padding and the sort mark of the title
+        width: long ? undefined : Math.min(220, Math.max(64, Math.round(longest(c) * 7.4) + 30)),
         resizable: false,
         cell: (r) => {
           const v = r.values[c];
@@ -669,6 +826,7 @@ export function FieldList({
   nested,
   label,
   detail,
+  fold = !detail,
 }: {
   data: Record<string, unknown>;
   other?: unknown;
@@ -676,7 +834,20 @@ export function FieldList({
   nested?: boolean;
   label?: string;
   detail?: boolean;
+  /**
+   * Deep data folds (r7, r18 note 9: the item metadata, span settings): only the first layer is in view; a nested object
+   * or list, at any depth, is one closed row with its count and a preview, and a long list shows its first entries.
+   * Off for a value of a block (`Value`, which has Expand all / Collapse all) and for the details of a metric.
+   */
+  fold?: boolean;
 }) {
+  const deep = useContext(DeepCtx);
+  if (!nested && fold && !deep.on)
+    return (
+      <DeepCtx.Provider value={{ on: true, level: 0 }}>
+        <FieldList data={data} other={other} side={side} label={label} detail={detail} fold />
+      </DeepCtx.Provider>
+    );
   const base = isPlain(other) ? other : undefined;
   const entries: FieldEntry[] = Object.entries(data).map(([k, v]) => {
     const shape = shapeOf(k, v);
@@ -703,7 +874,12 @@ export function FieldList({
     );
   }
   return (
-    <dl className={s.fields} data-nested={nested ? '' : undefined} aria-label={label}>
+    <dl
+      className={s.fields}
+      data-nested={nested ? '' : undefined}
+      data-deep={deep.on ? '' : undefined}
+      aria-label={label}
+    >
       {entries.map(field)}
     </dl>
   );
@@ -724,15 +900,22 @@ interface FieldEntry {
 function Field({ entry, other, side }: { entry: FieldEntry; other?: unknown; side?: Side }) {
   const { k, v, shape, inline } = entry;
   const tree = useContext(TreeCtx);
+  const deep = useContext(DeepCtx);
   const [own, setOwn] = useState<{ gen: number; open: boolean } | null>(null);
+  // r18 note 9: in deep data a nested object or list opens closed at every depth, the first level too, on its summary
+  // line; a short list of values stays on its key's line
+  const deepFold = deep.on && !tree.big && !inline && ['group', 'items', 'table', 'list'].includes(shape);
+  const [deepOpen, setDeepOpen] = useDeepOpen();
   const foldable = tree.big && (shape === 'group' || shape === 'items');
-  const open = !foldable
-    ? true
-    : own && own.gen === tree.all.gen
-      ? own.open
-      : tree.all.gen
-        ? tree.all.open
-        : tree.depth < 1;
+  const open = deepFold
+    ? deepOpen
+    : !foldable
+      ? true
+      : own && own.gen === tree.all.gen
+        ? own.open
+        : tree.all.gen
+          ? tree.all.open
+          : tree.depth < 1;
   const table = shape === 'table' ? tableOf(v) : null;
   const members = shape === 'group' ? Object.keys(v as object).length : 0;
   const entriesOf = shape === 'items' ? (v as unknown[]).length : 0;
@@ -745,7 +928,7 @@ function Field({ entry, other, side }: { entry: FieldEntry; other?: unknown; sid
     <span className={s.keyCount}>{table.total === 1 ? '1 row' : `${table.total} rows`}</span>
   ) : members ? (
     <span className={s.keyCount}>{members === 1 ? '1 field' : `${members} fields`}</span>
-  ) : entriesOf && foldable ? (
+  ) : entriesOf && (foldable || deepFold) ? (
     <span className={s.keyCount}>{entriesOf === 1 ? '1 item' : `${entriesOf} items`}</span>
   ) : null;
   return (
@@ -758,7 +941,21 @@ function Field({ entry, other, side }: { entry: FieldEntry; other?: unknown; sid
       data-closed={open ? undefined : ''}
     >
       <dt className={s.key} data-part="key" {...textDirAttrs(k)}>
-        {foldable ? (
+        {deepFold ? (
+          <button
+            type="button"
+            className={s.keyToggle}
+            data-row=""
+            aria-expanded={open}
+            onClick={() => setDeepOpen(!open)}
+          >
+            <span className={s.keyArrow} aria-hidden="true">
+              <Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} />
+            </span>
+            {keyWithBreaks(k)}
+            {open ? count : <Summary v={v} />}
+          </button>
+        ) : foldable ? (
           <button
             type="button"
             className={s.keyToggle}
@@ -780,7 +977,11 @@ function Field({ entry, other, side }: { entry: FieldEntry; other?: unknown; sid
       </dt>
       {open ? (
         <dd className={s.fieldValue}>
-          {foldable ? (
+          {deep.on ? (
+            <DeepCtx.Provider value={{ on: true, level: deep.level + 1 }}>
+              <Node k={k} v={v} other={other} side={side} />
+            </DeepCtx.Provider>
+          ) : foldable ? (
             <TreeCtx.Provider value={{ ...tree, depth: tree.depth + 1 }}>
               <Node k={k} v={v} other={other} side={side} />
             </TreeCtx.Provider>
@@ -800,6 +1001,70 @@ function RawJson({ data, label }: { data: unknown; label: string }) {
     <Fold text={text}>
       <CodeLines segs={segs} lang="json" label={`${label}, raw JSON`} />
     </Fold>
+  );
+}
+
+/* ---------- Fields | JSON (r7: the item metadata) ---------- */
+
+type FieldsView = 'fields' | 'json';
+const VIEW_KEY = 'qym:item-pane:fields-view';
+const viewSubs = new Set<() => void>();
+let viewMemory: FieldsView | null = null;
+
+/** Fields or JSON for every field list with the switch: one preference, kept for the next visit. */
+function useFieldsView(): [FieldsView, (view: FieldsView) => void] {
+  const view = useSyncExternalStore(
+    (f) => {
+      viewSubs.add(f);
+      return () => viewSubs.delete(f);
+    },
+    () => viewMemory ?? (readLocal(VIEW_KEY) === 'json' ? 'json' : 'fields'),
+  );
+  const set = (next: FieldsView) => {
+    viewMemory = next;
+    writeLocal(VIEW_KEY, next === 'json' ? 'json' : null);
+    viewSubs.forEach((f) => f());
+  };
+  return [view, set];
+}
+
+/** The pretty-printed JSON of a value in a box that scrolls at a height limit, with its copy action. */
+export function JsonBox({ data, label }: { data: unknown; label: string }) {
+  const text = useMemo(() => JSON.stringify(data, null, 2), [data]);
+  const segs = useMemo<Seg[]>(() => jsonTokens(text), [text]);
+  return (
+    <div className={s.jsonBox} data-part="json-box">
+      <div className={s.jsonActs}>
+        <CopyAct text={text} label={`Copy ${label.toLowerCase()} as JSON`} />
+      </div>
+      {/* the box scrolls: a keyboard reader reaches it with Tab */}
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scroll region must be focusable */}
+      <div className={s.jsonScroll} tabIndex={0} role="region" aria-label={`${label}, JSON`}>
+        <CodeLines segs={segs} lang="json" />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The fields of an object (`FieldList`, its deep data folded) or its JSON, by a "Fields | JSON" switch above them:
+ * the item metadata of the run page and of the compare page.
+ */
+export function FieldsOrJson({ data, label }: { data: Record<string, unknown>; label: string }) {
+  const [view, setView] = useFieldsView();
+  return (
+    <div className={s.fieldsOrJson}>
+      <SegmentedControl<FieldsView>
+        label={`Show ${label.toLowerCase()} as`}
+        value={view}
+        onChange={setView}
+        options={[
+          { value: 'fields', label: 'Fields' },
+          { value: 'json', label: 'JSON' },
+        ]}
+      />
+      {view === 'json' ? <JsonBox data={data} label={label} /> : <FieldList data={data} label={label} />}
+    </div>
   );
 }
 
@@ -887,7 +1152,7 @@ export function Value({
           ? { [Object.keys(data)[0]!]: against.text }
           : undefined
       : undefined;
-    body = <FieldList data={data} other={base} side={side} label={label} />;
+    body = <FieldList data={data} other={base} side={side} label={label} fold={false} />;
   }
   if (!big) return body;
   return (

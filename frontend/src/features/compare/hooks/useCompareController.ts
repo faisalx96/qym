@@ -21,6 +21,8 @@ import {
 } from '../lib/refs';
 import { defaultColumns, readView, writeView, type CompareView } from '../lib/filters';
 import { resolveCohorts, type CohortGroups } from '../lib/cohort';
+import { metricColumns, resolveBaseline } from '../lib/baseline';
+import { baselineSideFirst } from '../lib/order';
 import { metricCtx, type MetricCtx } from '../lib/scoring';
 import { useQueryClient } from '@tanstack/react-query';
 
@@ -124,6 +126,14 @@ export function useCompareController(): CompareController {
       }),
     [params, model],
   );
+  // r27 (owner S9, as D9 "the baseline is always A and first"): the side that holds the baseline is side A everywhere
+  // (rows, legend, drawer, Sweep). A baseline on the URL's side B swaps the sides here; the URL keeps its order.
+  const cohorts = useMemo<CohortGroups | null>(() => {
+    if (!model || !cohortGroups) return cohortGroups;
+    const base = resolveBaseline(metricColumns(model, view.columns), view.baseline, model);
+    return baselineSideFirst(model, base, cohortGroups);
+  }, [model, cohortGroups, view.columns, view.baseline]);
+  const swapped = !!cohorts?.swapped;
   const metric = view.metric ?? model?.defaultMetric ?? null;
   const thresholds = view.thresholds;
   const ctx = useMemo(
@@ -165,12 +175,15 @@ export function useCompareController(): CompareController {
   const setCohortLabels = useCallback<CompareController['setCohortLabels']>(
     (labels) => {
       if (!selection.cohorts) return;
+      // the shown sides may be the URL's swapped (S9): the shown left is the URL's side B then
+      const urlA = swapped ? labels.rightLabel : labels.leftLabel;
+      const urlB = swapped ? labels.leftLabel : labels.rightLabel;
       replaceUrlQuery({
-        cohortALabel: labels.leftLabel ?? selection.cohorts.leftLabel,
-        cohortBLabel: labels.rightLabel ?? selection.cohorts.rightLabel,
+        cohortALabel: urlA ?? selection.cohorts.leftLabel,
+        cohortBLabel: urlB ?? selection.cohorts.rightLabel,
       });
     },
-    [replaceUrlQuery, selection.cohorts],
+    [replaceUrlQuery, selection.cohorts, swapped],
   );
   const removeRun = useCallback(
     (ref: string) => {
@@ -212,7 +225,7 @@ export function useCompareController(): CompareController {
     metric,
     thresholds,
     ctx,
-    cohorts: cohortGroups,
+    cohorts,
     setView,
     setThreshold,
     setCohortLabels,

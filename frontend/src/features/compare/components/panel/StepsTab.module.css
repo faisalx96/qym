@@ -1,0 +1,120 @@
+/* Compare step timings: the run page's Step timings table (Steps.module.css: its rows, stripes, hover and label
+   rules) with one line per compared column in each row. A row is a grid block: the step's label spans its lines, each
+   line has the column's tag, its plot on the shared axis and its numbers. */
+.table {
+  /* r24 QA: the run page's plot minimum (Steps.module.css `--plot-min`); the step column gives up 40 px of its
+     minimum so that at 1440 the run names keep their room. */
+  --plot-min: 200px;
+  --cols: minmax(220px, 340px) minmax(150px, 220px) minmax(var(--plot-min), 1fr) 88px 112px 104px 104px 72px;
+
+  display: flex;
+  flex-direction: column;
+  min-width: calc(850px + var(--plot-min));
+}
+
+.block {
+  grid-auto-rows: minmax(30px, auto);
+}
+
+/* A step: its lines a little apart from the next step's. */
+.block[role='rowgroup'] {
+  padding-block: 3px;
+}
+
+.axisRow > :first-child,
+.labelCell {
+  padding-left: 0;
+}
+
+.axisRow > :last-child,
+.lane > :last-child {
+  padding-right: 0;
+}
+
+/* A line is a row for assistive tech and its cells sit in the step's grid. */
+.lane {
+  display: contents;
+}
+
+.labelCell {
+  grid-row: span var(--lanes, 1);
+  grid-column: 1;
+  align-self: center;
+}
+
+.tagCell {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 0 10px;
+  overflow: hidden;
+}
+
+/* The column's name stays on its line; a long one ends in an ellipsis (the full name is the tag's title). */
+.tagCell [data-part='run-name'] {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
+.tagCell [data-part='run-name'] > span:not([data-part]) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Round 25: the run or pass name is the one name recipe of the Averages and By pass tables (sans 12px/600); a bare
+   run id keeps its mono face. */
+.tagCell [data-part='run-name'] > span:not([data-part], [data-id]) {
+  font-size: var(--font-base);
+  font-weight: 600;
+}
+
+.lane .track {
+  height: 30px;
+}
+
+.absent {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding-left: var(--space-sm);
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--font-sm);
+  /* r24 QA: "Not in this run" stays on one line */
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.changeHead {
+  text-align: center;
+}
+
+.delta,
+.changeKey [data-verdict] {
+  font-family: var(--font-mono);
+  font-size: var(--font-sm);
+  color: var(--text-muted);
+}
+
+.changeKey [data-verdict] {
+  font-family: var(--font-sans);
+}
+
+.delta[data-verdict='slower'],
+.changeKey [data-verdict='slower'] {
+  color: var(--error-text);
+}
+
+.delta[data-verdict='faster'],
+.changeKey [data-verdict='faster'] {
+  color: var(--success);
+}
+
+/* The card caption (the CardTitle caption recipe); the section title above the card carries the name. */
+.lead {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-sm);
+  line-height: 1.4;
+}

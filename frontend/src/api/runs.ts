@@ -4,7 +4,7 @@
  * `{error}` for not-found/denied: the fetcher classifies that envelope into a
  * 404/403 ApiError so ErrorState works unchanged (OPEN_QUESTIONS 2026-10-11).
  */
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/http';
 import type { RunRow, RunsPage } from '@/api/dashboardTypes';
 import type {
@@ -26,7 +26,7 @@ import type {
   StepLatencyPayload,
   TracePayload,
 } from '@/features/run-detail/types';
-import { mergeRow, reuseRows } from '@/features/run-detail/lib/rowSignature';
+import { fnv1a, mergeRow, reuseRows } from '@/features/run-detail/lib/rowSignature';
 
 export const encodeRunId = (runId: string) => runId.split('/').map(encodeURIComponent).join('/');
 const runUrl = (runId: string, suffix = '') => `/api/runs/${encodeRunId(runId)}${suffix}`;
@@ -419,12 +419,58 @@ export function stepLatencyUrl(runId: string, pass: number | null, extra = ''): 
   return `/api/runs/step-latency?run_ids=${encodeURIComponent(runId)}&rollup=site${pass ? `&pass_number=${pass}` : ''}${extra}`;
 }
 
-export function useStepLatencyQuery(runId: string, pass: number | null, enabled: boolean) {
-  return useQuery({
-    queryKey: runKeys.stepLatency(runId, pass),
-    queryFn: () => api.get<StepLatencyPayload>(stepLatencyUrl(runId, pass)),
+/** The body of the filtered step-latency POST: the run page's kept items (any number, so not in the URL). */
+export function stepLatencyFilterBody(
+  runId: string,
+  pass: number | null,
+  itemIds: readonly string[],
+  extra: { format?: 'csv'; level?: 'spans' } = {},
+) {
+  return {
+    run_id: runId,
+    rollup: 'site',
+    item_ids: itemIds,
+    ...(pass ? { pass_number: pass } : {}),
+    ...extra,
+  };
+}
+
+/**
+ * The run page's step timings. `itemIds` null reads the whole run (the stored summary); a list reads only
+ * the traces of those items (the page's filter). A new filter keeps the last numbers on screen while it loads.
+ */
+export function useStepLatencyQuery(
+  runId: string,
+  pass: number | null,
+  enabled: boolean,
+  itemIds: readonly string[] | null = null,
+) {
+  return useQuery(stepLatencyQueryOptions(runId, pass, enabled, itemIds));
+}
+
+/**
+ * One run's (or one pass's) step timings query, shared by the run page and each compare column: the same key, so a
+ * compare column and the page of that run or pass read one cached answer.
+ */
+export function stepLatencyQueryOptions(
+  runId: string,
+  pass: number | null,
+  enabled: boolean,
+  itemIds: readonly string[] | null = null,
+) {
+  const filter = itemIds ? `${itemIds.length}:${fnv1a(itemIds.join('\n'))}` : null;
+  return queryOptions({
+    queryKey: filter
+      ? ([...runKeys.stepLatency(runId, pass), 'items', filter] as const)
+      : runKeys.stepLatency(runId, pass),
+    queryFn: () =>
+      itemIds
+        ? api.post<StepLatencyPayload>('/api/runs/step-latency', stepLatencyFilterBody(runId, pass, itemIds))
+        : api.get<StepLatencyPayload>(stepLatencyUrl(runId, pass)),
     enabled,
     staleTime: 60_000,
+    // Keep the last numbers while a new filter loads; a new pass is a new view and loads plainly.
+    placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[3] === pass ? prev : undefined),
   });
 }
 

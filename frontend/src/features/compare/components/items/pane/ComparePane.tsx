@@ -1,71 +1,84 @@
 /**
  * The item pane of the run page on the compare page. The same frame and blocks: Input, then
- * Expected beside one Output per run, then the metrics as a matrix (a row per metric, a column per run: score, change
- * against the baseline, reason and what the scorer recorded), then execution facts, item metadata and root causes.
+ * Expected beside one Output per run, then the run page's metrics table (a column per run where the run page has a column
+ * per pass: value pills with the change against the baseline, the mean, Pass if; a row opens to the reasons), then the
+ * run page's execution tiles (a strip per run, the change against the baseline under each value), metadata and root
+ * causes.
  */
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { runPath } from '@/app/routes';
-import { formatLatency, getRowScore, isInternalMetaKey } from '@/lib/metrics';
+import { formatLatency, getRowScore } from '@/lib/metrics';
 import { useDelayedPending } from '@/lib/pending';
-import { keyWithBreaks } from '@/lib/keyBreaks';
-import { textDirAttrs } from '@/lib/text';
 import {
   Button,
-  DataTable,
   ErrorState,
   Flag,
   Icon,
-  ScoreValue,
   SegmentedControl,
   StateTag,
   Tag,
   TextBlock,
   ToggleChips,
-  type Column,
 } from '@/ui';
 import { Act, CopyAct } from '@/features/run-detail/components/items/pane/actions';
 import {
   Block,
+  FactStrip,
+  MetadataSection,
   OutputRow,
   PaneSection,
   type CapKind,
 } from '@/features/run-detail/components/items/pane/blocks';
+import { useTextsLayout } from '@/features/run-detail/components/items/pane/prefs';
 import {
   LinkAct,
   PaneShell,
   PaneSkeleton,
   type PanePeek,
 } from '@/features/run-detail/components/items/pane/Frame';
-import { ScoreHint, markScrolled, useDetailsOpen } from '@/features/run-detail/components/items/pane/metrics';
 import {
-  extraMeta,
+  MetricGrid,
+  Score,
+  ScoreHint,
+  detailsOf,
+  type MetricGridRow,
+} from '@/features/run-detail/components/items/pane/metrics';
+import {
+  editTooltip,
   passIfText,
   promptLine,
   reasonOf,
+  rowFacts,
+  type Fact,
 } from '@/features/run-detail/components/items/pane/model';
 import {
-  FieldList,
   FoldActs,
   JsonToggle,
   Value,
-  detailIsCompact,
   isStructuredValue,
   useDiffMarks,
   useValueFold,
 } from '@/features/run-detail/components/items/pane/values';
 import p from '@/features/run-detail/components/items/pane/pane.module.css';
-import { bodyText, formatCompact } from '@/features/run-detail/lib/itemText';
-import { HIDDEN_METADATA_KEYS } from '@/features/run-detail/lib/rowMeta';
+import { bodyText, formatCompact, itemLink } from '@/features/run-detail/lib/itemText';
+import {
+  HIDDEN_METADATA_KEYS,
+  getRowRootCauseAnalyses,
+  rootCauseIssues,
+} from '@/features/run-detail/lib/rowMeta';
 import type { Row } from '@/features/run-detail/types';
-import { runColor, useCompare } from '../../../CompareContext';
+import { useCompare } from '../../../CompareContext';
 import { useDetailsStore, useEnsureBodies, useResolvedRows } from '../../../hooks/useDetails';
 import { useRowPatch } from '../../../hooks/useRowPatch';
 import { chipDelta, deltaKind } from '../../../lib/baseline';
 import { visibleWhenOnlyDiffering, type FilteredItem } from '../../../lib/filters';
 import { runShortName } from '../../../lib/labels';
 import type { CompareRun } from '../../../lib/model';
+import { inDisplayOrder } from '../../../lib/order';
 import {
+  cellVerdict,
+  columnCellFor,
   metricCellFor,
   pillState,
   runReadOnly,
@@ -77,7 +90,9 @@ import { metricCtx, verdictOf } from '../../../lib/scoring';
 import { CompareScoreEditor } from '../../rd/CompareScoreEditor';
 import { RunTag } from '../../RunTag';
 import { useItemsUi } from '../ItemsUi';
+import { GroupChip } from './GroupChip';
 import { Issues } from './Issues';
+import { bandLabel, outputBands, type Band } from './outputBands';
 import s from './comparePane.module.css';
 
 /** Up to this many runs stand side by side as columns; more runs are rows. */
@@ -213,7 +228,7 @@ function RunOutput({ col, against, isBase }: { col: Col; against: unknown; isBas
   );
 }
 
-/* ---------- metrics ---------- */
+/* ---------- metrics: the run page's table (MetricGrid), a column per run, the baseline first ---------- */
 
 interface Cell {
   col: Col;
@@ -221,6 +236,7 @@ interface Cell {
   cell: MetricCellView | null;
   verdict: boolean | null;
   meta: Record<string, unknown>;
+  reason: string;
   details: Record<string, unknown>;
   delta: number | null;
   taskError: boolean;
@@ -231,8 +247,9 @@ interface MetricLine {
   metric: string;
   cells: Cell[];
   passIf: string;
-  hasDetails: boolean;
-  compact: boolean;
+  /** The value over the runs in view (`columnCellFor`, the formatter of the compare items table). */
+  mean: MetricCellView | null;
+  meanVerdict: boolean | null;
 }
 
 /** Every metric of the item with one cell per run: score, verdict, change against the baseline, reason and details. */
@@ -241,6 +258,8 @@ function useMetricLines(cols: Col[], baseIdx: number): MetricLine[] {
   const ui = useItemsUi();
   const base = cols.find((x) => x.i === baseIdx) ?? null;
   const names = [...model.metrics].sort((a, b) => Number(b === pageMetric) - Number(a === pageMetric));
+  // the rows of the runs in view by model index (the shape `columnCellFor` reads)
+  const byIdx = model.runs.map((_, i) => cols.find((x) => x.i === i)?.row ?? null);
   return names.map((metric) => {
     const ctx = metricCtx(model, metric, c.thresholds);
     const spec = model.specs[metric];
@@ -251,6 +270,14 @@ function useMetricLines(cols: Col[], baseIdx: number): MetricLine[] {
       base && base.run.metricIndex[metric] !== undefined
         ? metricCellFor(model, base.run, base.row, metric)
         : null;
+    const mean = columnCellFor(
+      model,
+      cols.map((x) => x.i),
+      byIdx,
+      metric,
+    );
+    const meanJudged = mean ? cellVerdict(model, ctx, mean) : null;
+    const meanVerdict = meanJudged === null ? null : meanJudged === 'pass';
     const cells = cols.map((col): Cell => {
       const idx = col.run.metricIndex[metric];
       const cell = idx === undefined ? null : metricCellFor(model, col.run, col.row, metric);
@@ -260,12 +287,9 @@ function useMetricLines(cols: Col[], baseIdx: number): MetricLine[] {
           ? (verdictOf(getRowScore(col.row, idx!, metric, ctx.direction), ctx) ?? null)
           : null;
       const meta = (col.row.metric_meta?.[metric] ?? {}) as Record<string, unknown>;
-      const details = Object.fromEntries(
-        Object.entries(extraMeta(meta)).filter(
-          ([k, v]) =>
-            !isInternalMetaKey(k) && !ui.hiddenFields.has(k) && v !== null && v !== undefined && v !== '',
-        ),
-      );
+      const taskError = col.state === 'error';
+      const reason = taskError || !scored ? '' : reasonOf(meta);
+      const details = taskError || !scored ? {} : detailsOf(meta, ui.hiddenFields);
       const delta =
         col.i !== baseIdx &&
         baseCell &&
@@ -281,9 +305,10 @@ function useMetricLines(cols: Col[], baseIdx: number): MetricLine[] {
         cell: scored ? cell : null,
         verdict,
         meta,
+        reason,
         details,
         delta,
-        taskError: col.state === 'error',
+        taskError,
         canEdit:
           !runReadOnly(col.run) &&
           !runScoresLocked(col.run) &&
@@ -295,362 +320,183 @@ function useMetricLines(cols: Col[], baseIdx: number): MetricLine[] {
       metric,
       cells,
       passIf: hasThreshold ? passIfText(type, ctx.threshold, ctx.direction) : '',
-      hasDetails: cells.some((x) => Object.keys(x.details).length > 0 && !x.taskError),
-      // short facts only: the tiles of the runs stand side by side at any width
-      compact: cells.every((x) => detailIsCompact(x.details)),
+      mean,
+      meanVerdict,
     };
   });
 }
 
-/** The score of one run on one metric, with its change against the baseline. */
-function ScoreLine({ metric, x }: { metric: string; x: Cell }) {
-  const { cell, verdict, delta, meta } = x;
-  if (!cell) return <span className={s.notScored}>not scored</span>;
+/** The score of one run on one metric: the run page's value pill, its change against the baseline beside it. */
+function RunScore({ metric, x }: { metric: string; x: Cell }) {
+  const { cell, verdict, delta } = x;
+  if (!cell) {
+    return (
+      <span className={s.notScored} title={x.taskError ? 'The task failed: no score' : 'Not scored'}>
+        —
+      </span>
+    );
+  }
+  const change = delta === null ? '' : chipDelta(delta, cell.type);
   return (
     <>
-      <ScoreValue
-        variant="plain"
-        value={cell.value}
-        type={cell.type}
-        direction={cell.direction}
-        error={cell.error}
-        text={cell.text}
-        verdict={verdict === null ? null : verdict ? 'pass' : 'fail'}
-        className={p.score}
-      />
-      {delta !== null && !(cell.type === 'boolean' && Math.abs(delta) < 1e-9) ? (
+      <Score cell={cell} verdict={verdict} />
+      {/* r7: no change against the baseline has no mark (chipDelta gives '') */}
+      {change ? (
         <span
           className={s.delta}
-          data-move={deltaKind(delta, cell.direction)}
+          data-move={deltaKind(delta!, cell.direction)}
           title={`Change against the baseline on ${metric}`}
         >
-          {chipDelta(delta, cell.type)}
+          {change}
         </span>
-      ) : null}
-      {cell.edited ? (
-        <Tag
-          kind="accent"
-          tone="warning"
-          title={`Edited${meta.original_score !== undefined ? `. The scorer value was ${String(meta.original_score)}` : ''}`}
-        >
-          edited
-        </Tag>
       ) : null}
     </>
   );
 }
 
-function useScoreEdit() {
+/** The score editor of one metric on the compare page: the run it writes to (when several can take an edit), then the field. */
+function RunScoreEdit({ metric, cells, done }: { metric: string; cells: Cell[]; done: () => void }) {
   const { model } = useCompare();
   const patch = useRowPatch();
-  const [editing, setEditing] = useState<string | null>(null);
-  const keyOf = (metric: string, x: Cell) => `${metric}|${x.col.run.ref}`;
-  return {
-    isEditing: (metric: string, x: Cell) => editing === keyOf(metric, x),
-    button: (metric: string, x: Cell) =>
-      x.cell && x.canEdit ? (
-        <Act
-          tile
-          label={`Edit the ${metric} score of ${x.col.run.label}`}
-          icon="edit"
-          active={editing === keyOf(metric, x)}
-          onPress={() => setEditing(editing === keyOf(metric, x) ? null : keyOf(metric, x))}
-        />
-      ) : null,
-    form: (metric: string, x: Cell) =>
-      x.cell ? (
-        <div className={s.edit}>
-          <CompareScoreEditor
-            runId={x.col.run.base}
-            filePath={x.col.run.base}
-            row={x.col.row}
-            metric={metric}
-            spec={model.specs[metric]}
-            initial={
-              x.cell.value === null
-                ? ''
-                : x.cell.type === 'score'
-                  ? `${Math.round(x.cell.value * 1000) / 10}%`
-                  : String(x.cell.value)
-            }
-            passNumber={x.col.run.pass}
-            passVersion={Number(x.col.run.run.metadata?.pass_revision ?? 0)}
-            edited={x.cell.edited}
-            onDone={(updated) => {
-              setEditing(null);
-              patch(x.col.run.base, updated);
-            }}
-          />
-          <ScoreHint spec={model.specs[metric]} />
-        </div>
-      ) : null,
-  };
-}
-
-function Reason({ x }: { x: Cell }) {
-  if (x.taskError || !x.cell) return null;
-  const text = reasonOf(x.meta);
-  return (
-    <p
-      className={p.reason}
-      data-strong={x.verdict === false ? '' : undefined}
-      data-empty={text ? undefined : ''}
-      {...textDirAttrs(text)}
-    >
-      {text || (x.cell.error ? 'The scorer failed on this metric' : 'No reason was recorded')}
-    </p>
+  const editable = cells.filter((x) => x.cell && x.canEdit);
+  // the first run below its threshold, else the first that can take an edit (the baseline first)
+  const [ref, setRef] = useState(
+    () => (editable.find((x) => x.verdict === false) ?? editable[0])?.col.run.ref ?? '',
   );
-}
-
-function MetricName({ metric, passIf }: { metric: string; passIf: string }) {
-  const { metric: pageMetric } = useCompare();
+  const x = editable.find((e) => e.col.run.ref === ref) ?? editable[0];
+  if (!x?.cell) return null;
   return (
     <>
-      <span
-        className={p.metricName}
-        data-page={metric === pageMetric ? '' : undefined}
-        title={metric === pageMetric ? 'The page metric: it decides Pass or Fail' : undefined}
-      >
-        {keyWithBreaks(metric)}
-      </span>
-      {passIf ? <span className={s.passIf}>Pass if {passIf}</span> : null}
+      {editable.length > 1 ? (
+        <SegmentedControl
+          label="Run to edit"
+          value={x.col.run.ref}
+          onChange={setRef}
+          options={editable.map((e) => ({ value: e.col.run.ref, label: runShortName(e.col.run) }))}
+        />
+      ) : null}
+      <div className={s.edit}>
+        <CompareScoreEditor
+          key={x.col.run.ref}
+          runId={x.col.run.base}
+          filePath={x.col.run.base}
+          row={x.col.row}
+          metric={metric}
+          spec={model.specs[metric]}
+          initial={
+            x.cell.value === null
+              ? ''
+              : x.cell.type === 'score'
+                ? `${Math.round(x.cell.value * 1000) / 10}%`
+                : String(x.cell.value)
+          }
+          passNumber={x.col.run.pass}
+          passVersion={Number(x.col.run.run.metadata?.pass_revision ?? 0)}
+          edited={x.cell.edited}
+          onDone={(updated) => {
+            done();
+            patch(x.col.run.base, updated);
+          }}
+        />
+        <ScoreHint spec={model.specs[metric]} />
+      </div>
     </>
   );
 }
 
-function useDetailToggles(keys: string[]) {
-  const [detailsOpen, setDetailsOpen] = useDetailsOpen();
-  const [own, setOwn] = useState<Record<string, boolean>>({});
-  const isOpen = (key: string) => own[key] ?? detailsOpen;
-  const allOpen = keys.length > 0 && keys.every(isOpen);
-  return {
-    isOpen,
-    allButton: (what: string) =>
-      keys.length ? (
-        <Act
-          label={allOpen ? `Hide the details of every ${what}` : `Show the details of every ${what}`}
-          icon={allOpen ? 'chevron-down' : 'chevron-right'}
-          aria-expanded={allOpen}
-          onPress={() => {
-            setDetailsOpen(!allOpen);
-            setOwn({});
-          }}
-        />
-      ) : null,
-    button: (key: string, name: string) => (
-      <Act
-        label={`${isOpen(key) ? 'Hide' : 'Show'} the details of ${name}`}
-        icon={isOpen(key) ? 'chevron-down' : 'chevron-right'}
-        aria-expanded={isOpen(key)}
-        onPress={() => setOwn((cur) => ({ ...cur, [key]: !isOpen(key) }))}
-      />
-    ),
-  };
-}
-
-/** A count of columns as a whole number of at least one. */
-function trackCount(n: number): number {
-  return Number.isFinite(n) && n >= 1 ? Math.floor(n) : 1;
-}
-
-/**
- * The complete `grid-template-columns` of the metrics by metric (a column per run): the run count is in the text, so
- * the template never depends on a custom property that may be missing (I13).
- */
-export function byMetricColumns(runs: number): string {
-  // a run column keeps the room for its score line and a readable reason (I16: one line per metric at every width;
-  // a narrower pane scrolls the table sideways instead of stacking the runs under the name)
-  return `24px minmax(132px, 184px) repeat(${trackCount(runs)}, minmax(160px, 1fr))`;
-}
-
-/** The complete `grid-template-columns` of the metrics by run (a column per metric). */
-export function byRunColumns(metrics: number): string {
-  return `24px minmax(200px, 1.6fr) repeat(${trackCount(metrics)}, minmax(84px, 1fr))`;
-}
-
-/** Up to four runs: a row per metric, a column per run. */
-function MetricsByMetric({ lines, cols, baseIdx }: { lines: MetricLine[]; cols: Col[]; baseIdx: number }) {
-  const edit = useScoreEdit();
-  const toggles = useDetailToggles(lines.filter((l) => l.hasDetails).map((l) => l.metric));
+/** The head of the column of one run: its tag and name, the baseline star after it. */
+function RunHead({ col, isBase }: { col: Col; isBase: boolean }) {
   return (
-    <div
-      className={s.matrix}
-      role="table"
-      aria-label="Metrics of each run"
-      style={{ ['--cmp-cols' as string]: byMetricColumns(cols.length) }}
-      onScroll={markScrolled}
-    >
-      <div className={s.mhead} role="row">
-        <span role="columnheader" className={s.lead}>
-          {toggles.allButton('metric')}
+    <span className={s.headRun}>
+      <RunName col={col} />
+      {isBase ? (
+        <span className={s.baseStar} title="The baseline: the run the others are read against">
+          <Icon name="star" size={12} aria-label="Baseline" />
         </span>
-        <span role="columnheader" className={s.colTitle}>
-          Metric
-        </span>
-        {cols.map((col) => (
-          <span key={col.run.ref} role="columnheader" className={s.runHead}>
-            <RunName col={col} />
-            {col.i === baseIdx ? <BaselineTag /> : null}
-          </span>
-        ))}
-      </div>
-      {lines.map(({ metric, cells, passIf, hasDetails, compact }) => {
-        const open = hasDetails && toggles.isOpen(metric);
-        return (
-          <div key={metric} className={s.mrow} role="row">
-            <span role="cell" className={s.lead}>
-              {hasDetails ? toggles.button(metric, metric) : null}
-            </span>
-            <span role="rowheader" className={s.nameCell}>
-              <MetricName metric={metric} passIf={passIf} />
-            </span>
-            {cells.map((x) => (
-              <div
-                key={x.col.run.ref}
-                role="cell"
-                className={s.cell}
-                data-failing={x.verdict === false ? '' : undefined}
-                data-editing={edit.isEditing(metric, x) ? '' : undefined}
-                style={{ '--run': runColor(x.col.i) } as CSSProperties}
-              >
-                <div className={s.cellTop}>
-                  <ScoreLine metric={metric} x={x} />
-                  <span className={s.cellAct}>{edit.button(metric, x)}</span>
-                </div>
-                {edit.isEditing(metric, x) ? edit.form(metric, x) : <Reason x={x} />}
-              </div>
-            ))}
-            {open ? (
-              // what the scorer recorded, a tile per run: side by side while two tiles fit, else one under the other
-              <div
-                role="cell"
-                className={s.details}
-                data-part="metric-details"
-                data-compact={compact ? '' : undefined}
-              >
-                {cells.map((x) =>
-                  x.taskError || !Object.keys(x.details).length ? null : (
-                    <div key={x.col.run.ref} className={s.detail}>
-                      <RunName col={x.col} />
-                      <FieldList data={x.details} label={`Details of ${metric}, ${x.col.run.label}`} detail />
-                    </div>
-                  ),
-                )}
-              </div>
-            ) : null}
-          </div>
-        );
-      })}
-    </div>
+      ) : null}
+    </span>
   );
 }
 
 /**
- * Five runs or more: a row per run, a column per metric (scores only, so ten runs read as one table). A run opens to
- * its reasons and to what the scorer recorded, metric by metric.
+ * The smallest score column when a change against the baseline goes with the pill: wide enough for the pill and a short
+ * change on one line; a longer change wraps under the pill, so five runs and the mean fit a 1440px page without a
+ * sideways scroll.
  */
-function MetricsByRun({ lines, cols, baseIdx }: { lines: MetricLine[]; cols: Col[]; baseIdx: number }) {
-  const edit = useScoreEdit();
-  const toggles = useDetailToggles(cols.map((c) => c.run.ref));
-  return (
-    <div
-      className={s.byRun}
-      role="table"
-      aria-label="Metrics of each run"
-      style={{ ['--cmp-cols' as string]: byRunColumns(lines.length) }}
-      onScroll={markScrolled}
-    >
-      <div className={s.brHead} role="row">
-        <span role="columnheader" className={s.lead}>
-          {toggles.allButton('run')}
-        </span>
-        <span role="columnheader" className={s.colTitle}>
-          Run
-        </span>
-        {lines.map((l) => (
-          <span key={l.metric} role="columnheader" className={s.brMetric}>
-            <MetricName metric={l.metric} passIf={l.passIf} />
-          </span>
-        ))}
-      </div>
-      {cols.map((col, n) => {
-        const open = toggles.isOpen(col.run.ref);
-        return (
-          <div key={col.run.ref} className={s.brRow} role="row" data-open={open ? '' : undefined}>
-            <span role="cell" className={s.lead}>
-              {toggles.button(col.run.ref, col.run.label)}
-            </span>
-            <span role="rowheader" className={s.brRun}>
-              <RunName col={col} />
-              {col.i === baseIdx ? <BaselineTag /> : null}
-            </span>
-            {lines.map((l) => {
-              const x = l.cells[n]!;
-              return (
-                <span
-                  key={l.metric}
-                  role="cell"
-                  className={s.brCell}
-                  data-failing={x.verdict === false ? '' : undefined}
-                >
-                  {x.taskError ? (
-                    <span className={s.notScored}>task error</span>
-                  ) : (
-                    <ScoreLine metric={l.metric} x={x} />
-                  )}
-                </span>
-              );
-            })}
-            {open ? (
-              <div role="cell" className={s.brDetail} data-part="metric-details">
-                {col.state === 'error' ? (
-                  <p className={p.note}>The task failed on this item, so this run has no scores here.</p>
-                ) : (
-                  lines.map((l) => {
-                    const x = l.cells[n]!;
-                    return (
-                      <div
-                        key={l.metric}
-                        className={s.brLine}
-                        data-editing={edit.isEditing(l.metric, x) ? '' : undefined}
-                      >
-                        <span className={s.brLineName}>
-                          <span className={p.metricName}>{keyWithBreaks(l.metric)}</span>
-                        </span>
-                        <span className={s.brLineScore}>
-                          <ScoreLine metric={l.metric} x={x} />
-                        </span>
-                        <div className={s.brLineBody}>
-                          {edit.isEditing(l.metric, x) ? edit.form(l.metric, x) : <Reason x={x} />}
-                          {Object.keys(x.details).length ? (
-                            <FieldList
-                              data={x.details}
-                              label={`Details of ${l.metric}, ${col.run.label}`}
-                              detail
-                            />
-                          ) : null}
-                        </div>
-                        <span className={s.act}>{edit.button(l.metric, x)}</span>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            ) : null}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
+const SCORE_WITH_DELTA = 88;
+/** The narrowest the metric name column gets before the run names in the heads are cut with an ellipsis. */
+const NAME_FLOOR = 120;
 
+/**
+ * The metrics of each run: the run page's table (`MetricGrid`), a column per run in display order (the baseline first)
+ * where the run page has a column per pass, then the mean over the runs and Pass if. A row opens to the reason and what
+ * the scorer recorded, a column per run; one edit button per metric, the run it writes to picked above the field.
+ */
 function Metrics({ cols, baseIdx }: { cols: Col[]; baseIdx: number }) {
+  const { metric: pageMetric } = useCompare();
   const lines = useMetricLines(cols, baseIdx);
   const failed = lines.filter((l) => l.cells.some((x) => x.verdict === false)).length;
+  const multi = cols.length > 1;
+  const heads = [
+    ...cols.map((col) => ({ key: col.run.ref, node: <RunHead col={col} isBase={col.i === baseIdx} /> })),
+    ...(multi ? [{ key: 'mean', node: 'Mean' }] : []),
+  ];
+  const anyDelta = lines.some((l) =>
+    l.cells.some((x) => x.delta !== null && x.cell && chipDelta(x.delta, x.cell.type)),
+  );
+  const rows = lines.map(({ metric, cells, passIf, mean, meanVerdict }): MetricGridRow => {
+    const edited = cells.find((x) => x.cell?.edited);
+    const shown = cells.filter((x) => x.taskError || x.cell);
+    return {
+      metric,
+      isPage: metric === pageMetric,
+      edited: edited ? editTooltip(edited.meta) : null,
+      failing: cells.some((x) => x.verdict === false),
+      scores: [
+        ...cells.map((x) => <RunScore key={x.col.run.ref} metric={metric} x={x} />),
+        ...(multi
+          ? [
+              mean ? (
+                <Score key="mean" cell={mean} verdict={meanVerdict} />
+              ) : (
+                <span key="mean" className={s.notScored}>
+                  —
+                </span>
+              ),
+            ]
+          : []),
+      ],
+      passIf,
+      reason: null,
+      details: shown.map((x) => ({
+        key: x.col.run.ref,
+        head: <RunHead col={x.col} isBase={x.col.i === baseIdx} />,
+        name: x.col.run.label,
+        taskError: x.taskError,
+        reason: x.reason,
+        failing: x.verdict === false,
+        error: !!x.cell?.error,
+        details: x.details,
+      })),
+      expandable: shown.some(
+        (x) => !x.taskError && (x.reason || x.cell?.error || Object.keys(x.details).length > 0),
+      ),
+      editLabel: cells.some((x) => x.cell && x.canEdit) ? `Edit the ${metric} score` : null,
+      editor: (done) => <RunScoreEdit metric={metric} cells={cells} done={done} />,
+    };
+  });
   return (
-    <PaneSection
-      title="Metrics"
-      part="metrics-section"
+    <MetricGrid
+      label="Metrics of each run"
+      multi={multi}
+      single={false}
+      heads={heads}
+      reasonHead={null}
+      rows={rows}
+      none={lines.length ? null : 'No metrics were scored on this item'}
+      scoreMin={anyDelta ? SCORE_WITH_DELTA : undefined}
+      // the metric names give way before a run name in a head is cut
+      nameFloor={multi ? NAME_FLOOR : undefined}
       // a problem count is a count tag in its tone (§3.3)
       description={
         failed ? (
@@ -659,177 +505,102 @@ function Metrics({ cols, baseIdx }: { cols: Col[]; baseIdx: number }) {
           </Tag>
         ) : null
       }
-    >
-      <section className={p.block} data-tone="neutral" data-part="metrics" aria-label="Metrics">
-        {cols.length > MAX_COLUMNS ? (
-          <MetricsByRun lines={lines} cols={cols} baseIdx={baseIdx} />
-        ) : (
-          <MetricsByMetric lines={lines} cols={cols} baseIdx={baseIdx} />
-        )}
-      </section>
-    </PaneSection>
+    />
   );
 }
 
-/* ---------- execution facts ---------- */
+/* ---------- execution facts: the run page's tile strip (FactStrip), one per run, the baseline first ---------- */
 
-interface Stat {
-  label: string;
-  /** Lower is better (a change is good or bad); null when a change is neither. */
-  lowerBetter: boolean | null;
-  value: (row: Row) => number | null;
-  text: (n: number) => string;
+/** The order of the facts in a strip (`rowFacts` order), so every run lines its tiles up the same way. */
+const FACT_ORDER = ['latency', 'tokens', 'cost', 'llm', 'tools', 'tool-errors', 'provider', 'retries'];
+
+/** A change of a fact in its own unit, where a change in percent has no base (the baseline recorded 0). */
+function factAmount(key: string, n: number): string {
+  if (key === 'latency') return n === 0 ? '0ms' : formatLatency(n);
+  if (key === 'cost') return '$' + n.toFixed(3);
+  if (key === 'tokens') return formatCompact(n);
+  return String(Math.round(n * 1000) / 1000);
 }
 
-const ts = (row: Row) => (row.trace_stats ?? {}) as Record<string, unknown>;
-const num = (v: unknown) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
-const STATS: Stat[] = [
-  {
-    label: 'Latency',
-    lowerBetter: true,
-    value: (r) => num(r.latency_ms),
-    text: (n) => (n === 0 ? '0ms' : formatLatency(n)),
-  },
-  { label: 'Tokens', lowerBetter: true, value: (r) => num(ts(r).tokens), text: (n) => formatCompact(n) },
-  {
-    label: 'Cost',
-    lowerBetter: true,
-    value: (r) => (Number(ts(r).cost) > 0 ? Number(ts(r).cost) : null),
-    text: (n) => '$' + n.toFixed(3),
-  },
-  { label: 'LLM calls', lowerBetter: null, value: (r) => num(ts(r).llm_calls) || null, text: String },
-  { label: 'Tool calls', lowerBetter: null, value: (r) => num(ts(r).tool_calls) || null, text: String },
-  {
-    label: 'Tool errors',
-    lowerBetter: true,
-    value: (r) =>
-      num(ts(r).tool_calls) ? Number(ts(r).tool_errors || ts(r).malformed_tool_calls || 0) : null,
-    text: String,
-  },
-  { label: 'Retries', lowerBetter: true, value: (r) => num(r.retry_count) || null, text: String },
-];
-
-/** A value of one run with its change against the baseline: the arrow and the sign say the direction, the colour says good or bad. */
-function StatValue({
-  stat,
-  value,
-  base,
-}: {
-  stat: Stat;
-  value: number | null;
-  base: number | null | undefined;
-}) {
-  if (value === null) return <span className={s.notScored}>—</span>;
-  let change: ReactNode = null;
-  if (base !== undefined && base !== null) {
-    const diff = value - base;
-    const rel = base !== 0 ? diff / base : null;
-    const same = Math.abs(diff) < 1e-9 || (rel !== null && Math.abs(rel) < 0.005);
-    const text = same
-      ? '≈ same'
-      : `${diff > 0 ? '▲ +' : '▼ −'}${rel !== null ? `${Math.round(Math.abs(rel) * 100)}%` : stat.text(Math.abs(diff))}`;
-    const move =
-      same || stat.lowerBetter === null ? 'same' : diff < 0 === stat.lowerBetter ? 'improved' : 'regressed';
-    change = (
-      <span className={s.delta} data-move={move} title={`${stat.label} against the baseline`}>
-        {text}
-      </span>
-    );
-  }
+/** The change of one fact against the baseline: the arrow and the sign say the direction, the colour says good or bad. */
+function factChange(f: Fact, base: Fact): ReactNode {
+  const diff = f.n - base.n;
+  const rel = base.n !== 0 ? diff / base.n : null;
+  const same = Math.abs(diff) < 1e-9 || (rel !== null && Math.abs(rel) < 0.005);
+  const text = same
+    ? '≈ same'
+    : `${diff > 0 ? '▲ +' : '▼ −'}${rel !== null ? `${Math.round(Math.abs(rel) * 100)}%` : factAmount(f.key, Math.abs(diff))}`;
+  const move =
+    same || f.lowerBetter === null ? 'same' : diff < 0 === f.lowerBetter ? 'improved' : 'regressed';
   return (
-    <span className={s.statValue}>
-      <span className={s.statNum} data-bad={stat.label === 'Tool errors' && value > 0 ? '' : undefined}>
-        {stat.text(value)}
-      </span>
-      {change}
+    <span className={s.delta} data-move={move} title={`${f.label} against the baseline`}>
+      {text}
     </span>
   );
-}
-
-interface FactRow {
-  key: string;
-  stat?: Stat;
-  col?: Col;
 }
 
 /**
- * The execution facts of each run against the baseline, in the platform table (`DataTable`): up to four runs a row
- * per fact and a column per run, five runs or more a row per run and a column per fact. Numbers are centred.
+ * The execution facts of each run: the run page's tile strip, one strip per run in display order (the baseline first),
+ * the change against the baseline under each value. A fact one run did not record shows a dash, so the tiles of every
+ * run line up.
  */
 function Execution({ cols, baseIdx }: { cols: Col[]; baseIdx: number }) {
-  const stats = STATS.filter((st) => cols.some((c) => st.value(c.row) !== null));
-  if (!stats.length) return null;
-  const base = cols.find((c) => c.i === baseIdx) ?? null;
-  const baseOf = (st: Stat, col: Col) => (base && col.i !== baseIdx ? st.value(base.row) : undefined);
-  const byRun = cols.length > MAX_COLUMNS;
-  const runHead = (col: Col) => (
-    <span className={s.runHead}>
-      <RunName col={col} />
-      {col.i === baseIdx ? <BaselineTag /> : null}
-    </span>
-  );
-  const columns: Column<FactRow>[] = byRun
-    ? [
-        {
-          id: 'run',
-          header: 'Run',
-          flex: true,
-          minWidth: 220,
-          wrap: true,
-          resizable: false,
-          cell: (r) => runHead(r.col!),
-        },
-        ...stats.map((st): Column<FactRow> => ({
-          id: st.label,
-          header: st.label,
-          align: 'center',
-          width: 132,
-          resizable: false,
-          cell: (r) => <StatValue stat={st} value={st.value(r.col!.row)} base={baseOf(st, r.col!)} />,
-        })),
-      ]
-    : [
-        {
-          id: 'fact',
-          header: 'Fact',
-          width: 168,
-          resizable: false,
-          cell: (r) => <span className={s.factName}>{r.stat!.label}</span>,
-        },
-        ...cols.map((col): Column<FactRow> => ({
-          id: col.run.ref,
-          header: runHead(col),
-          label: col.run.label,
-          align: 'center',
-          flex: true,
-          minWidth: 160,
-          resizable: false,
-          cell: (r) => (
-            <StatValue stat={r.stat!} value={r.stat!.value(col.row)} base={baseOf(r.stat!, col)} />
-          ),
-        })),
-      ];
-  const rows: FactRow[] = byRun
-    ? cols.map((col) => ({ key: col.run.ref, col }))
-    : stats.map((stat) => ({ key: stat.label, stat }));
+  const perCol = cols.map((col) => ({ col, facts: rowFacts(col.row, true) }));
+  const byKey = new Map<string, Fact>();
+  for (const { facts } of perCol) for (const f of facts) if (!byKey.has(f.key)) byKey.set(f.key, f);
+  const keys = FACT_ORDER.filter((k) => byKey.has(k));
+  if (!keys.length) return null;
+  const baseFacts = perCol.find((x) => x.col.i === baseIdx)?.facts ?? null;
   return (
-    <PaneSection title="Execution" part="execution">
-      <div className={s.facts} data-by-run={byRun ? '' : undefined}>
-        <DataTable<FactRow>
-          aria-label="Execution of each run"
-          columns={columns}
-          rows={rows}
-          rowKey={(r) => r.key}
-          density="regular"
-          densityLocked
-          columnMenu={false}
-          stripe="report"
-          stickyHeader={false}
-          responsive="scroll"
-        />
+    <PaneSection title="Execution" part="execution" collapsible>
+      <div className={s.tileRuns} style={{ '--tiles': keys.length } as CSSProperties}>
+        {perCol.map(({ col, facts }) => {
+          const isBase = col.i === baseIdx;
+          const shown = keys.map(
+            (k): Fact =>
+              facts.find((f) => f.key === k) ?? { ...byKey.get(k)!, value: '—', bad: false, n: NaN },
+          );
+          const subs: Record<string, ReactNode> = {};
+          if (!isBase && baseFacts) {
+            for (const f of shown) {
+              const b = baseFacts.find((x) => x.key === f.key);
+              if (b && Number.isFinite(f.n)) subs[f.key] = factChange(f, b);
+            }
+          }
+          // a tile with no change (the baseline, a fact the baseline did not record) keeps the change line empty, so
+          // every tile of the row is as tall as the others
+          if (baseFacts && cols.length > 1)
+            for (const f of shown)
+              subs[f.key] ??= <span className={s.delta} aria-hidden="true" data-empty="" />;
+          return (
+            <div key={col.run.ref} className={s.tileRun} data-part="run-execution">
+              <span className={s.tileHead}>
+                <RunName col={col} />
+                {isBase ? <BaselineTag /> : null}
+                {col.state === 'error' ? <StateTag tone="danger">Task error</StateTag> : null}
+              </span>
+              <FactStrip facts={shown} label={`Execution of ${col.run.label}`} subs={subs} />
+            </div>
+          );
+        })}
       </div>
     </PaneSection>
   );
+}
+
+/** The count of root-cause issues of the item over the runs, after the title of Root cause (the run page's words). */
+function issueSummary(cols: Col[]): string {
+  const n = cols.reduce(
+    (sum, col) =>
+      sum +
+      getRowRootCauseAnalyses(col.row, 'all', false).reduce(
+        (k, a) => k + rootCauseIssues(a, false).length,
+        0,
+      ),
+    0,
+  );
+  const runs = `${cols.length} ${cols.length === 1 ? 'run' : 'runs'}`;
+  return n === 0 ? `no issues yet, ${runs}` : `${n} ${n === 1 ? 'issue' : 'issues'} across ${runs}`;
 }
 
 /* ---------- the pane ---------- */
@@ -842,6 +613,7 @@ function TextPart({
   value,
   copyLabel,
   cap,
+  stretch,
 }: {
   title: string;
   tone: 'info' | 'gold';
@@ -850,6 +622,8 @@ function TextPart({
   copyLabel: string;
   /** The body grows up to the cap of its part, then scrolls (as on the run page). */
   cap: CapKind;
+  /** Beside the outputs: one column the full height of the output bands (no hole under it). */
+  stretch?: boolean;
 }) {
   const [raw, setRaw] = useState(false);
   const fold = useValueFold(value);
@@ -858,7 +632,10 @@ function TextPart({
       title={title}
       tone={tone}
       part={part}
+      // r18: as on the run page, the title opens and closes the part
+      collapsible
       cap={cap}
+      stretch={stretch}
       actions={
         <>
           <FoldActs fold={fold} raw={raw} />
@@ -869,6 +646,57 @@ function TextPart({
     >
       <Value value={value} label={title} raw={raw} fold={fold} />
     </Block>
+  );
+}
+
+/** The side (its letter tile and name) or the run a band of outputs stands for. */
+function BandName({ band }: { band: Band<Col> }) {
+  return (
+    <span className={s.bandName}>
+      {/* r26 (D9): the side's colour is its first run's in display order (the cols come in display order) */}
+      {band.letter ? (
+        <RunTag index={band.cols[0]?.i ?? 0} letter={band.letter} showName={false} bare />
+      ) : null}
+      <span className={s.bandText}>{band.name}</span>
+    </span>
+  );
+}
+
+/**
+ * The on/off chips of the outputs (the platform's chips, plain, as the passes of the run page): each chip shows the
+ * run's colour and letter, and its name is the accessible name. `onChange` gets the columns now off.
+ */
+function RunChips({
+  label,
+  cols,
+  hidden,
+  min,
+  onChange,
+}: {
+  label: string;
+  cols: Col[];
+  hidden: Set<number>;
+  min: number;
+  onChange: (off: number[]) => void;
+}) {
+  return (
+    <ToggleChips
+      aria-label={label}
+      size="sm"
+      variant="plain"
+      min={min}
+      options={cols.map((col) => ({
+        value: String(col.i),
+        label: (
+          <span role="img" aria-label={col.run.label}>
+            <RunTag index={col.i} showName={false} bare />
+          </span>
+        ),
+        title: col.run.label,
+      }))}
+      value={cols.filter((col) => !hidden.has(col.i)).map((col) => String(col.i))}
+      onChange={(on) => onChange(cols.filter((col) => !on.includes(String(col.i))).map((col) => col.i))}
+    />
   );
 }
 
@@ -892,9 +720,10 @@ export function ComparePane({
   ident?: ReactNode;
   list?: FilteredItem[];
 }) {
-  const { model, ctx, baseline, items: pageItems, c } = useCompare();
+  const { model, ctx, baseline, items: pageItems, c, cohorts, order } = useCompare();
   const items = list ?? pageItems;
   const ownList = list !== undefined;
+  const [layout] = useTextsLayout();
   const ui = useItemsUi();
   const store = useDetailsStore();
   const location = useLocation();
@@ -923,7 +752,8 @@ export function ComparePane({
       toggleExpanded(target.itemId, true);
       if (!ownList) {
         const page = Math.floor(items.indexOf(target) / pageSize) + 1;
-        if (page !== c.view.page) c.setView({ page }, { keepPage: true });
+        // the view writes every param: name the new item too, or the old ?item= comes back and pulls the page back
+        if (page !== c.view.page) c.setView({ page, item: target.itemId }, { keepPage: true });
       }
       requestAnimationFrame(() =>
         document.getElementById(`item-${target.itemId}`)?.scrollIntoView({ block: 'nearest' }),
@@ -933,14 +763,15 @@ export function ComparePane({
   );
   const close = useCallback(() => {
     toggleExpanded(itemId, false);
-    requestAnimationFrame(() =>
-      document
-        .querySelector<HTMLElement>(`#${CSS.escape(`item-${itemId}`)} [data-part="item-head"]`)
-        ?.focus(),
-    );
+    // The items table row is the focus target (r18); the sweep list still has an inner head button.
+    requestAnimationFrame(() => {
+      const item = document.querySelector<HTMLElement>(`#${CSS.escape(`item-${itemId}`)}`);
+      (item?.querySelector<HTMLElement>('[data-part="item-head"]') ?? item)?.focus();
+    });
   }, [itemId, toggleExpanded]);
 
-  const first = resolved.find((r) => r.row)?.row ?? null;
+  // the item's shared parts (input, expected, metadata) come from the first run in display order: the baseline's row
+  const first = inDisplayOrder(resolved, order).find(({ item: r }) => r.row)?.item.row ?? null;
   const loaded = resolved.every((r) => !r.row || r.loaded);
   const failed = useMemo(
     () =>
@@ -955,7 +786,8 @@ export function ComparePane({
   const failedState = failedRow ? store.stateOf(failed[0]!.base, failedRow.item_id) : undefined;
   const failedCause = failedState?.status === 'error' ? failedState.error : undefined;
   const pending = useDelayedPending(!loaded);
-  const cols: Col[] = resolved.flatMap((r, i) =>
+  // the runs in display order (lib/order: the baseline first); `i` stays the model index (letter, colour, identity)
+  const cols: Col[] = inDisplayOrder(resolved, order).flatMap(({ item: r, index: i }) =>
     r.row ? [{ i, run: model.runs[i]!, row: r.row, state: pillState(model.runs[i]!, r.row, ctx).state }] : [],
   );
   const baseIdx = baseline.runIdxs[0] ?? 0;
@@ -974,6 +806,17 @@ export function ComparePane({
   // ---- the outputs in view (many runs), and which of them differ from the baseline's
   const [hidden, setHidden] = useState<Set<number>>(new Set());
   const inView = cols.filter((col) => !hidden.has(col.i));
+  // the outputs in bands: one per side of a cohort compare, else one per run of several passes (none: one band)
+  const bands = outputBands(cols, cohorts, (col) => runShortName(col.run));
+  const showBand = (band: Band<Col>, on: boolean) =>
+    setHidden((now) => {
+      const next = new Set(now);
+      for (const col of band.cols) {
+        if (on) next.delete(col.i);
+        else next.add(col.i);
+      }
+      return next;
+    });
   const differing = useMemo(
     () =>
       visibleWhenOnlyDiffering(
@@ -984,7 +827,7 @@ export function ComparePane({
         ),
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [resolved, baseIdx],
+    [resolved, baseIdx, order],
   );
 
   // ---- what the outputs are read against: Expected, or the output of the baseline run
@@ -1014,8 +857,30 @@ export function ComparePane({
       prompt: promptLine(row?.input_full ?? row?.input ?? row?.input_preview),
     };
   };
-  const link = `${window.location.origin}${location.pathname}?${new URLSearchParams({ ...Object.fromEntries(new URLSearchParams(location.search)), item: itemId }).toString()}`;
+  // every query value is kept (repeated `runs=` / `thr=` too): the same rule as the run page's item link
+  const link = itemLink(location.pathname, itemId, null, window.location.origin, location.search);
   const wide = cols.length + (hasExpected ? 1 : 0);
+  const side = layout === 'side' && hasExpected;
+  const expected = hasExpected ? (
+    <TextPart
+      title="Expected"
+      tone="gold"
+      part="expected"
+      value={rawExpected}
+      copyLabel="Copy expected output"
+      cap={side ? 'output' : 'expected'}
+      stretch={side}
+    />
+  ) : null;
+
+  const output = (col: Col) => (
+    <RunOutput
+      key={col.run.ref}
+      col={col}
+      against={otherFor(col)}
+      isBase={col.i === baseIdx && cols.length > 1}
+    />
+  );
 
   return (
     <PaneShell
@@ -1073,52 +938,69 @@ export function ComparePane({
             copyLabel="Copy input"
             cap="input"
           />
-          {/* Input, Expected and the outputs each on a row of their own (feedback round 2, as on the run page) */}
-          {hasExpected ? (
-            <TextPart
-              title="Expected"
-              tone="gold"
-              part="expected"
-              value={rawExpected}
-              copyLabel="Copy expected output"
-              cap="expected"
-            />
-          ) : null}
+          {/* Expected beside the outputs at first, or on a row of its own: the reader's choice, as on the run page */}
+          {side ? null : expected}
           <OutputRow
+            collapsible
+            title={side ? 'Expected and output' : 'Output'}
             count={inView.length}
-            // one output in view: the title takes its result; several have no single one (the title reads bright)
-            tone={inView.length === 1 ? colTone(inView[0]!) : undefined}
-            gridClassName={s.outs}
+            // one output in view: the title takes its result; several, or Expected in the row, have no single one
+            tone={!side && inView.length === 1 ? colTone(inView[0]!) : undefined}
+            lead={side ? expected : undefined}
+            layoutSwitch={hasExpected}
+            gridClassName={s.runCols}
             controls={
-              cols.length > 3 || hasExpected || canBaseline ? (
+              cols.length > 3 || bands || hasExpected || canBaseline ? (
                 <>
-                  {cols.length > 3 ? (
+                  {cols.length > 3 || bands ? (
                     // many runs: pick the outputs to read
                     // each output is on or off and the reader sees them all: the platform's on/off chips (cv5 H4),
                     // without the check box, as the passes of the run page
                     <div className={s.runPick}>
-                      <ToggleChips
-                        aria-label="Outputs in view"
-                        size="sm"
-                        variant="plain"
-                        min={1}
-                        options={cols.map((col) => ({
-                          value: String(col.i),
-                          // the chip shows the run's colour and letter; its name is the accessible name
-                          label: (
-                            <span role="img" aria-label={col.run.label}>
-                              <RunTag index={col.i} showName={false} bare />
-                            </span>
-                          ),
-                          title: col.run.label,
-                        }))}
-                        value={cols.filter((col) => !hidden.has(col.i)).map((col) => String(col.i))}
-                        onChange={(on) =>
-                          setHidden(
-                            new Set(cols.filter((col) => !on.includes(String(col.i))).map((col) => col.i)),
-                          )
-                        }
-                      />
+                      {bands ? (
+                        // owner, 2 Dec: one press shows or hides a whole side (or run), its chips beside it
+                        <div className={s.bandPicks} role="group" aria-label="Outputs in view">
+                          {bands.map((band) => {
+                            const on = band.cols.filter((col) => !hidden.has(col.i)).length;
+                            const others = inView.length - on;
+                            return (
+                              <div key={band.key} className={s.bandPick} data-part="output-group-pick">
+                                <GroupChip
+                                  name={`${bandLabel(band)}, all ${band.kind === 'side' ? 'outputs' : 'passes'}`}
+                                  label={<BandName band={band} />}
+                                  state={on === band.cols.length ? 'all' : on ? 'some' : 'none'}
+                                  locked={others === 0}
+                                  onChange={(show) => showBand(band, show)}
+                                />
+                                <RunChips
+                                  label={`Outputs of ${bandLabel(band)}`}
+                                  cols={band.cols}
+                                  hidden={hidden}
+                                  // the last output in view stays on
+                                  min={others === 0 ? 1 : 0}
+                                  onChange={(off) =>
+                                    setHidden((now) => {
+                                      const next = new Set(
+                                        [...now].filter((n) => !band.cols.some((x) => x.i === n)),
+                                      );
+                                      for (const n of off) next.add(n);
+                                      return next;
+                                    })
+                                  }
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <RunChips
+                          label="Outputs in view"
+                          cols={cols}
+                          hidden={hidden}
+                          min={1}
+                          onChange={(off) => setHidden(new Set(off))}
+                        />
+                      )}
                       <Button size="sm" variant="neutral" onPress={() => setHidden(new Set())}>
                         All
                       </Button>
@@ -1156,30 +1038,45 @@ export function ComparePane({
                 </>
               ) : undefined
             }
+            groups={
+              bands
+                ? bands.flatMap((band) => {
+                    const shown = band.cols.filter((col) => !hidden.has(col.i));
+                    return shown.length
+                      ? [
+                          {
+                            key: band.key,
+                            label: bandLabel(band),
+                            head: (
+                              <>
+                                <BandName band={band} />
+                                <span className={s.bandCount}>
+                                  {shown.length} of {band.cols.length} in view
+                                </span>
+                              </>
+                            ),
+                            outputs: shown.map(output),
+                          },
+                        ]
+                      : [];
+                  })
+                : undefined
+            }
           >
-            {cols
-              .filter((col) => !hidden.has(col.i))
-              .map((col) => (
-                <RunOutput
-                  key={col.run.ref}
-                  col={col}
-                  against={otherFor(col)}
-                  isBase={col.i === baseIdx && cols.length > 1}
-                />
-              ))}
+            {bands ? null : inView.map(output)}
           </OutputRow>
           <Metrics key={itemId} cols={cols} baseIdx={baseIdx} />
           <Execution cols={cols} baseIdx={baseIdx} />
-          {Object.keys(metadata).length ? (
-            <PaneSection title="Metadata" part="metadata">
-              <div className={p.block} data-tone="neutral">
-                <div className={p.blockBody} data-top="">
-                  <FieldList data={metadata} label="Item metadata" />
-                </div>
-              </div>
-            </PaneSection>
-          ) : null}
-          <PaneSection title="Root cause" part="root-cause">
+          {/* r18 note 9: the run page's Metadata section, the same component (first layer only, nested rows closed) */}
+          <MetadataSection metadata={metadata} />
+          {/* r18: the run page's Root cause section: closed at first, the count of issues after its title */}
+          <PaneSection
+            title="Root cause"
+            part="root-cause"
+            collapsible
+            defaultOpen={false}
+            description={issueSummary(cols)}
+          >
             <div className={s.causes}>
               {cols.map((col) => (
                 <div key={col.run.ref} className={s.cause}>

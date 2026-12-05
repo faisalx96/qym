@@ -42,7 +42,7 @@ test.describe('desktop 1280', () => {
     await expect(sidebar(page)).toBeVisible();
     const [shown] = await itemsCount(page);
     await expect(scopeBar(page)).toContainText(`Scope: ${shown} of 240 items`);
-    await expect(page.locator('#run-section-overview')).toContainText(`over ${shown} of 240 items`);
+    await expect(page.locator('#run-section-overview')).toContainText(`Only the ${shown} filtered items.`);
     await page.getByTestId('nav-clear-filters').click();
     await expect(scopeBar(page)).toHaveCount(0);
     await expect(sidebar(page)).toHaveCount(0);
@@ -60,7 +60,8 @@ test.describe('desktop 1280', () => {
       .getByRole('group', { name: /^Category/ })
       .first();
     await category.getByRole('button').first().click();
-    await expect(scopeBar(page).getByRole('button', { name: /from scope/ })).toHaveCount(0);
+    // S11: the scope bar is the one place for the active filters, so each chip has its own ×
+    await expect(scopeBar(page).getByRole('button', { name: /from scope/ })).not.toHaveCount(0);
   });
 
   test('C154: a search alone does not open the sidebar; its scope-bar button does', async ({ page }) => {
@@ -71,9 +72,13 @@ test.describe('desktop 1280', () => {
     await expect(sidebar(page)).toBeVisible();
   });
 
-  test('the nav Clear closes the scope (C-44: the chip has no remove button)', async ({ page }) => {
-    await openRun(page, s.slug, classic, 'show=failed');
-    await expect(scopeBar(page).getByRole('button', { name: /from scope/ })).toHaveCount(0);
+  test('S11: a chip × removes only its filter; the nav Clear closes the scope', async ({ page }) => {
+    await openRun(page, s.slug, classic, 'show=failed&q=item');
+    await expect(scopeBar(page).getByRole('button', { name: /from scope/ })).toHaveCount(2);
+    // the Items toolbar does not repeat the chips (S11)
+    await expect(page.getByTestId('items-toolbar').getByRole('button', { name: /^Remove/ })).toHaveCount(0);
+    await scopeBar(page).getByRole('button', { name: 'Remove Search: item from scope' }).click();
+    await expect(scopeBar(page).getByRole('button', { name: /from scope/ })).toHaveCount(1);
     await page.getByTestId('nav-clear-filters').click();
     await expect(scopeBar(page)).toHaveCount(0);
   });

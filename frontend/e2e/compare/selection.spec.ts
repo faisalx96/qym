@@ -39,21 +39,25 @@ test('four runs: summary, the change against the baseline in the averages and th
   // one change line per candidate cell (not the baseline), with sign, verdict word and noise band
   const { a: runA, b: runB } = seed.runs;
   await expect(averageCell(page, 'm:quality', runA)).toContainText('+15.3 pts');
-  await expect(averageCell(page, 'm:quality', runA)).toContainText('(improved)');
+  await expect(averageCell(page, 'm:quality', runA)).toContainText('improved, beyond noise');
   await expect(averageCell(page, 'm:quality', runB)).toContainText('−10.8 pts');
-  await expect(averageCell(page, 'm:quality', runB)).toContainText('(regressed)');
+  await expect(averageCell(page, 'm:quality', runB)).toContainText('regressed, beyond noise');
   await expect(averageCell(page, 'm:quality', runA)).toContainText('±8.8');
-  // per-run averages matrix: a row per metric, a column per run
+  // per-run averages (r19): a row per run, a column per measure
   const grid = averagesGrid(page);
-  const heads = page.locator('[data-part="averages-colhead"]');
-  await expect(heads).toHaveCount(4);
-  await expect(heads.first().locator('[data-part="baseline-tag"]')).toHaveText('Baseline');
-  await expect(heads.locator('[data-part="run-letter"]')).toHaveText(['A', 'B', 'C', 'D']);
-  await expect(grid.getByRole('columnheader', { name: 'Metric' })).toBeVisible();
+  const runCells = page.locator('[data-part="averages-run"]');
+  await expect(runCells).toHaveCount(4);
+  await expect(runCells.first().locator('[data-part="baseline-tag"]')).toHaveText('Baseline');
+  await expect(runCells.locator('[data-part="run-letter"]')).toHaveText(['A', 'B', 'C', 'D']);
+  await expect(grid.getByRole('columnheader').first()).toHaveText(/^Run/);
   for (const row of ['m:correct', 'm:quality', 'latency', 'errors'])
-    await expect(page.locator(`[data-testid="average-row"][data-row="${row}"]`)).toBeVisible();
+    await expect(averageCell(page, row, base)).toBeVisible();
   await expect(averageCell(page, 'm:quality', base)).not.toContainText('pts');
-  await expect(averageCell(page, 'errors', base)).toContainText('2 task · 1 scorer');
+  await expect(averageCell(page, 'errors', base)).toContainText('3');
+  await expect(averageCell(page, 'errors', base).locator('[title]')).toHaveAttribute(
+    'title',
+    '2 task errors · 1 scorer error',
+  );
 });
 
 test('changing the baseline updates ?baseline= and re-signs the deltas', async ({ page }) => {
@@ -63,9 +67,24 @@ test('changing the baseline updates ?baseline= and re-signs the deltas', async (
   await expect(averageCell(page, 'm:quality', seed.runs.a)).toContainText('+15.3 pts');
   await pickBaseline(page, /^B /);
   await expect.poll(() => urlParams(page).get('baseline')).toBe(a);
-  await expect(baselineSelect(page)).toContainText('B');
+  // r26 (D9): the baseline is always A; a change of baseline re-letters every run in display order
+  await expect(baselineSelect(page)).toContainText('A');
   await expect(page.locator('[data-testid="run-card"][data-baseline]')).toHaveAttribute('data-run', a);
-  // A is now a candidate and is 15.3 pts worse than B
+  // round 23: the baseline comes first everywhere
+  await expect(cards(page).first()).toHaveAttribute('data-run', a);
+  await expect(page.locator('[data-part="averages-run"] [data-part="run-letter"]')).toHaveText([
+    'A',
+    'B',
+    'C',
+    'D',
+  ]);
+  await expect(page.locator('[data-testid="run-card"][data-baseline] [data-part="run-letter"]')).toHaveText(
+    'A',
+  );
+  await expect(
+    page.locator('[data-part="averages-run"]').first().locator('[data-part="baseline-tag"]'),
+  ).toHaveText('Baseline');
+  // the old baseline is now a candidate (B) and is 15.3 pts worse than the new baseline
   await expect(averageCell(page, 'm:quality', base)).toContainText('−15.3 pts');
   await expect(averageCell(page, 'm:quality', base)).not.toContainText('+15.3 pts');
   await pickBaseline(page, /Reset baseline/);
@@ -87,7 +106,7 @@ test('removing a run updates the URL; the remove control disappears at two runs'
   await expect.poll(() => urlParams(page).getAll('runs')).toEqual([base, c]);
   await expect(cards(page)).toHaveCount(2);
   await expect(remove).toHaveCount(0);
-  await expect(page.locator('[data-part="averages-colhead"]')).toHaveCount(2);
+  await expect(page.locator('[data-testid="average-row"]')).toHaveCount(2);
 });
 
 test('two runs of two different models open as a cohort comparison (legacy auto-cohort)', async ({
@@ -125,8 +144,8 @@ test('pass refs and a whole repeat run expand into pass columns (columns=passes)
   await expect.poll(() => urlParams(page).get('columns')).toBe('passes');
   await expect(page.getByText('4 columns')).toBeVisible();
   const grid = averagesGrid(page);
-  await expect(grid.getByRole('columnheader')).toHaveCount(5);
-  await expect(grid.getByRole('columnheader').nth(1)).toContainText('pass 1');
+  await expect(grid.locator('[data-testid="average-row"]')).toHaveCount(4);
+  await expect(grid.locator('[data-part="averages-run"]').nth(1)).toContainText('pass 1');
   await page.getByTestId('item-row').first().click();
   await expect(paneOutputs(pane)).toHaveCount(4);
   for (const p of [1, 2, 3])

@@ -174,7 +174,8 @@ export function runProgress(row: RunRow): RunProgressView {
   const items = row.pass_items_completed != null && row.pass_items_total ? row.pass_items_total : null;
   const fraction = items ? (row.pass_items_completed ?? 0) / items : completed / row.samples;
   const title = [
-    `pass ${pass} of ${row.samples} running`,
+    // the first pass not done: Running, or Scoring while later passes run their tasks
+    `pass ${pass} of ${row.samples} in progress`,
     `${completed} of ${row.samples} passes done`,
     items ? `${row.pass_items_completed} of ${items} items done across all passes` : '',
   ]
@@ -185,7 +186,9 @@ export function runProgress(row: RunRow): RunProgressView {
 
 /**
  * The bar and done/total of a live run or pass (one look for both rows). `unit` names what the numbers count, before
- * them in sans ("pass 2/3", "items 10/24"); `fraction` overrides the fill (a repeat run fills by item passes).
+ * them in sans ("pass 2/3", "items 10/24"); `fraction` overrides the fill (a repeat run fills by item passes). `ahead`
+ * is a second count that runs ahead of `done` (a pass's tasks run before their items are scored): the bar draws it as
+ * a lighter fill under the solid one, and with `aheadUnit` the text names both ("run 37/148 · scored 0/148").
  */
 export function LiveProgress({
   done,
@@ -193,22 +196,43 @@ export function LiveProgress({
   unit,
   fraction,
   label,
+  ahead,
+  aheadUnit,
 }: {
   done: number;
   total: number | null;
   unit?: string | null;
   fraction?: number;
   label?: string;
+  ahead?: number | null;
+  aheadUnit?: string | null;
 }) {
-  const share = fraction ?? (total ? done / total : 0);
-  const pct = Math.round(Math.max(0, Math.min(1, share)) * 100);
+  const percent = (share: number) => Math.round(Math.max(0, Math.min(1, share)) * 100);
+  const pct = percent(fraction ?? (total ? done / total : 0));
+  const aheadPct = ahead != null && total ? Math.max(pct, percent(ahead / total)) : null;
+  const split = aheadUnit && ahead != null && ahead > done;
   return (
-    <span className={styles.progress} aria-label={`${label ? `${label}, progress` : 'Progress'} ${pct} percent`}>
+    <span
+      className={styles.progress}
+      aria-label={`${label ? `${label}, progress` : 'Progress'} ${pct} percent`}
+    >
       <span className={styles.progressTrack} aria-hidden="true">
+        {aheadPct != null && aheadPct > pct ? (
+          <span className={styles.progressAhead} style={{ width: `${aheadPct}%` }} />
+        ) : null}
         <span className={styles.progressFill} style={{ width: `${pct}%` }} />
       </span>
       {/* one text run, so "pass 2/3" reads (and copies) as one phrase */}
       <span className={styles.progressText}>
+        {split ? (
+          <>
+            {`${aheadUnit} `}
+            <span className={styles.mono}>
+              {ahead}/{total ?? '?'}
+            </span>
+            {' · '}
+          </>
+        ) : null}
         {unit ? `${unit} ` : null}
         <span className={styles.mono}>
           {done}/{total ?? '?'}
@@ -224,7 +248,10 @@ function StatusBadge({ row }: { row: RunRow }) {
   const live = isActiveRun(row);
   const progress = live ? runProgress(row) : null;
   return (
-    <span className={styles.status} title={[statusTitle(row, stopping), progress?.title].filter(Boolean).join(' · ')}>
+    <span
+      className={styles.status}
+      title={[statusTitle(row, stopping), progress?.title].filter(Boolean).join(' · ')}
+    >
       <RunStatusBadge status={status} label={STATUS_LABEL[status] ?? status} />
       {progress ? (
         <LiveProgress

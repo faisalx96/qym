@@ -2,11 +2,13 @@
 import { Icon, Tag } from '@/ui';
 import { formatBand, formatDelta, kindLabel, type BaselineStats, type DeltaKind } from '../lib/baseline';
 import type { MetricDirection } from '@/lib/metrics';
-import { runColor } from '../CompareContext';
+import { runColor, useRunSlot } from '../CompareContext';
 import styles from './common.module.css';
 
 export function RunDot({ index }: { index: number }) {
-  return <span className={styles.dot} style={{ background: runColor(index) }} aria-hidden />;
+  // r26 (D9): the colour of the run's display slot (the baseline first)
+  const slot = useRunSlot();
+  return <span className={styles.dot} style={{ background: runColor(slot(index)) }} aria-hidden />;
 }
 
 const GLYPH = { improved: '▲', regressed: '▼', within_noise: '≈', changed: 'Δ' } as const;
@@ -50,12 +52,15 @@ export function CountButtons({
   onToggle,
   label,
   direction,
+  against = 'baseline',
 }: {
   stats: BaselineStats;
   active: DeltaKind | null;
   onToggle: (kind: DeltaKind) => void;
   label: string;
   direction: MetricDirection;
+  /** What the counts compare with (r27: 'side A' / 'the side A average' on a cohort row). */
+  against?: string;
 }) {
   const up = kindLabel('improved', direction);
   const down = kindLabel('regressed', direction);
@@ -67,7 +72,7 @@ export function CountButtons({
           type="button"
           data-kind="up"
           aria-pressed={active === 'improved'}
-          aria-label={`${stats.counts.improved} items ${up} vs baseline on ${label}; filter items`}
+          aria-label={`${stats.counts.improved} items ${up} vs ${against} on ${label}; filter items`}
           onClick={() => onToggle('improved')}
         >
           <Icon name="chevron-up" size={12} />
@@ -79,7 +84,7 @@ export function CountButtons({
           type="button"
           data-kind="down"
           aria-pressed={active === 'regressed'}
-          aria-label={`${stats.counts.regressed} items ${down} vs baseline on ${label}; filter items`}
+          aria-label={`${stats.counts.regressed} items ${down} vs ${against} on ${label}; filter items`}
           onClick={() => onToggle('regressed')}
         >
           <Icon name="chevron-down" size={12} />

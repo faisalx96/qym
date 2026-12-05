@@ -45,12 +45,16 @@
   width: 32px;
 }
 
-/* C166: a disabled button with a reason shows it on hover, in the tooltip look. */
+/* C166: a disabled button with a reason shows it on hover, in the tooltip look; r24 QA: and on keyboard focus. */
 .reasonWrap {
   position: relative;
   display: inline-flex;
 }
-.reasonWrap[data-reason]:hover::after {
+/* r26 (D8): a disabled option of a segmented control (`data-reason-group`) takes no focus; its reason shows while
+   the control has keyboard focus */
+.reasonWrap[data-reason]:hover::after,
+.reasonWrap[data-reason]:has(:focus-visible)::after,
+:global([data-reason-group]):has(:focus-visible) .reasonWrap[data-reason]::after {
   content: attr(data-reason);
   position: absolute;
   bottom: calc(100% + 6px);
@@ -72,7 +76,9 @@
   pointer-events: none;
 }
 /* Placed (ui/Button/reasonPlacement.ts): a fixed box inside the window, so no overflow: hidden parent cuts it (A-09, A-11). */
-.reasonWrap[data-reason][data-reason-at]:hover::after {
+.reasonWrap[data-reason][data-reason-at]:hover::after,
+.reasonWrap[data-reason][data-reason-at]:has(:focus-visible)::after,
+:global([data-reason-group]):has(:focus-visible) .reasonWrap[data-reason][data-reason-at]::after {
   position: fixed;
   inset: var(--reason-y) auto auto var(--reason-x);
 }

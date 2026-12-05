@@ -1,0 +1,50 @@
+/* r18: the compare report table card, the run page's By pass card (Repeat.module.css .passCard) at its content width. */
+.frame {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--card-bg);
+}
+
+/* a run's name as written: the header row is upper case and does not wrap; a run head wraps inside its column */
+.runHead {
+  display: flex;
+  justify-content: center;
+  min-inline-size: 0;
+  padding-block: var(--space-xs);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: normal;
+  text-align: center;
+}
+
+/* the value, then the change line, both on the column's centre axis */
+.stack {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding-block: var(--space-xs);
+  max-inline-size: 100%;
+}
+
+.value {
+  font-family: var(--font-mono);
+  font-size: var(--font-base);
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+}
+
+.sub {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  min-block-size: 20px;
+  font-size: var(--font-sm);
+  color: var(--text-muted);
+  white-space: nowrap;
+}

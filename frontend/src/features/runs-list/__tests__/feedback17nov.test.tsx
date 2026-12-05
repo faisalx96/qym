@@ -79,13 +79,15 @@ describe('R2: the ×N pass count', () => {
 describe('R3: a running repeat run counts passes, a running pass counts items', () => {
   it('a repeat run: the pass now running out of the passes, the bar by item passes', () => {
     expect(
-      runProgress(row({ samples: 3, last_completed_pass: 1, pass_items_completed: 34, pass_items_total: 72 })),
+      runProgress(
+        row({ samples: 3, last_completed_pass: 1, pass_items_completed: 34, pass_items_total: 72 }),
+      ),
     ).toEqual({
       done: 2,
       total: 3,
       fraction: 34 / 72,
       unit: 'pass',
-      title: 'pass 2 of 3 running · 1 of 3 passes done · 34 of 72 items done across all passes',
+      title: 'pass 2 of 3 in progress · 1 of 3 passes done · 34 of 72 items done across all passes',
     });
     // a single-pass run counts its items, with no unit word
     expect(runProgress(row({ progress_completed: 30, progress_total: 50 }))).toEqual({
@@ -100,10 +102,14 @@ describe('R3: a running repeat run counts passes, a running pass counts items', 
       done: 2,
       total: 3,
       fraction: 1 / 3,
-      title: 'pass 2 of 3 running · 1 of 3 passes done',
+      title: 'pass 2 of 3 in progress · 1 of 3 passes done',
     });
     // never past the last pass
-    expect(runProgress(row({ samples: 3, last_completed_pass: 3 }))).toMatchObject({ done: 3, total: 3, fraction: 1 });
+    expect(runProgress(row({ samples: 3, last_completed_pass: 3 }))).toMatchObject({
+      done: 3,
+      total: 3,
+      fraction: 1,
+    });
   });
 
   it('a running repeat run: Running, the bar, then "pass 2/3"', () => {
@@ -146,6 +152,53 @@ describe('R3: a running repeat run counts passes, a running pass counts items', 
     expect(container.querySelector('[class*="passName"]')).not.toHaveTextContent(/items|%/);
   });
 
+  it('a pass whose tasks run while the earlier pass scores: Running, "run 37/148 · scored 0/148", a two-tone bar', () => {
+    const run = row({ status: 'RUNNING', samples: 12 });
+    const p = pass({
+      pass_number: 4,
+      status: 'running',
+      completed_count: 0,
+      items_total: 148,
+      items_started: 37,
+    });
+    const { container } = wrap(<PassStatus run={run} pass={p} status="running" />);
+    expect(
+      screen.getByLabelText('Pass 4, run 37 of 148, scored 0 of 148, progress 0 percent'),
+    ).toHaveTextContent(/^run 37\/148 · scored 0\/148$/);
+    // the lighter fill is the run tasks (37 of 148 = 25%), the solid fill the scored items
+    expect(container.querySelector<HTMLElement>('[class*="progressAhead"]')?.style.width).toBe('25%');
+    expect(container.querySelector<HTMLElement>('[class*="progressFill"]')?.style.width).toBe('0%');
+    expect(
+      container.querySelector('[title^="Pass 4: 37 of 148 tasks started, 0 items done"]'),
+    ).not.toBeNull();
+  });
+
+  it('a pass whose tasks all ran and whose items wait for metrics: Scoring, "items 90/148"', () => {
+    const run = row({ status: 'RUNNING', samples: 12 });
+    const p = pass({
+      pass_number: 3,
+      status: 'scoring',
+      completed_count: 90,
+      items_total: 148,
+      items_started: 148,
+    });
+    const { container } = wrap(<PassStatus run={run} pass={p} status="scoring" />);
+    expect(container.querySelector('[data-status="SCORING"]')).toHaveTextContent('Scoring');
+    expect(
+      screen.getByLabelText('Pass 3, every task ran, items 90 of 148 scored, progress 61 percent'),
+    ).toHaveTextContent(/^items 90\/148$/);
+    expect(container.querySelector<HTMLElement>('[class*="progressAhead"]')?.style.width).toBe('100%');
+  });
+
+  it('a running pass with every started item done keeps one count and one fill', () => {
+    const p = pass({ status: 'running', completed_count: 10, items_total: 24, items_started: 10 });
+    const { container } = wrap(<PassStatus run={row({ samples: 3 })} pass={p} status="running" />);
+    expect(screen.getByLabelText('Pass 2, items 10 of 24, progress 42 percent')).toHaveTextContent(
+      /^items 10\/24$/,
+    );
+    expect(container.querySelector('[class*="progressAhead"]')).toBeNull();
+  });
+
   it('a finished pass shows no bar', () => {
     const { container } = wrap(<PassStatus run={row({ samples: 3 })} pass={pass()} status="completed" />);
     expect(container.querySelector('[class*="progressTrack"]')).toBeNull();
@@ -186,7 +239,10 @@ describe('R5: a mean with metric errors shows the mean with the marker', () => {
     wrap(
       <MetricCell
         // the summary sends null for a metric whose every score errored; the type says number
-        row={row({ metric_averages: { quality: null as unknown as number }, metric_error_counts: { quality: 20 } })}
+        row={row({
+          metric_averages: { quality: null as unknown as number },
+          metric_error_counts: { quality: 20 },
+        })}
         metric="quality"
       />,
     );
@@ -221,7 +277,13 @@ describe('R6: no live rail', () => {
     expect(runRowState(r('FAILED'))).toBe('error');
     const running = row({ status: 'RUNNING', samples: 3 });
     expect(
-      runRowState({ kind: 'pass', key: 'r1::2', run: running, pass: pass({ status: 'running' }), status: 'running' }),
+      runRowState({
+        kind: 'pass',
+        key: 'r1::2',
+        run: running,
+        pass: pass({ status: 'running' }),
+        status: 'running',
+      }),
     ).toBeUndefined();
   });
 });

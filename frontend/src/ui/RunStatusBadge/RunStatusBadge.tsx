@@ -19,6 +19,8 @@ const TONES: Record<string, StatusTone> = {
   APPROVED: 'success',
   IMPROVED: 'success',
   RUNNING: 'info',
+  // a repeat pass whose tasks all ran and whose outputs wait for their metrics: still working now
+  SCORING: 'info',
   STOPPING: 'info',
   FAILED: 'danger',
   REJECTED: 'danger',
@@ -35,6 +37,7 @@ const SHAPES: Record<string, StatusShape> = {
   IMPROVED: 'full',
   APPROVED: 'check',
   RUNNING: 'orbit',
+  SCORING: 'orbit',
   STOPPING: 'orbit',
   FAILED: 'cross',
   REJECTED: 'cross',

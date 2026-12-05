@@ -1,2 +1,2 @@
-export { StatTiles } from './StatTiles';
+export { StatTiles, tileRows } from './StatTiles';
 export type { StatTile, StatTilesProps } from './StatTiles';

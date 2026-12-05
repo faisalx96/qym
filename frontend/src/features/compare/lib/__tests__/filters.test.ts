@@ -162,10 +162,9 @@ describe('applyFilters', () => {
     expect(run({ sort: 'score_asc' })).toEqual(['i4', 'i3', 'i1', 'i2']);
   });
 
-  it('show: errors, all_correct, partially_correct, unique_solve', () => {
+  it('show: errors, all_wrong, unique_solve', () => {
     expect(run({ show: 'errors' })).toEqual(['i4']);
     expect(run({ show: 'all_wrong' })).toEqual(['i4']);
-    expect(run({ show: 'partially_correct' })).toEqual(['i1', 'i2', 'i3']);
     expect(run({ show: 'unique_solve' })).toEqual(['i3']);
   });
 

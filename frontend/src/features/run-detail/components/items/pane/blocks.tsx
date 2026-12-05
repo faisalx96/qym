@@ -1,5 +1,5 @@
 /** The parts of an item pane: the titled block, Input / Expected / the Output row, a named section, item metadata, execution facts, the passes in view. */
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Children, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
   Button,
   Eyebrow,
@@ -25,13 +25,16 @@ import {
   passReplacedBy,
   pickPass,
   restrictedReason,
+  type Fact,
   type ItemData,
   type ItemPass,
 } from './model';
-import { usePartOpen } from './prefs';
+import { usePartOpen, useTextsLayout, type TextsLayout } from './prefs';
+import { perRowFor, splitRows, useInlineSize } from './outputLayout';
+import { ScrollLock } from './ScrollLock';
 import {
   DiffToggle,
-  FieldList,
+  FieldsOrJson,
   FoldActs,
   JsonToggle,
   PaneFold,
@@ -72,35 +75,73 @@ const CAPS: Record<CapKind, string> = {
  * platform scrollbar; the keyboard too: the scrolling body takes the focus and is a named region). No button lifts the
  * cap (feedback round 2: "instead of show full height i prefer scrollable containers"). A value never stretches its
  * neighbour.
+ *
+ * `stretch` (Expected beside the outputs): the body fills the height of its column, which the outputs set, and scrolls
+ * inside it; it asks for its own height up to the cap, no more, so a long Expected never makes the outputs taller and a
+ * short set of outputs still shows Expected up to its cap (owner, 2 Dec: "never have empty").
  */
-function CappedBody({ label, kind, children }: { label: string; kind: CapKind; children: ReactNode }) {
+function CappedBody({
+  label,
+  kind,
+  stretch,
+  children,
+}: {
+  label: string;
+  kind: CapKind;
+  stretch?: boolean;
+  children: ReactNode;
+}) {
   const ref = useRef<HTMLDivElement>(null);
+  const innerRef = useRef<HTMLDivElement>(null);
   const [over, setOver] = useState(false);
+  const [natural, setNatural] = useState<number | null>(null);
   useEffect(() => {
     const el = ref.current;
     if (!el) return undefined;
-    const update = () => setOver(el.scrollHeight > el.clientHeight + 1);
+    const inner = innerRef.current;
+    const update = () => {
+      setOver(el.scrollHeight > el.clientHeight + 1);
+      if (inner) {
+        const pad = parseFloat(getComputedStyle(el).paddingBlockEnd) || 0;
+        const h = inner.offsetHeight;
+        setNatural(h > 0 ? Math.ceil(h + pad) : null);
+      }
+    };
     update();
     if (typeof ResizeObserver === 'undefined') return undefined;
     const ro = new ResizeObserver(update);
     ro.observe(el);
-    for (const child of Array.from(el.children)) ro.observe(child);
+    for (const child of Array.from((inner ?? el).children)) ro.observe(child);
+    if (inner) ro.observe(inner);
     return () => ro.disconnect();
-  }, [children]);
+  }, [children, stretch]);
   return (
     // a scrolling region takes the focus, so the keyboard can scroll it (WCAG 2.1.1)
     <div
       ref={ref}
       className={s.blockBody}
       data-cap={kind}
-      style={{ maxBlockSize: CAPS[kind] }}
+      data-stretch={stretch ? '' : undefined}
+      style={
+        stretch
+          ? { minBlockSize: natural === null ? CAPS[kind] : `min(${CAPS[kind]}, ${natural}px)` }
+          : { maxBlockSize: CAPS[kind] }
+      }
       data-scrolls={over ? '' : undefined}
       role={over ? 'region' : undefined}
       aria-label={over ? `${label}, scrolls` : undefined}
       tabIndex={over ? 0 : undefined}
     >
       {/* the block scrolls: a long text shows in full inside it, with no "Show more" of its own */}
-      <PaneFold.Provider value={false}>{children}</PaneFold.Provider>
+      <PaneFold.Provider value={false}>
+        {stretch ? (
+          <div ref={innerRef} className={s.stretchInner}>
+            {children}
+          </div>
+        ) : (
+          children
+        )}
+      </PaneFold.Provider>
     </div>
   );
 }
@@ -118,6 +159,7 @@ export function Block({
   collapsible,
   defaultOpen = true,
   cap,
+  stretch,
   children,
 }: {
   /** The name of the part. Text, or (the output of one run among several) the run it belongs to. */
@@ -137,6 +179,8 @@ export function Block({
   defaultOpen?: boolean;
   /** The body grows up to the cap of its part, then scrolls (a text that can be very long: Input, Expected, Output). */
   cap?: CapKind;
+  /** With `cap`: the block fills the height of its column and its body scrolls in it (Expected beside the outputs). */
+  stretch?: boolean;
   children: ReactNode;
 }) {
   const bodyId = useId();
@@ -148,7 +192,7 @@ export function Block({
     <section
       className={s.block}
       data-tone={tone}
-      data-fill={fill ? '' : undefined}
+      data-fill={fill || stretch ? '' : undefined}
       data-part={part}
       data-closed={open ? undefined : ''}
       aria-label={label ?? (typeof title === 'string' ? title : undefined)}
@@ -177,7 +221,7 @@ export function Block({
       </header>
       <div id={bodyId} className={s.blockFrame} hidden={!open}>
         {!open ? null : cap ? (
-          <CappedBody label={name} kind={cap}>
+          <CappedBody label={name} kind={cap} stretch={stretch}>
             {children}
           </CappedBody>
         ) : (
@@ -274,12 +318,56 @@ function outputOf(row: Row, pass: ItemPass): unknown {
   return pass.scoped.output_full ?? pass.scoped.output ?? undefined;
 }
 
+/**
+ * The switch of the texts layout: Expected beside the output (the default), or each on a row of its own. One choice
+ * for every item pane (the run page and the compare page); it lasts. This icon form stands in the head of Expected
+ * where the outputs have no row head of their own (a single-pass item of the run page); a row of outputs has the
+ * named switch in its head (`LayoutSwitch`).
+ */
+export function LayoutAct() {
+  const [layout, setLayout] = useTextsLayout();
+  const side = layout === 'side';
+  return (
+    <Act
+      label={side ? 'Stack Expected and Output' : 'Show Expected beside Output'}
+      icon={side ? 'rows' : 'split'}
+      onPress={() => setLayout(side ? 'stacked' : 'side')}
+    />
+  );
+}
+
+/**
+ * The named switch of the texts layout, at the end of the Output row head, before the scroll lock (owner, 2 Dec: the
+ * controls of the row stand together). The same lasting choice as `LayoutAct`.
+ */
+export function LayoutSwitch() {
+  const [layout, setLayout] = useTextsLayout();
+  return (
+    <span className={s.layoutPick} data-part="texts-layout">
+      <span className={s.pickLabel} aria-hidden="true">
+        Expected
+      </span>
+      <SegmentedControl<TextsLayout>
+        label="Expected layout"
+        value={layout}
+        onChange={setLayout}
+        options={[
+          { value: 'side', label: 'Side by side', title: 'Expected beside the outputs' },
+          { value: 'stacked', label: 'Stacked', title: 'Expected on a row of its own, over the outputs' },
+        ]}
+      />
+    </span>
+  );
+}
+
 export function ExpectedBlock({
   row,
   item,
   pass,
   fill,
   against,
+  beside,
+  layoutAct,
 }: {
   row: Row;
   item: ItemData;
@@ -288,6 +376,10 @@ export function ExpectedBlock({
   fill?: boolean;
   /** Several outputs are in view: name the one the marks are read against. */
   against?: boolean;
+  /** Expected stands beside the output: it grows as high as an output does, so the two columns end on one line. */
+  beside?: boolean;
+  /** The layout switch stands in this head (no Output row head holds it). */
+  layoutAct?: boolean;
 }) {
   const [raw, setRaw] = useState(false);
   const fold = useValueFold(item.rawExpected);
@@ -299,10 +391,13 @@ export function ExpectedBlock({
       part="expected"
       fill={fill}
       collapsible
-      cap="expected"
+      cap={beside ? 'output' : 'expected'}
+      // beside the outputs of a multi-pass item: one column the full height of the outputs, no hole under it
+      stretch={beside && item.multi}
       after={against ? <span className={s.blockNote}>Marks against pass {pass.pass}</span> : undefined}
       actions={
         <>
+          {layoutAct ? <LayoutAct /> : null}
           <FoldActs fold={fold} raw={raw} />
           {isStructuredValue(item.rawExpected) ? <JsonToggle raw={raw} onChange={setRaw} /> : null}
           <CopyAct text={bodyText(item.rawExpected)} label="Copy expected output" />
@@ -420,10 +515,28 @@ export function OutputBlock({
   );
 }
 
+/** One band of the Output section: the outputs of one side of a cohort compare, or the passes of one run. */
+export interface OutputGroup {
+  key: string;
+  /** The head of the band: which side or run its outputs belong to, and how many of them are in view. */
+  head: ReactNode;
+  /** The name of the band for a screen reader ("Side A: seed-json-a"). */
+  label: string;
+  /** The outputs of the band in view, each with its own key. */
+  outputs: ReactNode[];
+}
+
 /**
- * The Output row (feedback round 2): the outputs in view side by side under one head that says "Output" once and holds
- * the controls of the row (the passes in view on the run page; the runs in view and the difference marks on the compare
- * page). One output takes the full width; columns that no longer fit go to the next line. Shared with the compare pane.
+ * The Output section (feedback round 2; owner, 2 Dec: "why outout section does not have the same visual look as input
+ * and expected?"): one block of the Input / Expected family (the inset fill, the 3px start rail, the same head and
+ * chevron) whose head says "Output" once and holds the controls of the section, and whose body holds the outputs in
+ * view as tiles one step lighter. Shared by the run page's passes, the compare page's runs and the Sweep.
+ *
+ * The outputs fill the body with no empty slot ("should dynamically fill spaces, and never have empty like this!"):
+ * each band (`groups`: a side of a cohort compare, or a run of several passes; else one band of all the outputs) is cut
+ * into balanced rows (7 at 6 a row is 4 + 3) and each row shares the full width among its own columns. How many fit in
+ * a row comes from the measured width. With the texts side by side, Expected (`lead`) is one column at the start that
+ * runs the full height of the bands.
  */
 export function OutputRow({
   title = 'Output',
@@ -431,27 +544,47 @@ export function OutputRow({
   collapsible,
   controls,
   count,
+  lead,
+  layoutSwitch,
   gridClassName,
+  groups,
   children,
 }: {
   title?: string;
-  /** The tone of the title: the result of the one output in view. Several in view have no single tone: it reads bright. */
+  /** The tone of the section: the result of the one output in view. Several in view have no single tone. */
   tone?: BlockTone;
-  /** The title opens and closes the row; kept for the session with the Output block of a single-pass item. */
+  /** The title opens and closes the section; kept for the session with the Output block of a single-pass item. */
   collapsible?: boolean;
-  /** The row's own controls, after the title. */
+  /** The section's own controls: a line of their own under the title. */
   controls?: ReactNode;
-  /** The outputs in the row. */
+  /** The outputs in view. */
   count: number;
-  /** The grid of the outputs, when a host lays them out its own way (the compare pane). */
+  /** The block before the outputs: Expected, when the texts are side by side. */
+  lead?: ReactNode;
+  /** The item has an Expected value: the head holds the switch of the texts layout. */
+  layoutSwitch?: boolean;
+  /** A class of the host on the body (the compare pane's own head rules for its run columns). */
   gridClassName?: string;
-  children: ReactNode;
+  /** The outputs in labelled bands, one per side or run. Without it, `children` are the outputs of one band. */
+  groups?: OutputGroup[];
+  children?: ReactNode;
 }) {
   const headId = useId();
   const bodyId = useId();
   const [stored, setOpen] = usePartOpen('output', true);
   const open = !collapsible || stored;
+  const gridRef = useRef<HTMLDivElement>(null);
+  const width = useInlineSize(gridRef);
   const heading = <Eyebrow className={s.eyebrow}>{title}</Eyebrow>;
+  const bands: Array<Omit<OutputGroup, 'head' | 'label'> & Partial<OutputGroup>> = groups?.length
+    ? groups
+    : [{ key: 'all', outputs: Children.toArray(children) }];
+  // the columns a line of the body holds; Expected beside the outputs takes one of them
+  const columns = perRowFor(width);
+  const asideLead = !!lead && columns >= 2;
+  const perRow = asideLead ? columns - 1 : columns;
+  const rowsOf = bands.map((band) => splitRows(band.outputs, perRow));
+  const widest = Math.max(1, ...rowsOf.flatMap((rows) => rows.map((r) => r.length)));
   return (
     <section
       className={s.outRow}
@@ -477,19 +610,71 @@ export function OutputRow({
             heading
           )}
         </h4>
+        {open ? (
+          <span className={s.outRowEnd}>
+            {layoutSwitch ? <LayoutSwitch /> : null}
+            <ScrollLock group={gridRef} outputs={count} />
+          </span>
+        ) : null}
         {controls && open ? <div className={s.outRowControls}>{controls}</div> : null}
       </header>
-      <div id={bodyId} className={gridClassName ?? s.outs} data-count={count} hidden={!open}>
-        {open ? children : null}
+      <div id={bodyId} className={s.outFrame} hidden={!open}>
+        <div
+          ref={gridRef}
+          className={[s.outBody, gridClassName].filter(Boolean).join(' ')}
+          data-count={count}
+          data-lead={lead ? (asideLead ? 'aside' : 'above') : undefined}
+          style={asideLead ? { gridTemplateColumns: `minmax(0, 1fr) minmax(0, ${widest}fr)` } : undefined}
+        >
+          {open ? (
+            <>
+              {lead ? <div className={s.outLead}>{lead}</div> : null}
+              <div className={s.outBands}>
+                {bands.map((band, b) => {
+                  const lines = rowsOf[b]!.map((row, r) => (
+                    <div
+                      key={r}
+                      className={s.outLine}
+                      data-part="output-line"
+                      data-columns={row.length}
+                      style={{ gridTemplateColumns: `repeat(${row.length}, minmax(0, 1fr))` }}
+                    >
+                      {row}
+                    </div>
+                  ));
+                  return band.head ? (
+                    <div
+                      key={band.key}
+                      className={s.outBand}
+                      role="group"
+                      aria-label={band.label}
+                      data-part="output-group"
+                      data-group={band.key}
+                    >
+                      <div className={s.outBandHead}>{band.head}</div>
+                      {lines}
+                    </div>
+                  ) : (
+                    <div key={band.key} className={s.outBand}>
+                      {lines}
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          ) : null}
+        </div>
       </div>
     </section>
   );
 }
 
 /**
- * The texts of the item, each on a row of its own (feedback round 2): Expected under Input, then the output. A
- * multi-pass item has the Output row: its head picks the passes in view (at most three), and each pass in view is a
- * column. Expected marks the words that the first output in view does not have, and says which pass that is.
+ * Expected and the output of the item, under Input. Side by side at first (Expected at the start, one column per
+ * output; a column that no longer fits goes to the next line); the switch in the head of Expected puts each on a row
+ * of its own. A multi-pass item has the Output row: its head picks the passes in view (at most three), and each pass
+ * in view is a column. Expected marks the words that the first output in view does not have, and says which pass
+ * that is.
  */
 export function ItemTexts({
   row,
@@ -510,23 +695,43 @@ export function ItemTexts({
 }) {
   const passes = open.map((n) => item.passes.find((p) => p.pass === n)).filter((p): p is ItemPass => !!p);
   if (!passes.length) passes.push(item.passes[0]!);
+  const [layout] = useTextsLayout();
+  const side = layout === 'side' && item.hasExpected;
   const expected = item.hasExpected ? (
-    <ExpectedBlock row={row} item={item} pass={passes[0]!} against={item.multi && passes.length > 1} />
+    <ExpectedBlock
+      row={row}
+      item={item}
+      pass={passes[0]!}
+      against={item.multi && passes.length > 1}
+      beside={side}
+      layoutAct={!item.multi}
+    />
   ) : null;
-  if (!item.multi)
-    return (
+  if (!item.multi) {
+    const output = <OutputBlock row={row} item={item} pass={passes[0]!} />;
+    return side ? (
+      <div className={s.pair} data-part="texts-pair">
+        {expected}
+        {output}
+      </div>
+    ) : (
       <>
         {expected}
-        <OutputBlock row={row} item={item} pass={passes[0]!} />
+        {output}
       </>
     );
+  }
   return (
     <>
-      {expected}
+      {side ? null : expected}
       <OutputRow
         collapsible
-        tone={passes.length === 1 ? outputTone(passes[0]!) : undefined}
+        title={side ? 'Expected and output' : 'Output'}
+        // Expected has no result: with it in the row the title has no single tone
+        tone={!side && passes.length === 1 ? outputTone(passes[0]!) : undefined}
         count={passes.length}
+        lead={side ? expected : undefined}
+        layoutSwitch={item.hasExpected}
         controls={
           onPick ? <PassToggles item={item} open={open} order={order ?? open} onChange={onPick} /> : undefined
         }
@@ -537,6 +742,7 @@ export function ItemTexts({
             row={row}
             item={item}
             pass={p}
+            fill
             onTrace={onTrace ? () => onTrace(p.pass) : undefined}
           />
         ))}
@@ -549,8 +755,17 @@ export function ItemTexts({
 
 /** The item's own metadata, in the fields recipe of a JSON value. Closed at first: it is read less than the rest. */
 export function MetadataBlock({ item }: { item: ItemData }) {
-  if (!Object.keys(item.metadata).length) return null;
-  const count = Object.keys(item.metadata).length;
+  return <MetadataSection metadata={item.metadata} />;
+}
+
+/**
+ * The Metadata section of an item pane, on the run page and on the compare page (r18: one component, one look). The
+ * fields show the first layer only, each nested value a closed row (`FieldList`), or the JSON, by the Fields | JSON
+ * switch.
+ */
+export function MetadataSection({ metadata }: { metadata: Record<string, unknown> }) {
+  const count = Object.keys(metadata).length;
+  if (!count) return null;
   return (
     <PaneSection
       title="Metadata"
@@ -561,10 +776,43 @@ export function MetadataBlock({ item }: { item: ItemData }) {
     >
       <div className={s.block} data-tone="neutral">
         <div className={s.blockBody} data-top="">
-          <FieldList data={item.metadata} label="Item metadata" />
+          <FieldsOrJson data={metadata} label="Item metadata" />
         </div>
       </div>
     </PaneSection>
+  );
+}
+
+/**
+ * The execution facts of one row (or of one run, on the compare page) as tiles: the platform's stat strip with the
+ * trace view's glyphs (as the trace drawer). `subs` puts a line under a value by fact key (the compare page: the change
+ * against the baseline).
+ */
+export function FactStrip({
+  facts,
+  label,
+  subs,
+}: {
+  facts: Fact[];
+  label: string;
+  subs?: Partial<Record<string, ReactNode>>;
+}) {
+  return (
+    <div className={s.stats}>
+      <StatStrip
+        variant="compact"
+        aria-label={label}
+        items={withFactIcons(
+          facts.map((f) => ({
+            key: f.key,
+            label: f.label,
+            value: f.value,
+            sub: subs?.[f.key] ?? undefined,
+            tone: f.bad ? ('danger' as const) : undefined,
+          })),
+        )}
+      />
+    </div>
   );
 }
 
@@ -573,20 +821,7 @@ export function ExecutionBlock({ item }: { item: ItemData }) {
   if (!item.facts.length) return null;
   return (
     <PaneSection title="Execution" part="execution" collapsible>
-      <div className={s.stats}>
-        <StatStrip
-          variant="compact"
-          aria-label="Execution"
-          items={withFactIcons(
-            item.facts.map((f) => ({
-              key: f.key,
-              label: f.label,
-              value: f.value,
-              tone: f.bad ? ('danger' as const) : undefined,
-            })),
-          )}
-        />
-      </div>
+      <FactStrip facts={item.facts} label="Execution" />
     </PaneSection>
   );
 }
@@ -718,9 +953,26 @@ export function PassSwitch({
 /* ---------- root cause ---------- */
 
 /**
- * The root causes of the item. A multi-pass item reviews its causes per pass: one review for each pass in view, side by
- * side, each saved to its own pass (no links away to the pass views).
+ * The root causes of the item, under the same head as Metrics and Execution (the pane's section: the accent bar, the
+ * title that opens it, the count of issues after it). Closed at first. A multi-pass item reviews its causes per pass:
+ * one review for each pass in view, side by side, each saved to its own pass (no links away to the pass views).
  */
+function rootCauseFrame({
+  title,
+  summary,
+  children,
+}: {
+  title: string;
+  summary?: string;
+  children: ReactNode;
+}) {
+  return (
+    <PaneSection title={title} description={summary} part="root-cause" collapsible defaultOpen={false}>
+      <div className={s.rootCauseBody}>{children}</div>
+    </PaneSection>
+  );
+}
+
 export function RootCause({ row, item, open }: { row: Row; item?: ItemData; open?: number[] }) {
   const warnings = analysisWarnings(row);
   const passes =
@@ -743,12 +995,12 @@ export function RootCause({ row, item, open }: { row: Row; item?: ItemData; open
         <div className={s.passCols} data-part="root-cause-passes">
           {passes.map((p) => (
             <div key={p.pass} className={s.passCol}>
-              <MetricAnalysisCards row={p.scoped} pass={p.pass} />
+              <MetricAnalysisCards row={p.scoped} pass={p.pass} frame={rootCauseFrame} />
             </div>
           ))}
         </div>
       ) : (
-        <MetricAnalysisCards row={row} />
+        <MetricAnalysisCards row={row} frame={rootCauseFrame} />
       )}
     </div>
   );

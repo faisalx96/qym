@@ -19,11 +19,9 @@ test('keyboard: Tab reaches the toolbar; Enter toggles Filters; Display popover 
   page,
 }) => {
   await open4(page);
-  const search = page.getByRole('searchbox', { name: 'Search items' });
-  await search.focus();
-  await page.keyboard.press('Tab');
+  // K6 (C154): Filters is in the sticky nav
   const filters = page.getByRole('button', { name: /^Filters/ });
-  await expect(filters).toBeFocused();
+  await filters.focus();
   await expect(filters).toHaveAttribute('aria-expanded', 'false');
   await page.keyboard.press('Enter');
   await expect(filters).toHaveAttribute('aria-expanded', 'true');
@@ -32,20 +30,30 @@ test('keyboard: Tab reaches the toolbar; Enter toggles Filters; Display popover 
   await expect(filters).toHaveAttribute('aria-expanded', 'false');
   await expect(page.getByTestId('filter-builder')).toHaveCount(0);
 
-  // Quick filters (round 8, H2) sits between Filters and Display; it opens the facet list beside the items
+  // D11 B: the one Items toolbar — search, the outcome switch (one tab stop), Quick filters | Sort, Metrics, Display, CSV
+  const search = page.getByRole('searchbox', { name: 'Search items' });
+  await search.focus();
+  await page.keyboard.press('Tab');
+  await expect(
+    page.getByRole('radiogroup', { name: 'Show items' }).getByRole('radio', { name: 'All' }),
+  ).toBeFocused();
   await page.keyboard.press('Tab');
   const facets = page.getByRole('button', { name: 'Quick filters' });
   await expect(facets).toBeFocused();
   await expect(facets).toHaveAttribute('aria-expanded', 'false');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: /Sort/ })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: /^Metrics/ })).toBeFocused();
 
   // Display popover: Enter opens, Escape closes and focus returns to the trigger
   await page.keyboard.press('Tab');
   const display = page.getByRole('button', { name: 'Display' });
   await expect(display).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('radiogroup', { name: 'Text mode' })).toBeVisible();
+  await expect(page.getByRole('radiogroup', { name: 'Text', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('radiogroup', { name: 'Text mode' })).toHaveCount(0);
+  await expect(page.getByRole('radiogroup', { name: 'Text', exact: true })).toHaveCount(0);
   await expect(display).toBeFocused();
 
   // CSV dialog
@@ -133,11 +141,11 @@ test('every control has an accessible name; remove buttons say what they remove'
   });
   expect(unnamed).toEqual([]);
   // landmarks
-  await expect(page.getByRole('region', { name: 'Item-by-item comparison' })).toBeAttached();
+  await expect(page.getByRole('region', { name: 'Items' })).toBeAttached();
   await expect(page.getByRole('main')).toHaveCount(1); // the shell's; the items list must not nest a second main
   await expect(page.getByRole('navigation', { name: 'Comparison sections' })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Per-run averages' })).toBeVisible();
-  await expect(page.getByRole('table', { name: 'Per-run averages' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Scores' })).toBeVisible();
+  await expect(page.getByRole('grid', { name: 'Per-run averages' })).toBeVisible();
 });
 
 const axeScan = async (page: Page) => {

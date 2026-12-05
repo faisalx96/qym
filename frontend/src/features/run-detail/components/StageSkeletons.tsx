@@ -4,11 +4,30 @@
  * skeleton reuses the Overview's own grid classes, so its columns and rows are those of the real cards.
  */
 import { metricTypeFromSpec } from '@/lib/metrics';
-import { ReportSection, Skeleton } from '@/ui';
+import { Card, ReportSection, Skeleton } from '@/ui';
 import { useRunPage } from '../RunContext';
 import panels from './panels/Panels.module.css';
 import items from './ItemsSection.module.css';
+import heroStyles from './RunHero.module.css';
 import styles from './StageSkeletons.module.css';
+
+/**
+ * Round 25: the head of a report page while nothing has arrived, the same on the run page and the compare page: the
+ * hero card at its loaded one-band height (110px) and the 44px section nav bar under it, at their loaded places.
+ */
+export function PageHeadSkeleton() {
+  return (
+    <>
+      <Card className={`${heroStyles.hero} ${styles.hero}`} data-part="hero-skeleton">
+        <div className={heroStyles.heroBody}>
+          <Skeleton kind="lines" rows={1} label="Loading title" className={styles.title} />
+          <Skeleton kind="lines" rows={2} label="Loading facts" />
+        </div>
+      </Card>
+      <div className={styles.nav} data-part="nav-skeleton" aria-hidden />
+    </>
+  );
+}
 
 /** Measured card heights at 1440, 1000 and 700 px (score card, box-plot card). */
 const SCORE_CARD_H = 278;
@@ -33,10 +52,43 @@ export function OverviewSkeleton() {
   // box-plot cards share a second grid with the per-item tokens card (trace stats) when the run has them
   const boxes = numeric + (payload.run.trace_stats?.avg_tokens != null ? 1 : 0);
   return (
-    <div className={panels.overviewStack} role="status" aria-label="Loading overview" aria-busy="true">
+    <div className={panels.overviewStack} role="status" aria-label="Loading scores" aria-busy="true">
       <Cards count={names.length - numeric} height={SCORE_CARD_H} />
       <Cards count={boxes} height={NUMERIC_CARD_H} />
     </div>
+  );
+}
+
+/**
+ * Round 25: the whole run page while nothing has arrived (no summary yet, so no metric counts): the compare page's
+ * loading frame (CompareSkeleton): the shared head, then the Overview and Items section frames at the loaded heights of
+ * a run with score and numeric metrics (a row of score cards, a row of box-plot cards; the filter bar and 12 rows).
+ */
+export function RunPageSkeleton() {
+  return (
+    <>
+      <PageHeadSkeleton />
+      <ReportSection
+        id="run-section-overview"
+        title="Scores"
+        description="Score distributions per metric. Click a bar to filter the items."
+      >
+        <div className={panels.overviewStack}>
+          <Cards count={3} height={SCORE_CARD_H} />
+          <Cards count={3} height={NUMERIC_CARD_H} />
+        </div>
+      </ReportSection>
+      <ReportSection
+        id="run-items"
+        title="Items"
+        description="Every input, outcome and metric. Filters apply to the table and to every section above."
+      >
+        <div className={items.section}>
+          <Skeleton kind="chart" height={56} label="Loading filters" />
+          <Skeleton kind="chart" height={12 * 52 + 40} label="Loading items" />
+        </div>
+      </ReportSection>
+    </>
   );
 }
 

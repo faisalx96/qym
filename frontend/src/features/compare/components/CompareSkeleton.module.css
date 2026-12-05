@@ -5,10 +5,7 @@
   min-width: 0;
 }
 
-.nav {
-  block-size: var(--bar-link-h);
-  border-block-end: 1px solid var(--border-subtle);
-}
+/* Round 25: the hero and the nav placeholders are the run page's (StageSkeletons PageHeadSkeleton). */
 
 /* The run and averages placeholders are the measured loaded heights of the four-run page (a run name that wraps moves them by a line). */
 
@@ -20,7 +17,8 @@
 @media (max-width: 640px) {
   .frame {
     --r8-avg-h: 1068.4px;
-    --r8-ov-h: 650px;
+    /* r23: the StatTiles rows of two are 26 px taller than the old 2-column strip */
+    --r8-ov-h: 676px;
     --r8-run-h: 254.4px;
   }
 }

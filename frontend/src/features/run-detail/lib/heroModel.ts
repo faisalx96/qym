@@ -193,7 +193,8 @@ export function heroTiming(run: Run, pass: PassSummary | null, now = Date.now())
   const endedAt = pass ? (pass.ended_at ?? '') : (run.ended_at ?? '');
   let runtimeMs: number | null = pass ? (pass.duration_ms ?? null) : (run.duration_ms ?? null);
   let ticking = false;
-  const passRunning = !!pass && String(pass.status ?? '').toLowerCase() === 'running';
+  // a scoring pass is live too: its tasks ran, its outputs wait for their metrics
+  const passRunning = !!pass && ['running', 'scoring'].includes(String(pass.status ?? '').toLowerCase());
   if ((passRunning || runtimeMs == null) && startedAt && !endedAt) {
     const t = new Date(startedAt).getTime();
     if (!Number.isNaN(t)) {

@@ -26,3 +26,7 @@ export function registerMock(route: MockRoute): void {
 // import '@/features/runs/__mocks__/register';
 import '@/features/dev/round9Register';
 import '@/features/dev/round10Register';
+import '@/features/dev/round25aRegister';
+import '@/features/dev/round25bRegister';
+import '@/features/dev/round25cRegister';
+import '@/features/dev/round26Register';

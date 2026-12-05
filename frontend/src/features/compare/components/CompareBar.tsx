@@ -1,23 +1,63 @@
 /**
- * The one sticky element of the page: the section links, then the page-level controls on the right (K6, C154):
- * Metric, the Pass if slider, Filters and one red Clear. No section repeats them.
+ * The compare page's sticky section nav (round 19): the run page's own bar (`SectionNavBar`), so the links, the
+ * scroll-spy, the stuck identity, the More menu and Back to top are the run page's, pixel for pixel. The page
+ * controls on the right follow the run page's recipe (K6, C154): Metric, the Pass if slider, Filters and one red
+ * Clear. No section repeats them. Filters opens the rule builder above the items (the compare items own it).
  */
-import { Button, ClearFiltersButton, Icon, Slider, Tag } from '@/ui';
+import { useMemo } from 'react';
+import {
+  NavIdentityName,
+  NavMetricControl,
+  NavThresholdControl,
+  SectionNavBar,
+} from '@/features/run-detail/components/SectionNav';
+import { Button, ClearFiltersButton, CountTile, Icon, RunStatusBadge } from '@/ui';
 import { useCompare } from '../CompareContext';
 import { clearedView } from '../lib/activeChips';
 import { activeFilterCount } from '../lib/filters';
+import { compareTitle } from '../lib/title';
 import { useItemsUi } from './items/ItemsUi';
-import { ReportNav } from './ReportSections';
-import { MetricTabs } from './SelectionBar';
-import { scrollToSection } from './sectionIds';
+import { useSectionList } from './ReportSections';
+import { goToSection, scrollToSection, sectionDomId, type SectionKey } from './sectionIds';
 import styles from './CompareBar.module.css';
 
+/** Sticky offsets of the page (sections, the items toolbar and sidebar, the item pane) follow the nav's height. */
+const COMPARE_NAV_VARS = ['--report-nav-h', '--compare-chrome-h'] as const;
+const COMPARE_NAV_ATTRS = { 'data-compare-sticky': '', 'data-part': 'section-nav' } as const;
+
+/** One status for the page when every compared run has it (the run cards show each run's own). */
+export function sharedStatus(statuses: Array<string | null | undefined>): string | null {
+  const set = new Set(statuses.map((s) => String(s || '').toUpperCase()));
+  const [only] = Array.from(set);
+  return set.size === 1 && only ? only : null;
+}
+
 export function CompareBar() {
+  const { model, baseline } = useCompare();
+  const sections = useSectionList();
+  const entries = useMemo(
+    () => sections.map((s) => ({ id: s.key, label: s.label, count: s.count, danger: s.danger, tip: s.tip })),
+    [sections],
+  );
+  const title = compareTitle(model, baseline);
+  const status = sharedStatus(model.runs.map((r) => r.run.status));
   return (
-    <div className={styles.bar} data-compare-sticky="" data-part="section-nav">
-      <ReportNav />
-      <PageControls />
-    </div>
+    <SectionNavBar<SectionKey>
+      entries={entries}
+      label="Comparison sections"
+      navAttrs={COMPARE_NAV_ATTRS}
+      heightVars={COMPARE_NAV_VARS}
+      domId={sectionDomId}
+      hash={sectionDomId}
+      onSection={goToSection}
+      identity={
+        <>
+          <NavIdentityName title={title}>{title}</NavIdentityName>
+          {status ? <RunStatusBadge status={status} label={status.toLowerCase()} /> : null}
+        </>
+      }
+      actions={<PageControls />}
+    />
   );
 }
 
@@ -29,19 +69,20 @@ function PageControls() {
   const count = activeFilterCount(c.view, defs);
   const clearCount = count + (c.view.q ? 1 : 0);
   return (
-    <div className={styles.controls} data-part="page-controls">
-      <MetricTabs compact />
+    <span className={styles.controls} data-part="page-controls">
+      <NavMetricControl
+        names={model.metrics}
+        value={metric}
+        onChange={(k) => c.setView({ metric: k, filters: { ...c.view.filters, baseline: null } })}
+        data-part="metric-control"
+      />
       {type === 'boolean' || type === 'numeric' || !dir ? null : (
-        <Slider
-          key={`${metric}:${ctx.threshold}`}
+        <NavThresholdControl
           label={dir === 'minimize' ? 'Pass if ≤' : 'Pass if ≥'}
-          unit="%"
           minValue={5}
-          maxValue={100}
-          step={5}
-          width="10rem"
-          defaultValue={Math.round(ctx.threshold * 100)}
-          onChangeEnd={(v) => c.setThreshold(metric, v / 100)}
+          value={Math.round(ctx.threshold * 100)}
+          onCommit={(v) => c.setThreshold(metric, v / 100)}
+          data-testid="nav-threshold"
         />
       )}
       {model.alignment.status === 'aligned' ? (
@@ -51,21 +92,22 @@ function PageControls() {
           icon={<Icon name="list" size={12} />}
           aria-expanded={filtersOpen}
           data-part="items-filters-btn"
+          data-testid="nav-open-filters"
           onPress={() => {
             setFiltersOpen(!filtersOpen);
             if (!filtersOpen) scrollToSection('items');
           }}
         >
-          Filters
           {/* C217: no zero count at rest */}
-          {count ? <Tag kind="count">{count}</Tag> : null}
+          Filters{count ? <CountTile>{count}</CountTile> : null}
         </Button>
       ) : null}
       <ClearFiltersButton
         count={clearCount}
         onClear={() => c.setView(clearedView())}
+        testId="nav-clear-filters"
         data-part="items-clear-btn"
       />
-    </div>
+    </span>
   );
 }

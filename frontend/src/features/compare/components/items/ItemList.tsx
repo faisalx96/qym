@@ -1,90 +1,197 @@
-/** The aligned item list (round 8): a card per item with one score chip per run; a row opens its item in the pane at the side. */
-import { useEffect, useMemo, useRef, type CSSProperties } from 'react';
-import { Icon, Pagination, promptPreview } from '@/ui';
-import { metricBand } from '@/lib/metrics';
-import type { Row } from '@/features/run-detail/types';
-import { runColor, useCompare } from '../../CompareContext';
-import { metricCellFor, pillState } from '../../lib/rowCells';
-import { runShortName } from '../../lib/labels';
-import { chipDelta, deltaKind } from '../../lib/baseline';
+/**
+ * The aligned item list (round 18, owner note 8): the run page's items table (DataTable: the # column, the Input
+ * column, report stripes, the row ladder, the footer pager) with a set of columns for each shown metric and, in it, a
+ * column for each compared run. Round 21: no group band; each head is the metric's name over the run's letter tile, and
+ * a quiet start line opens each set after the first. A score reads as on the run page (`ScoreValue
+ * plain`): green or red where the metric has a pass threshold, else the band colour; "Error" or the ⚠ marker in the
+ * error tone. A run's cell also marks its change against the baseline on that item: ▲ better, ▼ worse, nothing when
+ * equal; its tooltip gives the amount. A row opens its item in the pane at the side (ComparePane); the item in the
+ * pane is the table's current row (`activeKey`).
+ */
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { DataTable, promptPreview, ScoreValue, type Column } from '@/ui';
+import { readLocal, writeLocal } from '@/lib/storage';
+import { textDirAttrs } from '@/lib/text';
+import { rowMetricPasses } from '@/lib/metrics';
+import { useCompare } from '../../CompareContext';
+import { cellVerdict, columnCellFor, pillState } from '../../lib/rowCells';
+import { chipDelta, deltaKind, type MetricColumn } from '../../lib/baseline';
 import type { FilteredItem } from '../../lib/filters';
-import { useRunMark } from '../RunTag';
+import { metricCtx, type MetricCtx } from '../../lib/scoring';
+import { RunTag } from '../RunTag';
 import { ComparePaneHost } from './pane/ComparePane';
 import { useItemsUi } from './ItemsUi';
 import styles from './ItemList.module.css';
 
 export const PAGE_SIZE = 20;
+export const PAGE_SIZES = [PAGE_SIZE, 50, 100, 500];
+const PAGE_SIZE_KEY = 'qym:compare-page-size';
 
-const WORD = { pass: 'Pass', fail: 'Fail', error: 'Task error', none: 'No score' } as const;
+/** Items on one page of the list. The reader's choice stays for the next visit. */
+export function usePageSize(): [number, (n: number) => void] {
+  const [size, setSize] = useState(() => {
+    const n = Number(readLocal(PAGE_SIZE_KEY));
+    return PAGE_SIZES.includes(n) ? n : PAGE_SIZE;
+  });
+  return [
+    size,
+    (n) => {
+      writeLocal(PAGE_SIZE_KEY, String(n));
+      setSize(n);
+    },
+  ];
+}
 
-/** One run's score for one item: swatch, letter and the value in the score band (a task error is its own red shape). */
-function ScoreChip({ item, runIdx }: { item: FilteredItem; runIdx: number }) {
-  const { model, ctx, baseline, letter } = useCompare();
-  const run = model.runs[runIdx]!;
-  const row: Row | null = item.rows[runIdx] ?? null;
-  const p = pillState(run, row, ctx);
-  const baseScore = item.scores[baseline.runIdxs[0] ?? 0] ?? null;
-  const s = item.scores[runIdx] ?? null;
-  const isBase = baseline.runIdxs.includes(runIdx);
-  const paired = !isBase && s !== null && baseScore !== null;
-  const move = paired ? deltaKind(s - baseScore, ctx.direction) : 'same';
-  const view =
-    row && p.score !== null && p.state !== 'error' ? metricCellFor(model, run, row, ctx.metric) : null;
-  const mark = useRunMark(runIdx);
-  // K3 (C029): a run chip shows its change against the baseline, green or red by the change; the baseline is neutral
-  const delta = paired && view ? chipDelta(s - baseScore, view.type) : null;
-  const band = view && !isBase && !paired ? metricBand(view.value, view.type, view.direction) : null;
-  const moveWord =
-    move === 'improved' ? ', better than baseline' : move === 'regressed' ? ', worse than baseline' : '';
-  const spoken = `${letter(runIdx)} ${view ? `${view.text} ` : ''}${WORD[p.state]}${moveWord}`;
+const WORD = { pass: 'Pass', fail: 'Fail', error: 'Error', none: 'No score' } as const;
+
+/** A score column is 104px (a value with its change glyph fits, so 6 runs x 2 metrics stay as wide as before); a
+ * long metric name widens it a little, so the head shows the whole name, then truncates it (the full name stays in
+ * the head's tooltip). */
+const SCORE_W = 104;
+const SCORE_W_MAX = 136;
+export function metricColumnWidth(metric: string): number {
+  // the head's text is the table head recipe (11px uppercase, tracked): about 8px a character plus the cell padding
+  return Math.min(SCORE_W_MAX, Math.max(SCORE_W, Math.ceil(metric.length * 8 + 16)));
+}
+
+/**
+ * The head of one metric column: the metric's name, then the run's letter tile under it (the key above the table
+ * names the runs). It is one cell of the table's ordinary header row, centred over the centred values; there is no
+ * band over a metric's set of columns. The accessible name of the head is the column's `label`.
+ */
+function MetricHead({
+  index,
+  metric,
+  title,
+  setStart,
+}: {
+  index: number;
+  metric: string;
+  title: string;
+  setStart: boolean;
+}) {
   return (
     <span
-      className={styles.chip}
-      style={{ '--run': runColor(runIdx) } as CSSProperties}
-      data-part="item-score-chip"
-      data-state={p.state}
-      data-band={band ?? undefined}
-      data-baseline={isBase ? '' : undefined}
-      data-move={delta ? move : undefined}
-      title={`${runShortName(run)}: ${spoken.slice(2)}`}
-      {...mark}
+      className={styles.colHead}
+      data-part="metric-head"
+      data-set-start={setStart ? '' : undefined}
+      title={title}
     >
-      <span className={styles.swatch} aria-hidden />
-      <span className={styles.letter} aria-hidden>
-        {letter(runIdx)}
+      <span className={styles.colName} data-part="metric-head-name">
+        {metric}
       </span>
-      {p.state === 'error' ? (
-        <>
-          <Icon name="close" size={12} />
-          <span className={styles.srOnly}>task error</span>
-        </>
-      ) : (
-        <>
-          <span aria-hidden>{view ? view.text : '—'}</span>
-          {delta ? (
-            <span className={styles.delta} aria-hidden data-part="item-chip-delta">
-              {delta}
-            </span>
-          ) : null}
-          <span className={styles.srOnly}>{spoken}</span>
-        </>
-      )}
+      <RunTag index={index} showName={false} title={title} />
+    </span>
+  );
+}
+
+/**
+ * One compare column's score for one item on one metric, as the run page's items table shows it, plus its change
+ * mark against the baseline column. A repeat run's "Run average" column averages the item's passes.
+ */
+function ScoreCell({
+  item,
+  col,
+  metric,
+  mctx,
+  setStart,
+}: {
+  item: FilteredItem;
+  col: MetricColumn;
+  metric: string;
+  mctx: MetricCtx;
+  /** The first column of a metric's set (after the first set): its cell draws the set's start line. */
+  setStart: boolean;
+}) {
+  const start = setStart ? '' : undefined;
+  const { model, baseline } = useCompare();
+  const cell = columnCellFor(model, col.runIdxs, item.rows, metric);
+  if (!cell)
+    return (
+      <span
+        className={styles.cell}
+        data-part="item-score-chip"
+        data-state="none"
+        data-set-start={start}
+        title={`${col.title} · ${metric}: no score`}
+      >
+        <ScoreValue variant="plain" value={null} text="—" />
+      </span>
+    );
+  const verdict = cellVerdict(model, mctx, cell);
+  const judged =
+    cell.value === null
+      ? null
+      : rowMetricPasses(
+          { score: cell.value, isError: !!cell.marker },
+          mctx.threshold,
+          mctx.direction,
+          mctx.isBoolean,
+        );
+  const state = cell.error ? 'error' : judged === null ? 'none' : judged ? 'pass' : 'fail';
+  const isBase = col.key === baseline.key;
+  const baseCell = isBase ? null : columnCellFor(model, baseline.runIdxs, item.rows, metric);
+  const paired =
+    !!baseCell && cell.value !== null && baseCell.value !== null && !cell.error && !baseCell.error;
+  const diff = paired ? cell.value! - baseCell.value! : 0;
+  const move = paired ? deltaKind(diff, cell.direction) : null;
+  const amount = paired ? chipDelta(diff, cell.type) : '';
+  const moveWord =
+    move === 'improved'
+      ? `, better than the baseline (${amount})`
+      : move === 'regressed'
+        ? `, worse than the baseline (${amount})`
+        : move === 'same'
+          ? ', same as the baseline'
+          : '';
+  const said = cell.error ? 'Error' : `${cell.text}${verdict ? ` (${WORD[verdict]})` : ''}`;
+  return (
+    <span
+      className={styles.cell}
+      data-part="item-score-chip"
+      data-state={state}
+      data-set-start={start}
+      data-baseline={isBase ? '' : undefined}
+      data-move={move ?? undefined}
+      title={`${col.title} · ${metric}: ${said}${cell.marker ? ` (${cell.marker.label})` : ''}${isBase ? ' (baseline)' : moveWord}`}
+    >
+      <ScoreValue
+        variant="plain"
+        value={cell.value}
+        type={cell.type}
+        direction={cell.direction}
+        error={cell.error}
+        marker={cell.marker}
+        text={cell.text}
+        verdict={verdict}
+      />
+      {move === 'improved' || move === 'regressed' ? (
+        <span className={styles.move} data-move={move} data-part="item-chip-delta">
+          {amount.slice(0, 1)}
+          <span className={styles.srOnly}>{amount.slice(1)}</span>
+        </span>
+      ) : null}
     </span>
   );
 }
 
 export function ItemList() {
-  const { model, items, c, ctx } = useCompare();
+  const { model, items, c, ctx, columns: runColumns } = useCompare();
   const ui = useItemsUi();
   const page = c.view.page;
-  const pageCount = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
+  const [pageSize, setPageSize] = usePageSize();
+  const pageCount = Math.max(1, Math.ceil(items.length / pageSize));
   const clamped = Math.min(page, pageCount);
-  const slice = useMemo(() => items.slice((clamped - 1) * PAGE_SIZE, clamped * PAGE_SIZE), [items, clamped]);
+  const slice = useMemo(
+    () => items.slice((clamped - 1) * pageSize, clamped * pageSize),
+    [items, clamped, pageSize],
+  );
   const numberOf = useMemo(() => new Map(model.itemIds.map((id, i) => [id, i + 1])), [model.itemIds]);
   const positionOf = useMemo(
-    () => new Map(slice.map((it, n) => [it.itemId, (clamped - 1) * PAGE_SIZE + n + 1])),
-    [slice, clamped],
+    () => new Map(slice.map((it, n) => [it.itemId, (clamped - 1) * pageSize + n + 1])),
+    [slice, clamped, pageSize],
   );
+  const wrapRef = useRef<HTMLDivElement>(null);
   // A shared ?item= link lands on its page, then scrolls to the row once.
   const target = c.view.item;
   const scrolled = useRef<string | null>(null);
@@ -92,7 +199,7 @@ export function ItemList() {
     if (!target) return;
     const at = items.findIndex((i) => i.itemId === target);
     if (at < 0) return;
-    const wanted = Math.floor(at / PAGE_SIZE) + 1;
+    const wanted = Math.floor(at / pageSize) + 1;
     if (wanted !== clamped) {
       c.setView({ page: wanted }, { keepPage: true });
       return;
@@ -112,82 +219,193 @@ export function ItemList() {
       if (landedAt === null || Math.abs(window.scrollY - landedAt) < 2) land();
     }, 400);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [target, items, clamped]);
+  }, [target, items, clamped, pageSize]);
+
+  // the item opened last is the one the pane shows
+  const openId = [...ui.expanded].pop() ?? null;
+  // When the pane closes and takes the focus with it, the focus goes back to the item's row.
+  const lastOpen = useRef<string | null>(openId);
+  useEffect(() => {
+    const was = lastOpen.current;
+    lastOpen.current = openId;
+    if (!was || openId) return;
+    requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if (active && active !== document.body && document.contains(active)) return;
+      wrapRef.current?.querySelector<HTMLElement>(`tr[data-item-id="${CSS.escape(was)}"]`)?.focus();
+    });
+  }, [openId]);
 
   // A row the reader opened is not a deep link to scroll to when the URL catches up.
-  const onToggle = (id: string) => {
+  const onToggle = (id: string, open?: boolean) => {
     scrolled.current = id;
-    ui.toggleExpanded(id);
+    ui.toggleExpanded(id, open);
   };
 
+  const ctxs = useMemo(
+    () =>
+      new Map(ui.shownMetrics.map((m) => [m, m === ctx.metric ? ctx : metricCtx(model, m, c.thresholds)])),
+    [ui.shownMetrics, ctx, model, c.thresholds],
+  );
+
   if (!items.length) return null;
+
+  // r7: the item number has one slot for the page (the widest number on it), so every text starts on one line
+  const noWidth = `${Math.max(...slice.map((it) => numberOf.get(it.itemId) ?? positionOf.get(it.itemId) ?? 0)).toString().length + 1}ch`;
 
   const hasError = (it: FilteredItem) =>
     model.runs.some((run, i) => pillState(run, it.rows[i] ?? null, ctx).state === 'error');
 
+  const columns: Column<FilteredItem>[] = [
+    {
+      id: 'index',
+      header: '#',
+      hint: 'Item number',
+      type: 'number',
+      width: 64,
+      hideable: false,
+      priority: 1,
+      cardTitle: true,
+      cell: (it) => {
+        const n = numberOf.get(it.itemId) ?? positionOf.get(it.itemId) ?? 0;
+        return (
+          <span data-part="item-index" title={`ID: ${it.itemId}`}>
+            #{n}
+          </span>
+        );
+      },
+    },
+    {
+      id: 'input',
+      header: 'Input',
+      flex: true,
+      minWidth: 220,
+      wrap: true,
+      hideable: false,
+      priority: 1,
+      cell: (it) => {
+        // the item's text as the run page's Input column shows it (the prompt of a JSON input, not its braces)
+        const first = it.rows.find((r) => r);
+        const raw = first?.input_full ?? first?.input ?? first?.input_preview ?? '';
+        const text = promptPreview(raw) || it.itemId;
+        return (
+          // r7: the text takes its own direction (an Arabic question ends with its question mark on the left)
+          <span
+            data-part="item-title"
+            title={typeof raw === 'string' ? raw : JSON.stringify(raw)}
+            {...textDirAttrs(text)}
+          >
+            {text}
+          </span>
+        );
+      },
+    },
+    // a set of columns for each shown metric, a column for each compared column (a run, a pass, or a repeat run's
+    // average). No group band over a set (owner, round 21: "I hate this eyebrow"): each head names its own column,
+    // the run's letter tile (as in the key above the table) then the metric, in the table's one header line; a quiet
+    // start line opens each set after the first.
+    ...ui.shownMetrics.flatMap((m, mi) =>
+      runColumns.map((col, ci) => {
+        const idx = col.runIdxs[0] ?? 0;
+        const setStart = mi > 0 && ci === 0;
+        return {
+          id: `metric:${m}:${col.key}`,
+          header: <MetricHead index={idx} metric={m} title={`${m} · ${col.title}`} setStart={setStart} />,
+          label: `${m} · ${col.label}`,
+          // the run page's recipe: the groups order and label the Columns menu, the table has no band (groupBand off)
+          group: m,
+          type: 'score' as const,
+          align: 'center' as const,
+          width: metricColumnWidth(m),
+          hideable: false,
+          priority: (mi === 0 ? 2 : 3) as 2 | 3,
+          cell: (it: FilteredItem) => (
+            <ScoreCell item={it} col={col} metric={m} mctx={ctxs.get(m) ?? ctx} setStart={setStart} />
+          ),
+        } satisfies Column<FilteredItem>;
+      }),
+    ),
+  ];
+
   return (
-    <div className={styles.list} data-testid="item-list" data-part="item-list">
-      <ul className={styles.rows} aria-label="Items across the compared runs">
-        {slice.map((it) => {
-          const index = numberOf.get(it.itemId) ?? positionOf.get(it.itemId) ?? 0;
-          const open = ui.expanded.has(it.itemId);
-          // the item's text as the run page's Input column shows it (the prompt of a JSON input, not its braces)
-          const first = it.rows.find((r) => r);
-          const title = promptPreview(first?.input_full ?? first?.input ?? first?.input_preview ?? '');
-          return (
-            <li
-              key={it.itemId}
-              id={`item-${it.itemId}`}
-              className={styles.item}
-              data-testid="item-row"
-              data-part="item-row"
-              data-item-id={it.itemId}
-              data-open={open ? '' : undefined}
-              data-error={hasError(it) ? '' : undefined}
-            >
-              <div
-                className={styles.head}
-                role="button"
-                tabIndex={0}
-                // the row opens its item in the pane at the side (ComparePane); it does not expand in place. The item
-                // in the pane is the list's current row, as the run page's items table (DataTable activeKey, cv4 X7).
-                aria-current={open ? 'true' : undefined}
-                data-part="item-head"
-                onClick={() => onToggle(it.itemId)}
-                onKeyDown={(e) => {
-                  if (e.target !== e.currentTarget) return;
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onToggle(it.itemId);
-                  }
-                }}
-              >
-                <span className={styles.no} data-part="item-index">
-                  #{index}
-                </span>
-                <span className={styles.title} data-part="item-title">
-                  {title || it.itemId}
-                </span>
-                <span className={styles.chips} data-part="item-score-chips">
-                  {model.runs.map((run, i) => (
-                    <ScoreChip key={run.ref} item={it} runIdx={i} />
-                  ))}
-                </span>
-              </div>
-            </li>
-          );
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- keys of a focused row: Space, Escape (as the run page)
+    <div
+      ref={wrapRef}
+      className={styles.list}
+      style={{ '--item-no-w': noWidth } as CSSProperties}
+      data-testid="item-list"
+      data-part="item-list"
+      onKeyDown={(e) => {
+        const tr = e.target as HTMLElement;
+        if (e.defaultPrevented || tr.tagName !== 'TR') return;
+        const id = tr.dataset.itemId;
+        if (!id) return;
+        if (e.key === ' ' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+          // the row opens its item as a button does: Space as well as Enter
+          e.preventDefault();
+          onToggle(id);
+          return;
+        }
+        // Escape with focus on an open item's row closes the item (and drops ?item); focus stays on the row
+        if (e.key !== 'Escape' || !ui.expanded.has(id)) return;
+        e.preventDefault();
+        onToggle(id, false);
+      }}
+    >
+      <DataTable<FilteredItem>
+        aria-label="Items across the compared runs"
+        storageKey="compare.items.v1"
+        // one header line, as the run page's items table (C253): each metric head names its run and its metric
+        groupBand={false}
+        columns={columns}
+        rows={slice}
+        rowKey={(it) => it.itemId}
+        density="regular"
+        densityLocked
+        // as the run page (its rows are windowed, so its declared widths apply): Input takes the spare width, every
+        // score column keeps its own
+        fit="declared"
+        stripe="report"
+        responsive="cards"
+        empty="No items match these filters"
+        // a row opens its item in the pane at the side (ComparePane); the same row closes it
+        onRowOpen={(it) => onToggle(it.itemId)}
+        rowOpenNow
+        activeKey={openId}
+        rowState={(it) => (hasError(it) ? 'error' : undefined)}
+        rowProps={(it) => ({
+          id: `item-${it.itemId}`,
+          'data-testid': 'item-row',
+          'data-part': 'item-row',
+          'data-item-id': it.itemId,
+          'data-open': ui.expanded.has(it.itemId) ? 'true' : undefined,
+          'data-error': hasError(it) ? '' : undefined,
         })}
-      </ul>
-      <div className={styles.pager} data-part="pagination">
-        <Pagination
-          total={items.length}
-          page={clamped}
-          pageSize={PAGE_SIZE}
-          noun="items"
-          onPageChange={(p) => c.setView({ page: p }, { keepPage: true })}
+      >
+        <DataTable.Footer
+          // D11 B: the list count is the footer's (no count in the toolbar, DESIGN_LANGUAGE list toolbars)
+          filterNote={
+            items.length < model.itemIds.length
+              ? `Filtered from ${model.itemIds.length.toLocaleString('en-US')} items`
+              : undefined
+          }
+          pagination={{
+            total: items.length,
+            page: clamped,
+            pageSize,
+            noun: 'items',
+            pageSizeOptions: PAGE_SIZES,
+            onPageChange: (p) => c.setView({ page: p }, { keepPage: true }),
+            onPageSizeChange: (n) => {
+              // keep the first row of the page in view
+              c.setView({ page: Math.floor(((clamped - 1) * pageSize) / n) + 1 }, { keepPage: true });
+              setPageSize(n);
+            },
+            scrollTarget: wrapRef,
+          }}
         />
-      </div>
-      <ComparePaneHost pageSize={PAGE_SIZE} />
+      </DataTable>
+      <ComparePaneHost pageSize={pageSize} />
     </div>
   );
 }

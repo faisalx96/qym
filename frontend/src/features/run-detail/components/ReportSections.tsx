@@ -14,6 +14,7 @@ import { metricDirectionLabel } from '@/lib/metrics';
 import { Icon, LinkButton, ReportSection, SectionBoundary, Stack, StatStrip, Text } from '@/ui';
 import { plannedItems } from '../lib/heroModel';
 import { runCounts } from '../lib/overviewModel';
+import { withFilterNote } from '../lib/filterNote';
 import { navErrorCount } from '../lib/panelCounts';
 import { getRowRootCauseAnalyses } from '../lib/rowMeta';
 import { analyzerHref } from '../lib/runActions';
@@ -98,13 +99,19 @@ export interface SectionEntry {
   tip?: string;
 }
 
-/** Items with at least one root-cause analysis: the nav's Root cause count. */
-export function useRootCauseCount(): number {
-  const { model } = useRunPage();
+/**
+ * Items with at least one root-cause analysis: over every item, or (`filtered`, the nav's Root cause count, D13-A)
+ * over the items the filters keep, the ones the Root cause section reads.
+ */
+export function useRootCauseCount(filtered = false): number {
+  const { model, items } = useRunPage();
   const repeatAggregate = model.isRepeat && !model.viewPass;
   return useMemo(
-    () => model.rows.filter((row) => getRowRootCauseAnalyses(row, 'all', repeatAggregate).length > 0).length,
-    [model.rows, repeatAggregate],
+    () =>
+      (filtered ? items.map((i) => i.row) : model.rows).filter(
+        (row) => getRowRootCauseAnalyses(row, 'all', repeatAggregate).length > 0,
+      ).length,
+    [filtered, items, model.rows, repeatAggregate],
   );
 }
 
@@ -140,17 +147,22 @@ function RootCauseEmpty() {
 /** The sections this run shows, in page order, with the counts the nav displays. */
 export function useSectionEntries(): SectionEntry[] {
   const { model, items, payload, rowsPending } = useRunPage();
-  // Until the rows arrive the nav shows the sections the summary knows about, without counts.
-  const errors = useMemo(() => (rowsPending ? null : navErrorCount(model.rows)), [rowsPending, model.rows]);
-  const rootCauseCount = useRootCauseCount();
+  // Until the rows arrive the nav shows the sections the summary knows about, without counts. D13-A (r26): Errors and
+  // Root cause count the items the filters keep, as Items does, so each count is the number its section shows.
+  const errors = useMemo(
+    () => (rowsPending ? null : navErrorCount(items.map((i) => i.row))),
+    [rowsPending, items],
+  );
+  const rootCauseCount = useRootCauseCount(true);
   const total = payload.snapshot.rows_total ?? payload.snapshot.rows.length;
   return [
     // C027: the review log opens from the hero's History button, so the nav has no Reviews link
-    { id: 'overview', label: 'Overview' },
+    // D10b-A (r26): one name on both pages; the ids (`#run-section-overview`, `#run-section-repeat`) stay
+    { id: 'overview', label: 'Scores' },
     ...((payload.run.dataset_count ?? 1) > 1
       ? [{ id: 'datasets' as const, label: 'Datasets', count: payload.run.dataset_count }]
       : []),
-    ...(model.isRepeat && !model.viewPass ? [{ id: 'repeat' as const, label: 'Repeat' }] : []),
+    ...(model.isRepeat && !model.viewPass ? [{ id: 'repeat' as const, label: 'Consistency' }] : []),
     // RF1 (C132): the short label; the section keeps its title
     { id: 'latency', label: 'Latency' },
     { id: 'deep', label: 'Deep analysis' },
@@ -175,7 +187,12 @@ export function useSectionEntries(): SectionEntry[] {
   ];
 }
 
-export function ReportSections({ scopeNote }: { scopeNote?: string }) {
+/**
+ * `filterNote` ("Only the 4 filtered items.", lib/filterNote) ends the description of each section that follows the
+ * filters (D13-A, the compare view's recipe); Repeat reads the whole run and has none.
+ */
+export function ReportSections({ filterNote }: { filterNote?: string }) {
+  const note = (description: string) => withFilterNote(description, filterNote);
   const { model, items, api, rowsPending, payload } = useRunPage();
   const hasRootCause = useHasRootCause();
   const repeatMetric = api.selectedMetric;
@@ -187,10 +204,11 @@ export function ReportSections({ scopeNote }: { scopeNote?: string }) {
       runCounts(
         items.map((i) => i.row),
         model.isRepeat && !model.viewPass,
+        model.samples,
       ),
-    [items, model.isRepeat, model.viewPass],
+    [items, model.isRepeat, model.viewPass, model.samples],
   );
-  // RF2 (C097): a failed run's items were scored, not completed; a stopped run shows what it planned, muted
+  // RF2 (C097): a stopped run shows what it planned, muted
   const status = String(payload.run.status ?? '').toUpperCase();
   const planned = status === 'STOPPED' && !model.viewPass ? plannedItems(payload.run) : null;
   // coverage counts every received item, not the filtered ones
@@ -199,9 +217,8 @@ export function ReportSections({ scopeNote }: { scopeNote?: string }) {
     <>
       <ReportSection
         id={sectionDomId('overview')}
-        title="Overview"
-        description="Score distributions per metric. Click a bar to filter the items."
-        scopeNote={scopeNote}
+        title="Scores"
+        description={note('Score distributions per metric. Click a bar to filter the items.')}
         aside={
           <StatStrip
             variant="compact-header"
@@ -209,10 +226,13 @@ export function ReportSections({ scopeNote }: { scopeNote?: string }) {
             items={[
               {
                 key: 'items',
-                label: 'Items',
+                // r26 COUNT: all passes of a repeat run count executions, as the compare run card does (C062)
+                label: counts.executions ? 'Executions' : 'Items',
                 icon: <Icon name="list" size={12} />,
                 value:
-                  planned && received != null && received < planned ? (
+                  counts.executions && rowsPending ? (
+                    '—'
+                  ) : !counts.executions && planned && received != null && received < planned ? (
                     <>
                       {received}
                       <Text as="span" tone="muted" weight={400}>
@@ -228,7 +248,9 @@ export function ReportSections({ scopeNote }: { scopeNote?: string }) {
               },
               {
                 key: 'completed',
-                label: status === 'FAILED' && !model.viewPass ? 'Scored' : 'Completed',
+                // r26 (S1): one word for the finished items on both pages, a failed run too. r26 COUNT: one meaning
+                // too (lib/run-counts): finished without a task error, so Completed + Errors (+ Not received) = Items
+                label: 'Completed',
                 icon: <Icon name="check" size={12} />,
                 tone: 'success',
                 value: rowsPending ? '—' : counts.completed,
@@ -247,14 +269,14 @@ export function ReportSections({ scopeNote }: { scopeNote?: string }) {
           />
         }
       >
-        <Staged pending={rowsPending} skeleton={<OverviewSkeleton />} name="Overview">
+        <Staged pending={rowsPending} skeleton={<OverviewSkeleton />} name="Scores">
           <OverviewTab />
         </Staged>
       </ReportSection>
       {(payload.run.dataset_count ?? 1) > 1 ? <DatasetsSection /> : null}
       <ReportSection
         id={sectionDomId('repeat')}
-        title="Repeat run analysis"
+        title="Consistency"
         description={repeatDescription}
         hidden={!(model.isRepeat && !model.viewPass)}
         lazy
@@ -262,8 +284,8 @@ export function ReportSections({ scopeNote }: { scopeNote?: string }) {
       >
         <Staged
           pending={rowsPending}
-          skeleton={<BlockSkeleton height={320} label="Loading repeat analysis" />}
-          name="Repeat run analysis"
+          skeleton={<BlockSkeleton height={320} label="Loading consistency" />}
+          name="Consistency"
         >
           <RepeatTab />
         </Staged>
@@ -271,8 +293,7 @@ export function ReportSections({ scopeNote }: { scopeNote?: string }) {
       <ReportSection
         id={sectionDomId('latency')}
         title="Latency and traces"
-        description="Response time, quality against latency, and where trace time goes."
-        scopeNote={scopeNote}
+        description={note('Response time, quality against latency, and where trace time goes.')}
         lazy
         minHeight={360}
       >
@@ -287,8 +308,7 @@ export function ReportSections({ scopeNote }: { scopeNote?: string }) {
       <ReportSection
         id={sectionDomId('deep')}
         title="Deep analysis"
-        description="How the metrics relate across items."
-        scopeNote={scopeNote}
+        description={note('How the metrics relate across items.')}
         lazy
         minHeight={280}
       >
@@ -303,8 +323,7 @@ export function ReportSections({ scopeNote }: { scopeNote?: string }) {
       <ReportSection
         id={sectionDomId('categories')}
         title="Categories"
-        description="Performance by item metadata. Click a value to filter the items."
-        scopeNote={scopeNote}
+        description={note('Performance by item metadata. Click a value to filter the items.')}
       >
         <Staged
           pending={rowsPending}
@@ -317,8 +336,9 @@ export function ReportSections({ scopeNote }: { scopeNote?: string }) {
       <ReportSection
         id={sectionDomId('errors')}
         title="Errors"
-        description="Task, metric, trace and analysis errors grouped by message. Click a card to filter the items."
-        scopeNote={scopeNote}
+        description={note(
+          'Task, metric, trace and analysis errors grouped by message. Click a card to filter the items.',
+        )}
       >
         <Staged pending={rowsPending} skeleton={<ErrorsSkeleton />} name="Errors">
           <ErrorsTab />
@@ -328,9 +348,8 @@ export function ReportSections({ scopeNote }: { scopeNote?: string }) {
         id={sectionDomId('root-cause')}
         title="Root cause analysis"
         description={
-          hasRootCause ? 'Why items failed. Click a category to filter the items.' : 'Why items failed.'
+          hasRootCause ? note('Why items failed. Click a category to filter the items.') : 'Why items failed.'
         }
-        scopeNote={scopeNote}
         lazy={hasRootCause}
         minHeight={hasRootCause ? 200 : undefined}
       >

@@ -1,0 +1,24 @@
+/* Passes correct per item (round 25): the one card of the run page's Repeat section and the compare Overview. */
+
+/* The one-line explanation over the plot (the ChartCard intro). */
+.introCopy {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-sm);
+}
+
+/* The statistic's explanation is dropped on a phone column (the bar tooltips carry it). */
+@container (max-width: 559px) {
+  .introCopy {
+    display: none;
+  }
+}
+
+/* The plot takes the slot's height (the card stretches to its neighbour in a two-up row). */
+.plot {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  min-inline-size: 0;
+}

@@ -1,12 +1,15 @@
 /**
- * Quick-filter sidebar body: shown while a scope is active; every control writes the one filter model. It holds only
- * the category and error picks (C154): status is the Items bar's Show, the metric, its threshold, the rules and Clear
+ * Quick-filter sidebar body: shown while a scope is active, or while the Items toolbar's Quick filters button holds it
+ * open (D11 B); every control writes the one filter model. It holds the Show picks the toolbar's outcome filter does
+ * not offer, and the category and error picks (C154): Pass / Fail / Errors are the Items bar's, the metric, its threshold, the rules and Clear
  * live in the sticky nav, Sort is the Items bar's, and the scope bar lists the active chips.
  */
 import { useMemo } from 'react';
 import { Button, IconButton, QuickFilterGroup, Text } from '@/ui';
 import { useScope } from '../hooks/useScope';
+import type { ItemShow } from '../lib/filterRules';
 import { latencyFilterLabel } from '../lib/latencyModel';
+import { quickShowOptions } from '../lib/quickShow';
 import { categoryBreakdown } from '../lib/overviewModel';
 import { collectErrors, slotOfKind, type ErrorKind } from '../lib/rowErrors';
 import { categoryTogglePatch, errorTogglePatch, selectedCategoryValues } from '../lib/scopeFilters';
@@ -33,6 +36,7 @@ export function QuickFilters({ onHide, onJump }: { onHide?: () => void; onJump: 
         : [],
     [api.ctx, model.autoCategories, model.rows, metric],
   );
+  const showPicks = useMemo(() => quickShowOptions(model.rows), [model.rows]);
   const errorGroups = useMemo(() => {
     const buckets = Array.from(collectErrors(model.rows, repeatAggregate).values());
     return KINDS.map((kind) => ({
@@ -57,6 +61,16 @@ export function QuickFilters({ onHide, onJump }: { onHide?: () => void; onJump: 
       <Text variant="sm" tone="muted">
         {scope.shown.toLocaleString('en-US')} of {scope.total.toLocaleString('en-US')} items
       </Text>
+      {/* D11 B: the item states the toolbar's outcome filter does not offer; they write the same `show` param */}
+      {showPicks.length ? (
+        <QuickFilterGroup
+          label="Show"
+          mode="single"
+          options={showPicks}
+          selected={showPicks.some((o) => o.id === view.show) ? [view.show] : []}
+          onToggle={(id) => api.setView({ show: view.show === id ? 'all' : (id as ItemShow) })}
+        />
+      ) : null}
       {categories.map((b) => (
         <QuickFilterGroup
           key={b.key}

@@ -38,6 +38,9 @@ export function Breadcrumbs({ route, project }: BreadcrumbsProps) {
         { label: route.runId, to: projectPath(project.slug, `runs/${route.runId}`), mono: true },
         { label: 'Auto-analysis' },
       );
+    } else if (route.page === 'compare') {
+      // Round 19: a comparison of a project's runs sits under its Runs, as a run does
+      crumbs.push({ label: 'Runs', to: projectPath(project.slug) }, { label: route.label });
     } else if (route.page === 'live-worker') {
       crumbs.push({ label: 'Live', to: projectPath(project.slug, 'live') }, { label: 'Worker' });
     } else if (route.page === 'live-turns' || route.page === 'live-turn') {

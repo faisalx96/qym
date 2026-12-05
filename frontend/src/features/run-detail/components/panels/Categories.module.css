@@ -14,6 +14,21 @@
   gap: var(--space-sm) var(--space-md);
 }
 
+/* r23: the key picker is the section nav's metric control (SectionNav.module.css .metric, .metricLabel): a muted
+   label, then the segments or the Select, on one line. */
+.picker {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-inline-size: 0;
+}
+
+.pickerLabel {
+  font-size: var(--font-sm);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
 .cardsView {
   display: flex;
   flex-direction: column;
@@ -106,7 +121,13 @@
   color: var(--tone-text);
 }
 
+/* r26 (owner: "i hate this nestedness and lot of faint lines", "floaty"): one key of the Compare view (and of the
+   compare page) is a title line and a table on the section ground: no card, no frame, no divider. The title line is
+   the Cards view's (.keyBlock: the key as a CardTitle), here with the "Overall average" key at its end. */
 .catCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
   min-width: 0;
 }
 
@@ -139,10 +160,23 @@
   gap: var(--space-md);
 }
 
+/* Round 25: the table is the DataTable's head and row recipe (DataTable.module.css .thead th, .tr[data-zebra]; the
+   report stripe): a 34px --bg-elevated head (11/650 uppercase, muted), every second row the report stripe, no row
+   lines. r26 ("floaty"): no frame of its own and no line under the head: the table sits on the section ground
+   (--panel-bg), the head is one rounded band, the rows are rounded and a regular row high, so spacing and the stripe
+   separate them. Each row's fill is opaque and named (--row-fill), so a pinned cell (the compare's Value + Items)
+   paints exactly the row's colour in rest, stripe, hover and selected. */
+.table {
+  min-inline-size: 0;
+}
+
 .cols {
+  --row-fill: var(--bg-elevated);
+
   block-size: var(--table-header-height);
   padding-inline: var(--space-sm);
-  border-block-end: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--row-fill);
   font-size: var(--font-sm);
   font-weight: 650;
   letter-spacing: 0.05em;
@@ -151,21 +185,28 @@
 }
 
 .row {
+  --row-base: var(--panel-bg, var(--bg-surface));
+  --row-fill: var(--row-base);
+
   position: relative;
   inline-size: 100%;
-  block-size: var(--row-compact);
+  block-size: var(--row-regular);
   padding: 0 var(--space-sm);
   border: 0;
-  border-block-end: 1px solid var(--border-subtle);
-  background: transparent;
+  border-radius: var(--radius-md);
+  background: var(--row-fill);
   font: inherit;
   text-align: start;
   color: var(--text-secondary);
   cursor: pointer;
 }
 
+.row:nth-child(even) {
+  --row-fill: color-mix(in srgb, var(--text-primary) var(--stripe-step-report), var(--row-base));
+}
+
 .row:hover {
-  background: var(--bg-hover);
+  --row-fill: var(--row-hover);
 }
 
 .row:focus-visible {
@@ -173,9 +214,15 @@
   outline-offset: -2px;
 }
 
+/* selected: the DataTable's --row-selected tint over the row's own fill (rest or hover), opaque */
 .row[data-selected] {
-  background: var(--bg-selected);
+  --row-fill: color-mix(in srgb, var(--accent-primary) 15%, var(--row-base));
+
   box-shadow: inset 2px 0 0 var(--accent-primary);
+}
+
+.row[data-selected]:hover {
+  --row-fill: color-mix(in srgb, var(--accent-primary) 15%, var(--row-hover));
 }
 
 .name {
@@ -240,17 +287,21 @@
   font-size: var(--font-sm);
 }
 
+/* "Show N more": centred under the table (round 25) */
 .more {
+  display: flex;
+  justify-content: center;
   padding-block-start: var(--space-sm);
 }
 
-/* Compact: two-line rows, the bar full width on its own line; latency stays in the tooltip. */
+/* Compact: two-line rows, the bar full width on its own line; latency stays in the tooltip. Scoped to the run page's
+   card: the compare page reuses .cols and .row in its own table, which scrolls instead of stacking. */
 @container (max-width: 639px) {
-  .cols {
+  .catCard .cols {
     display: none;
   }
 
-  .row {
+  .catCard .row {
     grid-template-columns: minmax(0, 1fr) auto auto;
     grid-template-areas:
       'name items pass'
@@ -260,23 +311,23 @@
     row-gap: var(--space-xs);
   }
 
-  .row > :nth-child(1) {
+  .catCard .row > :nth-child(1) {
     grid-area: name;
   }
 
-  .row > :nth-child(2) {
+  .catCard .row > :nth-child(2) {
     grid-area: bar;
   }
 
-  .row > :nth-child(3) {
+  .catCard .row > :nth-child(3) {
     grid-area: items;
   }
 
-  .row > :nth-child(4) {
+  .catCard .row > :nth-child(4) {
     grid-area: pass;
   }
 
-  .row > :nth-child(5) {
+  .catCard .row > :nth-child(5) {
     display: none;
   }
 }

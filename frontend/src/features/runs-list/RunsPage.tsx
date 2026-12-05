@@ -61,7 +61,7 @@ export function RunsPage({ scope }: { scope?: RunsScope } = {}) {
   const toast = useToast();
   const navigate = useNavigate();
   useDocumentTitle(scope ? null : 'Runs');
-  const { view, setView, setPage } = useRunsView();
+  const { view, setView, setPage } = useRunsView({ remember: 'runs' });
   const selection = useRunsSelection(slug);
   // Visibility lives in the table's saved layout (per user); the page mirrors it for the sort fallback.
   const legacyVisible = useMemo(() => readVisibleColumns(), []);
@@ -410,6 +410,7 @@ export function RunsPage({ scope }: { scope?: RunsScope } = {}) {
       error={loadError}
       onRetry={() => d.runsQ.refetch()}
       dimmed={stale || d.runsQ.isPlaceholderData}
+      refitKey={d.shownFilters}
       emptyState={emptyNode}
       className={styles.table}
       toolbar={{

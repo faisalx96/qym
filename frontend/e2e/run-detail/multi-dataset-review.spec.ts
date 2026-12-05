@@ -122,7 +122,7 @@ for (const w of W) {
     m.scopeNote = await page
       .locator('#run-section-overview')
       .innerText()
-      .then((t) => /over 438 of 946 items/.test(t));
+      .then((t) => /Only the 438 filtered items\./.test(t));
     m.overflowFiltered = await overflow(page);
     await page.goto(url(union, singleId));
     await expect(page.getByTestId('run-hero')).toBeVisible();

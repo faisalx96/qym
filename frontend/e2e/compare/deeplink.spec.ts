@@ -51,12 +51,12 @@ test('a full deep link restores metric, filters, search, sort, page and the open
   await expect(page.locator('[data-part="metric-control"]')).toContainText('correct');
   await expect(averagesGrid(page)).toBeVisible();
   await expect(
-    page.locator('[data-part="items-toolbar"]').getByRole('button', { name: /Score, high to low/ }),
+    page.locator('[data-part="items-toolbar"]').getByRole('button', { name: /Score ↓/ }),
   ).toBeVisible();
   // the item: on its page, open in the pane (its row is the current row), scrolled into view
   const row = page.locator('[data-testid="item-row"][data-item-id="cmp-040"]');
   await expect(row).toBeVisible();
-  await expect(row.locator('[data-part="item-head"]')).toHaveAttribute('aria-current', 'true');
+  await expect(row).toHaveAttribute('aria-current', 'true');
   await expect(itemDetail(page, 'cmp-040')).toBeVisible();
   // the page param follows the item (score_desc moves cmp-040 off page 2); the rest of the link is kept
   expect(urlParams(page).get('item')).toBe('cmp-040');

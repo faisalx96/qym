@@ -1,13 +1,13 @@
 /**
  * Repeat-run analysis. Round 10 (the first qym's order): the tiles, the By pass table (every metric), then the
- * "Repeat performance" subsection with Performance across attempts and Pass distribution. The page metric and its
+ * "Repeat performance" subsection with Performance across attempts and Passes correct per item. The page metric and its
  * Pass if threshold (both in the sticky nav, C039) drive the tiles, the curve and the distribution; the section has no
  * metric picker, no slider and no readout of its own (cv4 C1-5: the nav already shows both). The score spread by pass
  * lives in Deep analysis.
  */
 import { useMemo, useState } from 'react';
 import { useGroupMetricsQuery, usePassesQuery } from '@/api/runs';
-import { formatPercent, type MetricDirection, type MetricType } from '@/lib/metrics';
+import { formatPercent, passThresholdLabel, type MetricDirection, type MetricType } from '@/lib/metrics';
 import {
   DataTable,
   EmptyState,
@@ -23,8 +23,9 @@ import { curveAxis, percentTick } from '../../lib/curveAxis';
 import { queuedLabel, repeatCopy, statisticOptions, type RepeatStatistic } from '../../lib/repeatCopy';
 import { localRepeatStats, repeatStatsView } from '../../lib/repeatStats';
 import { useRunPage } from '../../RunContext';
-import { Curve, CurveLegend, PassCountBars, type CurvePoint } from '../charts/Charts';
+import { Curve, CurveLegend, type CurvePoint } from '../charts/Charts';
 import { ChartCard } from '../charts/ChartCard';
+import { PassCountCard } from '../charts/PassCountCard';
 import { PassTable } from './PassTable';
 import { RepeatTiles } from './RepeatTiles';
 import styles from './Repeat.module.css';
@@ -118,12 +119,12 @@ export function RepeatTab() {
   if (model.metricNames.length === 0) return null;
   return (
     <div className={styles.root} ref={rootRef} data-testid="repeat-analysis" data-step={step}>
-      {group.isPending && !local ? <Skeleton kind="cards" count={1} label="Loading repeat analysis" /> : null}
+      {group.isPending && !local ? <Skeleton kind="cards" count={1} label="Loading consistency" /> : null}
       {group.isError ? (
         <ErrorState
           compact
           error={group.error}
-          title="Repeat analysis did not load"
+          title="Consistency did not load"
           onRetry={() => void group.refetch()}
         />
       ) : null}
@@ -222,34 +223,24 @@ export function RepeatTab() {
               </ChartCard>
             ) : null}
             {g?.distribution?.length ? (
-              <ChartCard
-                title="Pass distribution"
-                intro={
-                  <p className={styles.introCopy}>
-                    {boolean
-                      ? `Items by how many of the ${model.samples} passes passed`
-                      : `Items by how many of the ${model.samples} passes scored at least ${Math.round((g.threshold ?? committed) * 100)}%`}
-                    : 0 always fails, {model.samples} always passes. Click a bar to filter the items.
-                  </p>
+              // round 25: the compare Overview's card too (one title, one caption, click to filter)
+              <PassCountCard
+                counts={g.distribution}
+                noun="passes"
+                rule={boolean ? null : passThresholdLabel(g.threshold ?? committed, direction)}
+                selected={
+                  api.view.filters.repeat?.metric === metric &&
+                  api.view.filters.repeat.threshold === (g.threshold ?? committed)
+                    ? api.view.filters.repeat.bucket
+                    : null
                 }
-              >
-                <PassCountBars
-                  counts={g.distribution}
-                  total={model.samples}
-                  selected={
-                    api.view.filters.repeat?.metric === metric &&
-                    api.view.filters.repeat.threshold === (g.threshold ?? committed)
-                      ? api.view.filters.repeat.bucket
-                      : null
-                  }
-                  onPick={(bucket) =>
-                    api.setFilters({
-                      repeat: { metric, bucket, samples: model.samples, threshold: g.threshold ?? committed },
-                      score: null,
-                    })
-                  }
-                />
-              </ChartCard>
+                onPick={(bucket) =>
+                  api.setFilters({
+                    repeat: { metric, bucket, samples: model.samples, threshold: g.threshold ?? committed },
+                    score: null,
+                  })
+                }
+              />
             ) : null}
           </div>
         </Subsection>

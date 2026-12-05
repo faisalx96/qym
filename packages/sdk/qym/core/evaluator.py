@@ -202,6 +202,19 @@ class ItemSpans:
     tracer: Any = None  # OTEL tracer if enabled
 
     @staticmethod
+    def _span_value(value: Any) -> Tuple[str, str]:
+        """A span input or output as OpenInference text and its mime type.
+
+        A string is sent as written (``text/plain``), not as a JSON string
+        literal; anything else is JSON that keeps non-ASCII text readable
+        (``ensure_ascii=False``), so an Arabic question is stored as Arabic,
+        never as ``"\\u0645..."``.
+        """
+        if isinstance(value, str):
+            return value, "text/plain"
+        return _json.dumps(value, ensure_ascii=False, default=str), "application/json"
+
+    @staticmethod
     def _start_span(tracer, name, kind="CHAIN", input_value=None, metadata=None):
         """Create an OTEL span with OpenInference attributes."""
         from opentelemetry import trace as _trace, context as _ctx
@@ -210,16 +223,16 @@ class ItemSpans:
         span.set_attribute("openinference.span.kind", kind)
         if input_value is not None:
             try:
-                span.set_attribute(
-                    "input.value", _json.dumps(input_value, default=str)[:16000]
-                )
-                span.set_attribute("input.mime_type", "application/json")
+                text, mime = ItemSpans._span_value(input_value)
+                span.set_attribute("input.value", text[:16000])
+                span.set_attribute("input.mime_type", mime)
             except Exception:
                 span.set_attribute("input.value", str(input_value)[:16000])
         if metadata:
             try:
                 span.set_attribute(
-                    "metadata", _json.dumps(metadata, default=str)[:8000]
+                    "metadata",
+                    _json.dumps(metadata, ensure_ascii=False, default=str)[:8000],
                 )
             except Exception:
                 pass
@@ -236,18 +249,17 @@ class ItemSpans:
                 from opentelemetry.trace import StatusCode
 
                 span.set_status(StatusCode.ERROR, str(error))
-                span.set_attribute(
-                    "output.value",
-                    _json.dumps({"error": str(error)}, default=str)[:16000],
+                payload = _json.dumps(
+                    {"error": str(error)}, ensure_ascii=False, default=str
                 )
+                span.set_attribute("output.value", payload[:16000])
             except Exception:
                 pass
         elif output_value is not None:
             try:
-                span.set_attribute(
-                    "output.value", _json.dumps(output_value, default=str)[:16000]
-                )
-                span.set_attribute("output.mime_type", "application/json")
+                text, mime = ItemSpans._span_value(output_value)
+                span.set_attribute("output.value", text[:16000])
+                span.set_attribute("output.mime_type", mime)
             except Exception:
                 span.set_attribute("output.value", str(output_value)[:16000])
         try:
@@ -363,8 +375,9 @@ class TaskAttemptResult:
 
 
 # Pass number of the item the current asyncio Task is working on. Task
-# workers and metric workers set it per item, so an item scored while a later
-# pass is already running is still reported under its own pass.
+# workers and metric workers set it per item: the metric workers live for the
+# whole run and serve every pass, so each scored item still reports its own
+# pass instead of the run-wide one.
 _PASS_NUMBER: contextvars.ContextVar[int] = contextvars.ContextVar(
     "qym_pass_number", default=0
 )
@@ -709,7 +722,7 @@ class Evaluator:
         self.samples = self.config.samples
         # Pass the run is currently dispatching tasks for. Per-item work reads
         # its own pass from a context variable instead (see _current_pass):
-        # an item of pass j may still be scored while pass j+1 runs.
+        # the metric workers are shared by every pass of the run.
         self._pass_fallback: int = 1
         self._samples_warned: bool = False
 
@@ -1837,9 +1850,10 @@ class Evaluator:
                 )
 
             # Items of each pass still to be finished (recorded). A pass is
-            # complete once this reaches zero, which can happen while later
-            # passes are already running their tasks.
+            # complete once this reaches zero; pass_scored[pass] is then set,
+            # which releases the scoring gate in _run_pass.
             pass_outstanding: Dict[int, int] = {}
+            pass_scored: Dict[int, asyncio.Event] = {}
 
             async def _finish_item(
                 idx: int, item_id: str, item: Any, pass_number: int, eval_result: Any
@@ -1853,6 +1867,9 @@ class Evaluator:
                     pass_outstanding[pass_number] = remaining
                     if remaining == 0:
                         await _emit_pass_completed(pass_number)
+                        scored = pass_scored.get(pass_number)
+                        if scored is not None:
+                            scored.set()
 
             # Task workers: run the task, hand a successful output to the
             # metric queue and immediately take the next item. Metrics never
@@ -1884,8 +1901,9 @@ class Evaluator:
             # Metric workers: score queued task outputs, at most
             # ``metric_concurrency`` items at a time. An item is completed
             # (platform event, progress, result, checkpoint) only once scored.
-            # The workers live for the whole run, across passes: scoring never
-            # gates task execution, not even between repeat passes.
+            # The workers live for the whole run, across passes. Inside a pass
+            # scoring never gates task execution; between repeat passes it
+            # does (see _run_pass: pass j+1 waits until pass j is scored).
             # A graceful stop (should_stop) still drains this queue: those
             # tasks already ran, so their outputs are scored and kept.
             async def _metric_worker():
@@ -1931,12 +1949,13 @@ class Evaluator:
             writer_task = (
                 asyncio.create_task(_write_loop()) if checkpoint_writer else None
             )
-            # Repeat runs execute as k sequential passes over the dataset.
-            # Each pass gets its own task worker set; gathering them is the
-            # pass barrier for TASKS only (pass j's tasks all ran before pass
-            # j+1 starts). Scoring is not part of the barrier: one set of
-            # metric workers serves the whole run, and pass_completed fires
-            # from _finish_item once the pass's last item is scored.
+            # Repeat runs execute as k strictly sequential passes over the
+            # dataset. Each pass gets its own task worker set; one set of
+            # metric workers serves the whole run. The barrier between passes
+            # has two parts: gathering the pass's task workers (every task of
+            # pass j ran), then the scoring gate (every item of pass j is
+            # scored and recorded, i.e. pass_completed fired from
+            # _finish_item). Only then does pass j+1 start a task.
             # worker_tasks always holds the CURRENT pass's workers so the
             # interrupt handler below drains the right tasks.
             worker_tasks: List[asyncio.Task] = []
@@ -1990,7 +2009,36 @@ class Evaluator:
                 except Exception:
                     pass
 
+            async def _wait_pass_scored(pass_number: int) -> None:
+                """Scoring gate: return once every item of the pass is recorded.
+
+                Raises the worker's error instead when a metric worker dies
+                first: the item it held would never be recorded, so waiting
+                for the pass would hang. A cancellation (hard interrupt) ends
+                the wait at once; the handler in the run loop takes over.
+                """
+                scored = pass_scored[pass_number]
+                if scored.is_set():
+                    return
+                waiter = asyncio.ensure_future(scored.wait())
+                try:
+                    await asyncio.wait(
+                        [waiter, *metric_worker_tasks],
+                        return_when=asyncio.FIRST_COMPLETED,
+                    )
+                finally:
+                    waiter.cancel()
+                if scored.is_set():
+                    return
+                for task in metric_worker_tasks:
+                    if task.done():
+                        task.result()  # re-raises the worker's error
+                raise RuntimeError(
+                    f"metric workers stopped before pass {pass_number} was scored"
+                )
+
             async def _run_pass(pass_number: int) -> None:
+                nonlocal interrupted
                 self._current_pass = pass_number
                 entries = [
                     (idx, item_id, item, pass_number)
@@ -1998,8 +2046,10 @@ class Evaluator:
                     if (item_id, pass_number) not in completed_pairs
                 ]
                 pass_outstanding[pass_number] = len(entries)
+                pass_scored[pass_number] = asyncio.Event()
                 if not entries:
                     await _emit_pass_completed(pass_number)
+                    pass_scored[pass_number].set()
                 for entry in entries:
                     await work_queue.put(entry)
                 for _ in range(self.max_concurrency):
@@ -2010,8 +2060,19 @@ class Evaluator:
                 worker_tasks.clear()
                 worker_tasks.extend(pass_workers)
                 await asyncio.gather(*pass_workers)
-                # Every task of the pass has run. Its outputs may still be
-                # queued for scoring; the next pass starts regardless.
+                # Every task of the pass has run; its outputs may still be
+                # queued for scoring. A stop request ends the pass loop here:
+                # items the stop skipped never finish, so the gate below would
+                # never open (the outputs that did run are still scored before
+                # the run ends, by the drain after the pass loop).
+                if interrupted or self._should_stop_requested():
+                    interrupted = True
+                    return
+                # Scoring gate between repeat passes: the next pass starts no
+                # task until this pass is scored. A single-pass run and the
+                # last pass skip it; the drain after the pass loop covers them.
+                if pass_number < self.samples:
+                    await _wait_pass_scored(pass_number)
 
             async def _stop_workers(
                 tasks: List[asyncio.Task], queue: asyncio.Queue, timeout: float
@@ -2037,8 +2098,9 @@ class Evaluator:
                     if interrupted or self._should_stop_requested():
                         interrupted = True
                         break
-                # Every task of every pass has run; the run ends only once the
-                # metric queue has drained.
+                # Every task of every pass has run (and every pass but the
+                # last is scored); the run ends only once the metric queue
+                # has drained.
                 for _ in metric_worker_tasks:
                     metric_queue.put_nowait(None)
                 await asyncio.gather(*metric_worker_tasks)

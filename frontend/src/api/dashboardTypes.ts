@@ -344,6 +344,8 @@ export interface RunPass {
   metric_means: Record<string, number | null>;
   items_scored: number;
   items_total: number;
+  /** Items whose task started in this pass (done ones included); a live pass only. */
+  items_started?: number;
   completed_count: number;
   error_count: number;
   task_error_count: number;

@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { client, closeItem, openItem } from './support';
 import { createApiKey, seedTracedRun } from './seed';
 import { box, openCompare, part, seedR8, within, type R8Seed } from './r8';
+import { openRootCause } from './paneRootCause';
 
 let s: R8Seed;
 let traced = '';
@@ -12,7 +13,7 @@ test.beforeAll(async () => {
   traced = await seedTracedRun(client, await createApiKey(client, s.seed.projectId), 'r8-step-traced');
 });
 
-test('C-step-1: no Steps section without spans; with a traced run one table in the averages recipe', async ({
+test('C-step-1: no Steps section without spans; with a traced run the run page Step timings, one line per run', async ({
   page,
 }) => {
   await openCompare(page, s.four, 1440);
@@ -21,19 +22,23 @@ test('C-step-1: no Steps section without spans; with a traced run one table in t
   await openCompare(page, [traced, s.seed.runs.base], 1440);
   await expect(part(page, 'section-steps')).toBeVisible();
   await expect(part(page, 'section-nav').getByRole('link', { name: 'Steps' })).toBeVisible();
-  const table = part(page, 'steps-table');
+  // Round 18: the run page's Step timings card; each step row holds one line per compared run.
+  const card = part(page, 'step-timings');
+  await expect(card.getByRole('toolbar', { name: 'Step timings view' })).toBeVisible();
+  const table = card.getByRole('table');
   await expect(table).toBeVisible();
-  const heads = table.locator('thead [data-part="run-name"]');
-  await expect(heads).toHaveCount(2);
-  await expect(table.getByRole('columnheader', { name: 'Step', exact: true })).toBeVisible();
-  const cell = table.locator('tbody td').first();
-  within((await box(cell)).h, 44, 2, 'step cell');
-  // order: Averages, Overview, Categories, Steps, Errors
+  await expect(table.getByRole('columnheader', { name: /^Step/ })).toBeVisible();
+  const step = table.getByRole('rowgroup').first();
+  await expect(step.locator('[data-part="run-name"]')).toHaveCount(2);
+  const line = step.getByRole('row').first();
+  within((await box(line.getByRole('cell').first())).h, 30, 2, 'step line');
+  // order (r19, the run page's order): Averages, Overview, Trace statistics, Steps, Categories, Errors
   const order = await page
     .locator('[data-report-section]')
     .evaluateAll((els) => els.map((e) => e.getAttribute('data-part')));
-  expect(order.indexOf('section-steps')).toBeGreaterThan(order.indexOf('section-categories'));
-  expect(order.indexOf('section-steps')).toBeLessThan(order.indexOf('section-errors'));
+  expect(order.indexOf('section-steps')).toBeGreaterThan(order.indexOf('section-overview'));
+  expect(order.indexOf('section-steps')).toBeLessThan(order.indexOf('section-categories'));
+  expect(order.indexOf('section-categories')).toBeLessThan(order.indexOf('section-errors'));
 });
 
 test('C-rc-1: no Root cause section without analyses; an issue adds one card per category that filters on click', async ({
@@ -43,6 +48,7 @@ test('C-rc-1: no Root cause section without analyses; an issue adds one card per
   await openCompare(page, [base, a], 1440);
   await expect(part(page, 'section-root-cause')).toHaveCount(0);
   const pane = await openItem(page, 'cmp-004', 2);
+  await openRootCause(pane);
   // the Root cause section of the pane has one issues block for each run, in the order of the runs: the first is the base run
   await pane
     .getByRole('region', { name: /^Root-cause issues for / })

@@ -311,11 +311,14 @@ preselected.
   **Sticky bar over a table:** a page's sticky action bar uses `z-index: var(--z-sticky-bar)`, above the sticky header
   and pinned layers of `DataTable` and under every popover; no local z-index number.
   **Glass section nav (cv4 C1-2, X12, Y10, Y18):** the sticky section nav of the run page and of Compare is glass:
-  `--bg-void` at `--glass-mix` over `backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate))`, a
-  hairline at the lower edge and a `--tint-faint` top sheen; opaque without backdrop-filter. The saturation stays near
-  100%, so a strong colour under the bar does not read as a smudge. A nav link travels to its section with an eased
-  scroll (280 to 640 ms by distance, live target); the pressed link stays active; a wheel, touch, pointer or key press
-  stops it; a new travel ends the re-alignment of the last one, so the page never snaps back; no motion under
+  `--bg-void` at `--glass-mix` over `backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate))`;
+  opaque without backdrop-filter. At rest it draws no line: it sits on the page ground with even space to the hero
+  above and the first section below. Only while it is stuck (`data-stuck`, set by the scroll-spy) does one
+  `--border-subtle` hairline mark its lower edge; there is no top sheen, so the shell top bar's own hairline is the one
+  line above it (r23: no double line). The edge is transparent at rest, so the bar keeps its height. The saturation
+  stays near 100%, so a strong colour under the bar does not read as a smudge. A nav link travels to its section with
+  an eased scroll (280 to 640 ms by distance, live target); the pressed link stays active; a wheel, touch, pointer or
+  key press stops it; a new travel ends the re-alignment of the last one, so the page never snaps back; no motion under
   `prefers-reduced-motion`.
   **Fields:** Required is the red * from `isRequired` on every field primitive, `Textarea` included. No field says
   (required), (optional) or Optional. Forms never draw native select, input or textarea; they use the primitives.
@@ -584,7 +587,9 @@ preselected.
   300px, 320px from 1920px) exists only while the reader has narrowed the item
   set (a scope: any chip, rule or search; sort, page, metric and layout are not
   scope). The `ScopeBar` above the report lists "N of M items" with its
-  chips (no ×, no Clear all: the one Clear is the red "× Clear n" in the sticky section nav, C-44), View N items and the
+  chips (no Clear all: the one Clear is the red "× Clear n" in the sticky section nav, C-44; on the run page this is
+  the one place for the active filters, so each chip has its own ×, and the Items toolbar does not repeat them, S11),
+  View N items and the
   Hide / Show toggle (stored in
   `localStorage qym:report-sidebar-hidden`). Under 1200px the sidebar is a
   `Drawer` (360px) opened from the ScopeBar. The sidebar's first group lists the active
@@ -941,7 +946,7 @@ Latency-sensitive or Required is a `Flag`, and no page draws its own filled pill
   number, centred, never a `ScoreBar`. Whole percents only on axes, thresholds, ranges and shares. Live follows the
   same score format: one decimal, band colour, centred in tables; spec precision does not change percent digits.
   **Pass threshold (C220):** where a metric declares a pass
-  threshold, the run Items scores and the Overview ring and mean are plain `--success` when the value passes and
+  threshold, the run Items scores and the Scores section's ring and mean are plain `--success` when the value passes and
   `--error-text` when it fails (`ScoreValue verdict`, `BandValue verdict`, the ring's `data-tone`); the title names the
   verdict. Bands stay everywhere a threshold does not apply.
 
@@ -1036,11 +1041,21 @@ range; a toolbar has no count. A count tag after a card title or a name is not a
   width back down to its minimum so the others still fit; a cell that fills its column (score, delta) counts its
   declared width; a width the user dragged always wins; when even that does not fit, every column keeps its content
   width and the table scrolls (round 10: a declared width narrower than its content cut it with an ellipsis).
-  `fit="declared"` keeps the declared widths.
+  `fit="declared"` keeps the declared widths. The widths are measured once per column set and density and kept
+  through sort, page and poll, so the columns do not move while the user reads. **A filter measures them again**
+  (feedback 22 Nov): a table whose filters change its rows passes `refitKey` (the filters of the rows on screen, not of
+  a request in flight; the runs list does), and a new key reads the content widths afresh, so a column also becomes
+  narrower. An empty result keeps the last widths.
+  **A list keeps its view (feedback 22 Nov):** the runs list remembers its filters, sort and page per project and tab
+  (`useRunsView({ remember })`, `sessionStorage`). Opened without a view in its URL (the sidebar link) it starts from
+  the last one, from the first render; a URL that carries a view always wins; clearing every filter clears the memory.
   **What may pin (feedback 17 Nov D3):** only an identity column pins, at the start (the run name, the status of a
-  wide runs table, a dataset item ID); the `#` column, a position or combo number and every actions column (row
-  actions, the runs Actions menu, the trash Restore menu, the run Items Trace tile) never pin by default: they scroll
-  with the row. A reader may still pin any column from its header menu, and the fold rules below then apply.
+  wide runs table, a dataset item ID); the `#` column, a position or combo number and an actions column with a body
+  (row actions, the run Items Trace tile) never pin by default: they scroll with the row. The one exception is a
+  `Column.menuColumn` (the runs Actions menu, the trash Restore menu): it pins at the end, because it is see-through
+  (one 20px handle on the hovered row, no line, no shade) and the row's menu must be in reach at every scroll
+  position, not only at the end of the row. A reader may still pin any column from its header menu, and the fold
+  rules below then apply.
   **Fold column** (`Column.foldLabel`, round 8): a pinned-end actions column is not a frozen
   block. While the scroller has columns past its end edge, a row shows one borderless 20px handle (`chevron-left`, named
   "Actions for <row>") at the inline end while it is hovered or focused (every row on a touch screen; round 10: a handle
@@ -1102,10 +1117,10 @@ range; a toolbar has no count. A count tag after a card title or a name is not a
 - **Grouped table and table toolbar** (cv4 B5, C2-1, C2-8): a grouped table draws each group as an ordinary row, with
   the stripe and hover of every row; a click anywhere on the group row, or Enter, opens or closes it, and the chevron
   stays as the keyboard toggle; group rows have no fill of their own. A table toolbar is one row in this order: the
-  search box, the toggles and selects (each select with its label inside, `triggerVariant="bar"`), the count, and
-  Export at the right end.
+  search box, the toggles and selects (each select with its label inside, `triggerVariant="bar"`), and Export at the
+  right end. The count shows in the footer range only (C152).
 
-- **Report tables**: a raw table or div grid inside a report section (Trace statistics, Categories Compare, Averages,
+- **Report tables**: a raw table or div grid inside a report section (Trace statistics, Categories Compare, Scores,
   Step latency, sweep tables, experiment View as table, run Step timings) uses the `DataTable` header recipe and the
   report stripe; numbers are centred; no row lines. A short list of choices (launch environments) uses the table stripe
   on every second row and no row lines.
@@ -1249,7 +1264,8 @@ Recipes that exist only on the run report. They compose the primitives above and
   field filter names its field in `--text-muted`, then its value clamped to one line with an ellipsis (40ch at most),
   the full filter in the hover text and the accessible name.
 
-- **Overview cards** (cv4 C1-3, C1-4, Y9; the first qym's card): one anatomy for every card. Title row: the metric name
+- **Overview cards** (the metric cards of the run page's Scores section, formerly "Overview"; cv4 C1-3, C1-4, Y9; the
+  first qym's card): one anatomy for every card. Title row: the metric name
   as the `CardTitle` (it wraps and is never cut), the count Tag ("N scored"; a plain number has its count in the number
   row instead) and, for a box plot, the help
   marker at the end. Number row: a score's 40px ring and mean at `--font-stat` in its band colour (plain green or red
@@ -1269,13 +1285,15 @@ Recipes that exist only on the run report. They compose the primitives above and
   their own grids (score cards first), so each balances its own rows. `lib/metricGrid.ts` sets the tracks and spans per
   column count; container queries pick the column count. A row's cards share one height. Bars stay at most 44px wide.
 
-- **Repeat run analysis** (round 10, cv4 C1-5 to C1-7, Y13): the stat tiles, the By pass table, then the "Repeat
+- **Consistency** (the run page section of a repeat run, formerly "Repeat run analysis"; round 10, cv4 C1-5 to C1-7,
+  Y13): the stat tiles, the By pass table, then the "Repeat
   performance" subsection: Performance across attempts (Compare / Pass@k / Pass^k / Average, Chart | Table; a
   line-sample legend with "95% CI" under the head; every point labelled when the plot is at least 640px; "Attempts
-  allowed") beside Pass distribution. No metric or "Pass if" readout under the title (the sticky nav holds both). The
+  allowed") beside "Passes correct per item" (`PassCountCard`, round 25: the one card the compare Consistency section's
+  "Runs correct per item" also uses: one caption, a column per count, click to filter). No metric or "Pass if" readout under the title (the sticky nav holds both). The
   y axis fits the shown series and their band (`curveAxis`: 15% margin, 1/2/5 steps, clamped to 0 to 100%; fifths of 0
   to 100% when the curves cover 60% of the range or more), so a narrow band does not look flat. **By pass** is a
-  full `DataTable` with `hoverEdge` (every head sorts, a number column from the highest first and a missing value last; every column resizes; the head menu sorts, pins and hides; the layout is saved per user): Pass (a dot and the pass, a link), every metric (the page metric
+  full `DataTable` with `hoverEdge` (every head sorts, a number column from the highest first and a missing value last; every column resizes; the head menu sorts, pins and hides; the layout is saved per user): Pass (the pass name, sans 12/600, a link, no dot; round 25: the compare Step timings names are the same), every metric (the page metric
   first) centred, Avg latency, Median latency (`zap` Icon), Errors (red above 0), Items. Every value is a plain `ScoreValue` in its
   score-band colour. The best and the worst pass of each metric are a subtle highlight behind the value: a
   `--control-radius` pill of `--success` (best) or `--error` (worst) at `--tint-soft`, no word, no glyph, no border,
@@ -1343,9 +1361,17 @@ Recipes that exist only on the run report. They compose the primitives above and
   focus). Under the row: the item's prompt as the title (`--font-lg` 600, two lines at most). J / K step through the
   list in its own order, across its pages. Escape closes the pane from anywhere on the page, also on the same press
   that closes a tooltip; a text field, a menu or a dialog keeps its own Escape. There is no "Open in Langfuse" link.
-  **Order of the body** (feedback round 2): Input, Expected and Output each on a row of their own, full width, in that
-  order (the compare page too, with any number of runs), then the `Subsection`s Metrics, Execution, Metadata and Root
-  cause. The Output row (`OutputRow`, shared with the compare pane) has one head on the pane ground: the "Output"
+  **Order of the body**: Input on a row of its own, then Expected beside the output (the default: Expected is the
+  first column, the outputs follow; a narrow pane wraps them), then the `Subsection`s Metrics, Execution, Metadata
+  and Root cause. The icon action in the head of Expected ("Stack Expected and Output" / "Show Expected beside
+  Output", `LayoutAct`) puts Expected on a full-width row of its own over the outputs, or back; the choice is one
+  setting for the run page and the compare page, kept in the browser (`useTextsLayout`). With Expected in it, the
+  Output row is titled "Expected and output" and takes no result tone. Root cause is a `PaneSection` as the other
+  three (same head, no line over it; closed at first), not the `Disclosure` of the cards.
+  **The whole head opens the part.** A click anywhere on the head row of a block, of the Output row or of a section
+  opens or closes it, not the title alone: the title button's `::after` covers the row and the row's controls stay
+  over it; the hover fill (`--row-hover`) covers the whole row.
+  The Output row (`OutputRow`, shared with the compare pane) has one head on the pane ground: the "Output"
   `Eyebrow` once (lined up with the block titles), then the row's controls; under it the outputs side by side
   (`minmax(min(100%, 280px), 1fr)`, one output takes the full width). A feature sets no title size: a section head is the
   `Subsection size="compact"` head (`--font-md` / 650, a step under the `--font-lg` prompt title; G1).
@@ -1396,8 +1422,8 @@ Recipes that exist only on the run report. They compose the primitives above and
   Output `max(240px, 45vh)` (`CAPS`), so on a laptop screen the whole box, its bottom edge and its scrollbar are on
   screen. No button lifts the cap and no fade covers the text; the scrollbar of a capped body is the platform's
   classic one (base.css, the `--scrollbar-*` tokens), always shown. A body that scrolls is a named region
-  ("Output of pass 2, scrolls") that takes the keyboard focus. No splitter and no full-width action: Expected and the
-  outputs are not side by side, one output in view takes the full width, and the pane itself resizes.
+  ("Output of pass 2, scrolls") that takes the keyboard focus. No splitter and no full-width action: the columns share the width
+  evenly (beside the outputs, Expected takes the height cap of an output), and the pane itself resizes.
   **Large JSON** (I4). A value of more than 40 parts with groups in groups opens its first level only; each group or
   list of objects folds from its key line (arrow, key, "N fields" / "N items") under a toolbar with the
   "Expand all" / "Collapse all" icon actions (`FoldButton`, G4), their glyphs in line with the key arrows.
@@ -1555,7 +1581,7 @@ cross, trace clock, analysis sparkle), series keep their letter or name.
 | Band | quality of a value | `--score-1..5` | `ScoreValue` (text, pill), `ScoreBar`, `RateBar`, histogram buckets, `Card band`, stat values | direction-aware (`lib/metrics.ts`); a metric with no direction or a raw number stays neutral; an errored value shows Error in `--error` / `--metric-error`, never a band |
 | Status | step of a run, job, review, version | `--accent-secondary` working now, `--warning` a person is involved (waits: hourglass; stopped or cancelled: pause; draft: dot), neutral not started (ring) or paused by the system (pause), `--success` ended well, `--error` ended badly | `StatusMark` (`RunStatusBadge`) | the pixel figure's shape is the non-colour cue; running is the orbit figure |
 | State | condition now or result of a check | `--accent-secondary` active now (Running, Live, Checking), `--success` good, `--warning` needs a look, `--error` bad, neutral unknown or none | `StateTag` | tinted Tag, no figure; a boolean score is the Pass (success) or Fail (danger) `StateTag`, never coloured True/False words |
-| Delta | change vs a baseline | good `--score-5`, bad `--score-1`, flat `--text-muted` | `DeltaCell`, `StatStrip trend` | colour only beyond the noise band; sign and arrow always; lower-is-better inverts; a delta in a table is a sign and an arrow in text, never a pill; item counts in the compare Averages cell use chevron Icons in the verdict colour (`--success` / `--error-text`), not typed arrows, and a change within the noise band shows no glyph there; relative latency is coloured words, +12% slower (`--error-text`) / −8% faster (`--success`), 2% or less muted, no arrow |
+| Delta | change vs a baseline | good `--score-5`, bad `--score-1`, flat `--text-muted` | `DeltaCell`, `StatStrip trend` | colour only beyond the noise band; sign and arrow always; lower-is-better inverts; a delta in a table is a sign and an arrow in text, never a pill; item counts in the compare Scores cell use chevron Icons in the verdict colour (`--success` / `--error-text`), not typed arrows; the change in that cell leads with its noise mark (r26): ▲ / ▼ in the verdict colour beyond the 95% band, a `--text-muted` ≈ within it, then the band (±N) in `--text-muted` (wording "beyond noise" / "within noise (±N)", `noiseWord` in compare `lib/noise.ts`); relative latency is words, 12% slower / 8% faster; in Per-run averages it carries the same noise mark (r27): ▲ slower / ▼ faster in the verdict colour beyond its band (lower is better), a muted ≈ within it, the band as a share of the reference latency (±4%) |
 | Severity / kind | what failed | task `--error`, metric `--metric-error`, trace `--warning`, analysis `--info` (`--info` is the same blue as `--accent-secondary`: one blue) | 3px rail, glyph, title colour | rail and glyph, never a filled card; severity is a status mark in a table cell and a glyph before an inline tag; a category is never tinted by severity |
 | Kind (span) | which kind of step, in the trace and the Latency tab | one map, `KIND_TONE` in `traces/spanKinds.ts` (with `KIND_ICON`): LLM amber (`--chart-4`), Tool indigo (`--chart-5`), Agent sky (`--chart-1`), Chain blue (`--info`), Evaluator orange (`--chart-3`), Retriever pink (`--chart-2`), Guardrail green (`--score-4`), Embedding and plain spans quiet grey (`--text-muted`) | trace drawer glyphs and bars; Latency tab budget bar, its legend, the kind cards, Step timings glyphs and plots, the Agent / Eval brackets | the Latency tab has no colour table of its own: it reads `KIND_TONE` (budget families and brackets through `FAMILY_KIND` / `PHASE_TONE`); the budget's Other and eval part stay grey; never teal or the purple `--accent-tertiary` |
 | Verdict (Live diagnosis) | how a Live answer was judged | Correct `--success`, Partially correct `--warning`, Wrong `--error` (danger); Refused `--text-muted`, Unanswerable `--text-dim` (solid) | diagnosis labels and charts | Live diagnoses are verdicts; the ingest spec tone is not a colour; hatch = worker gap only |
@@ -1583,6 +1609,22 @@ is not allowed.
 - **Series 1 to 8** (`--chart-1..8`, defined once in `tokens.css`): sky, pink, orange, amber, indigo, lime, cyan, slate
   (the design pass order; cyan sits outside the first five because it is close to sky), so no run colour in the
   first five repeats another's hue under any colour-vision simulation.
+
+- **Noise mark** (r27, compare `lib/noise.ts`): one method for every noise band of the compare page. Per-run
+  averages and Sweep pair the two sides item by item (`pairedChange`: the mean of the per-item differences, 95%
+  Student-t band, p-value), so the same two runs show the same band in both. A band whose full width (2 × the ±
+  value) is the scale or more is no band: a grey ≈ and "too few items" in its place (`bandOverScale`). The scale is 0–100 for a score, a pass rate or a
+  percentage, and the spread (max − min) of the compared item values for a numeric measure; a numeric measure with no
+  spread keeps its band. With fewer than 2 paired items there is no mark. The latency change uses the same mark.
+  In a cohort compare the side of the baseline is always side A; the side rows and their runs carry the count
+  buttons, which filter the items against side A (a run: against the side A average). In the Scores table a measure
+  column (metrics, Avg and Median latency) is start-aligned, head and cells, at every width: each row's value sits in
+  one fixed slot (7ch, 5ch for a latency) at the column's start, the change starts at one x after it, the counts follow,
+  and a shorter row leaves its space at the end. Errors and Items stay centred. When the single-line table is wider
+  than its scroller, the table turns compact (`data-density="compact"`, `lib/averagesDensity.ts`): a measure cell is
+  two lines, the value and the count buttons, then the change starting under the value; a cell with no change stays
+  one line. Every row takes one taller height (`--row-compact` + `--space-md`), and the columns ask only for the wider
+  of the two lines. Sideways scroll, with the Run column pinned, is the last fallback.
 
 - **Scroll cue** (`useScrollCue` and `scrollCue`): a region that scrolls sideways fades the edge that still has content
   (overrides tables in the wizard, the compare section tabs on a phone). It is for chip rows and tab strips only; a data table never fades over its content (rule 16, section 7).
@@ -1755,7 +1797,9 @@ rules for any future surface, not for the pages that taught them.
   their count follows the data (the number of rows that will arrive), not a cap. A frame that is "about the right height"
   shifts at some width or some count. A loading frame never shows invented values (FB-0000, —) or Loading words; it
   draws `Skeleton` shapes in the loaded layout. Criterion: the container's height at the placeholder frame equals its height at
-  the loaded frame, 0 +- 1 px, at every width and at the largest realistic count.
+  the loaded frame, 0 +- 1 px, at every width and at the largest realistic count. The run page and the compare page
+  share one page frame (round 25, `StageSkeletons` `PageHeadSkeleton`): the hero card at 110px and the 44px section nav
+  at their loaded places, then the section frames (`ReportSection` with the loaded title and description).
 - **A request returns what its view renders.** A lightweight component never shares the request path of an expensive
   derived analysis; a `view=` parameter or a separate route serves the subset, the full computation stays on the surface
   that shows it, and a GET writes nothing. The server cost of every component's request is measured on the largest

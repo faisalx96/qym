@@ -55,6 +55,11 @@ export interface CompareRun {
   rows: Row[];
   /** compare_item_id -> row. */
   byItem: Map<string, Row>;
+  /**
+   * D13-A: compare_item_id -> the item's trace stats over the whole run (every pass), as the server stored them. A pass
+   * column's row carries only its own attempt's (often empty) trace stats, and its passes share the run's figures.
+   */
+  traceByItem?: Map<string, Row['trace_stats']>;
   metricIndex: Record<string, number>;
   label: string;
   title: string;
@@ -167,6 +172,11 @@ export function buildCompareModel(payload: ComparePayload, requested: string[]):
         itemIdSet.add(id);
       }
     }
+    const traceByItem = new Map<string, Row['trace_stats']>();
+    for (const row of p.pass ? (byBase.get(p.base)?.snapshot.rows ?? []) : rows) {
+      const id = getRowCompareId(row);
+      if (id && row.trace_stats) traceByItem.set(id, row.trace_stats);
+    }
     const names = snapshot.metric_names ?? run.metric_names ?? [];
     metricLists.push(names);
     const specs = snapshot.metric_specs ?? run.metric_specs ?? {};
@@ -184,6 +194,7 @@ export function buildCompareModel(payload: ComparePayload, requested: string[]):
       run: run as PassRun,
       rows,
       byItem,
+      traceByItem,
       metricIndex,
       label: `${name}${suffix}`,
       title: `${lab.title}${suffix}`,

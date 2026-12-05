@@ -7,6 +7,11 @@ export interface ScoreValueProps {
   direction?: MetricDirection | 'higher' | 'lower' | 'none';
   /** 'task' = ⚠ --error, 'metric' = ⚠ --metric-error. */
   error?: 'task' | 'metric' | null;
+  /**
+   * Some passes of a repeat item errored but the value stands (17 Nov R5): the value shows with this ⚠ marker after
+   * it, coloured as `error` is. The label is its tooltip and its spoken name.
+   */
+  marker?: { tone: 'task' | 'metric'; label: string } | null;
   retries?: number;
   ci?: [number, number] | null;
   digits?: number;
@@ -42,6 +47,7 @@ export function ScoreValue({
   type,
   direction,
   error,
+  marker,
   retries,
   ci,
   digits = 1,
@@ -90,6 +96,18 @@ export function ScoreValue({
         </span>
       ) : null}
       <span className={styles.value}>{String(text)}</span>
+      {marker && !error ? (
+        <span
+          className={[styles.glyph, styles.marker].join(' ')}
+          data-error={marker.tone}
+          data-part="score-error-marker"
+          role="img"
+          aria-label={marker.label}
+          title={marker.label}
+        >
+          ⚠
+        </span>
+      ) : null}
       {retries ? (
         <span className={styles.retries} title={`${retries} retries`}>
           ↻{retries}

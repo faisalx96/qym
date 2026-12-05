@@ -13,6 +13,7 @@ import {
 import { useCompare } from '../CompareContext';
 import { columnName } from '../lib/columnName';
 import { runShortName } from '../lib/labels';
+import { inDisplayOrder } from '../lib/order';
 import { useColumnStats, useColumns } from '../hooks/useColumnStats';
 import { useScope } from '../hooks/useScope';
 import type { DeltaKind } from '../lib/baseline';
@@ -20,12 +21,12 @@ import { AUTO_CATEGORIES, categoryGroups, categoryKeys, errorDistribution } from
 import { categoryIsOn, toggleCategory } from '../lib/scope';
 import styles from './QuickFilters.module.css';
 
+// D11 B: "With errors" is the Items toolbar's Errors outcome (the same `filter=errors`), so it is not here too;
+// S12 (r27): "Partially correct" is gone (the toolbar's Changed gives almost the same items)
 const SHOW: QuickFilterOption[] = [
   { id: 'different', label: 'Different outputs' },
-  { id: 'errors', label: 'With errors', tone: 'danger' },
   { id: 'all_correct', label: 'All runs correct', tone: 'success' },
   { id: 'all_wrong', label: 'No run correct', tone: 'danger' },
-  { id: 'partially_correct', label: 'Partially correct' },
   { id: 'rarely_solved', label: 'Rarely solved' },
   { id: 'unique_solve', label: 'Uniquely solved' },
 ];
@@ -37,7 +38,7 @@ const SLOT: Record<string, ErrorSlot> = {
 };
 
 export function QuickFilters({ onHide, onViewItems }: { onHide?: () => void; onViewItems: () => void }) {
-  const { c, model, ctx, columns, baseline, items, metric } = useCompare();
+  const { c, model, ctx, columns, baseline, items, metric, order } = useCompare();
   const scope = useScope();
   const info = useColumns(model, c.view);
   const stats = useColumnStats(model, info ?? { columns, baseline }, ctx);
@@ -69,10 +70,16 @@ export function QuickFilters({ onHide, onViewItems }: { onHide?: () => void; onV
     });
   };
 
+  // the runs in display order (lib/order: the baseline first); the filter ids keep the model index
+  const runsInOrder = inDisplayOrder(model.runs, order);
   const winnerOptions: QuickFilterOption[] = dir
     ? [
-        ...model.runs.map((r, i) => ({ id: `win_${i}`, label: `${runShortName(r)} won`, title: r.label })),
-        ...model.runs.map((r, i) => ({
+        ...runsInOrder.map(({ item: r, index: i }) => ({
+          id: `win_${i}`,
+          label: `${runShortName(r)} won`,
+          title: r.label,
+        })),
+        ...runsInOrder.map(({ item: r, index: i }) => ({
           id: `only_${i}`,
           label: `Only ${runShortName(r)} solved`,
           title: r.label,

@@ -1,5 +1,5 @@
 /** What the run summary cards show: counts, owner, version, and which config / version keys differ between the runs. */
-import { isErrorRow } from '@/lib/metrics';
+import { executionCounts, itemCounts } from '@/lib/run-counts';
 import type { Run, RunPayload } from '@/features/run-detail/types';
 import { datasetSummary, datasetSetsDiffer } from './datasetSets';
 
@@ -11,31 +11,27 @@ export interface RunCounts {
   executions: { total: number; succeeded: number; errors: number; passes: number } | null;
 }
 
-/** Items / completed from the snapshot stats; errors = items with a task or scorer error (as the Metrics tab counts them). */
+/**
+ * The run page's Overview counts, one meaning (lib/run-counts, r26 COUNT): Completed = finished without a task error,
+ * Errors = task errors only, so Completed + Errors (+ not received) = Items. Without rows, the snapshot stats, which
+ * the server splits by the same rule (failed = the item's task raised).
+ */
 export function runCounts(p: RunPayload): RunCounts {
   const stats = p.snapshot.stats;
   const rows = p.snapshot.rows ?? [];
-  const items = stats?.total ?? rows.length;
-  const completed = stats?.completed ?? rows.filter((r) => r.status === 'completed').length;
-  // Items with a task or scorer error: the count the Errors column and Metrics tab show.
-  const errors = rows.filter((r) => isErrorRow(r)).length;
   const passes = Number(p.run.samples) || 1;
+  const counted = rows.length ? itemCounts(rows) : null;
+  const items = counted?.total ?? stats?.total ?? 0;
+  const completed = counted?.completed ?? stats?.completed ?? 0;
+  const errors = counted?.errors ?? stats?.failed ?? 0;
   if (passes <= 1) return { items, completed, errors, executions: null };
-  // Each execution counts once, so 'Executions 375, Succeeded 366, Errors 9' adds up (no item counts twice).
-  let total = 0;
-  let failed = 0;
-  for (const r of rows) {
-    const attempts =
-      Array.isArray(r.pass_attempts) && r.pass_attempts.length ? r.pass_attempts.length : passes;
-    total += attempts;
-    const n = Number(r.execution_error_count);
-    failed += Number.isFinite(n) ? Math.max(0, Math.min(attempts, n)) : isErrorRow(r) ? 1 : 0;
-  }
+  // Each execution counts once, so 'Executions 375, Completed 366, Errors 9' adds up (no item counts twice).
+  const e = executionCounts(rows, passes);
   return {
     items,
     completed,
     errors,
-    executions: { total, succeeded: total - failed, errors: failed, passes },
+    executions: { total: e.total, succeeded: e.completed, errors: e.errors, passes },
   };
 }
 

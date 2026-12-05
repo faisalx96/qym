@@ -63,7 +63,16 @@ export interface RunHeroProps {
   basePath: string;
 }
 
-function Fact({ label, children, title }: { label: string; children: React.ReactNode; title?: string }) {
+/** One labelled fact of band 2 (also the compare hero's facts, round 19). Nothing when the value is empty. */
+export function Fact({
+  label,
+  children,
+  title,
+}: {
+  label: string;
+  children: React.ReactNode;
+  title?: string;
+}) {
   if (children == null || children === '') return null;
   return (
     <div className={styles.fact}>
@@ -300,8 +309,8 @@ export function RunHero({ run, model, live, passSummary, slug, listParam, basePa
   const { reviewEventCount, summaryPending, rowsPending, payload } = useRunPage();
   // RF2 (C097): why a failed or stopped run ended, how many items had a task error, how much of the dataset it covers
   const errors = useMemo(
-    () => (rowsPending || viewPass ? null : runErrorTally(model.rows, model.isRepeat)),
-    [rowsPending, viewPass, model.rows, model.isRepeat],
+    () => (rowsPending || viewPass ? null : runErrorTally(model.rows, model.isRepeat, model.samples)),
+    [rowsPending, viewPass, model.rows, model.isRepeat, model.samples],
   );
   const notice = viewPass
     ? null

@@ -211,7 +211,9 @@ describe('Sweep: errors fail and carry no score when lower is better (C015 amend
     expect(only.right.avgAtK).toBe(0.6);
     expect(only.deltas.avgAtK).toBeNull();
     expect(only.noise!.avgAtK).toBeNull();
-    expect(only.noise!.passAtK).toBeTruthy();
+    // r27 (S6): the band is paired, item by item; one item has no band
+    expect(only.noise!.passAtK).toBeNull();
+    expect(all.noise!.passAtK).toBeTruthy();
     expect([only.left.passAtK, only.right.passAtK]).toEqual([0, 0]);
     expect(summarizeSweepItems([], 1, 1, null, 'minimize').left.avgAtK).toBeNull();
     // A measured zero is a score.

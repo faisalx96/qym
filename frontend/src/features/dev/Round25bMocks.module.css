@@ -1,0 +1,156 @@
+/* Round 25 (MOCKB) mocks: the run page and the compare view as two pieces of one cloth. Tokens only. The frames put
+   each part at its live place and width (the 2576 px viewport less the 200 px sidebar), so a crop of an option matches
+   the crop of today's page. The parts marked "recipe" are what would move into the components. */
+
+.page {
+  min-block-size: 100dvh;
+  box-sizing: border-box;
+  padding: var(--space-lg) 20px var(--space-xl) 212px;
+  background: var(--bg-void);
+}
+
+.column {
+  display: grid;
+  gap: var(--space-md);
+  inline-size: 2344px;
+}
+
+.heroPage {
+  min-block-size: 100dvh;
+  box-sizing: border-box;
+  inline-size: 2576px;
+  padding: 70px 20px 0 212px;
+  background: var(--bg-void);
+}
+
+/* recipe (D5 option A): a neutral split button, the same height as Actions; the two parts share one edge */
+.split {
+  display: inline-flex;
+  align-items: center;
+}
+
+.split > :first-child {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.split > :last-child {
+  margin-inline-start: -1px;
+  padding-inline: var(--space-xs);
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+
+.stack {
+  display: grid;
+  gap: var(--space-md);
+  min-width: 0;
+}
+
+/* recipe (D11): one Items toolbar for both pages; the count lives in the footer range only */
+.toolbar,
+.toolbar[data-row] {
+  display: flex;
+  flex-direction: row;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+
+.end {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-inline-start: auto;
+}
+
+.display {
+  display: grid;
+  gap: var(--space-md);
+  min-inline-size: 240px;
+  padding: var(--space-sm);
+}
+
+.fields {
+  display: grid;
+  gap: var(--space-xs);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pair {
+  display: grid;
+  gap: var(--space-xl);
+}
+
+/* D10: the sticky nav in its host, then the first section */
+.navBlock {
+  display: grid;
+  gap: var(--space-sm);
+}
+
+.navHost {
+  position: relative;
+}
+
+.sectionStub {
+  block-size: 8px;
+}
+
+/* D10 annotation (not product UI): the section titles of the page, in order, under each nav */
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-xs) var(--space-sm);
+  margin: 0;
+  padding: var(--space-sm) var(--space-md);
+  border: 1px dashed var(--border-default);
+  border-radius: var(--radius-md);
+  font-size: var(--font-sm);
+  color: var(--text-secondary);
+}
+
+.stripLead {
+  color: var(--text-muted);
+}
+
+.stripTitle {
+  display: inline-flex;
+  gap: var(--space-sm);
+  color: var(--text-primary);
+}
+
+/* D12: a drawer body at the live width of the pane */
+.drawerPage {
+  min-block-size: 100dvh;
+  box-sizing: border-box;
+  padding: var(--space-lg);
+  background: var(--bg-void);
+}
+
+.drawer {
+  overflow: visible;
+  background: var(--bg-surface);
+}
+
+/* recipe (D12 option B): the run name over a pill column, as the run page's "Pass N" head */
+.pillHead {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+/* recipe (D12 option B): one tile strip per run, each under its run name */
+.tileRuns {
+  display: grid;
+  gap: var(--space-md);
+}
+
+.tileRun {
+  display: grid;
+  gap: var(--space-sm);
+}

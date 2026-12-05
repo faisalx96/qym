@@ -404,7 +404,7 @@ def _normalize_message_content(content: Any) -> str:
         if text_parts:
             return "\n\n".join(text_parts)
         try:
-            return _json.dumps(content, default=str)
+            return _json.dumps(content, ensure_ascii=False, default=str)
         except Exception:
             return str(content)
     if isinstance(content, dict):
@@ -429,7 +429,7 @@ def _normalize_message_content(content: Any) -> str:
             if inner:
                 return inner
         try:
-            return _json.dumps(content, default=str)
+            return _json.dumps(content, ensure_ascii=False, default=str)
         except Exception:
             return str(content)
     return str(content)
@@ -662,7 +662,7 @@ def _extract_tool_calls_from_message(msg: Any) -> List[Tuple[str, str, str]]:
                 args = ""
             else:
                 try:
-                    args = _json.dumps(raw_args, default=str)
+                    args = _json.dumps(raw_args, ensure_ascii=False, default=str)
                 except Exception:
                     args = str(raw_args)
             if tc_id:

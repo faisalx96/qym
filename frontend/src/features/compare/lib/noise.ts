@@ -1,11 +1,13 @@
 /**
- * Noise model for cohort (Sweep) deltas; mirrors `qym.core.reducers.noise_report`
- * (brief 05 §3 Sweep). Under "nothing changed" each item's pass count is
- * Binomial with the pooled pass rate, so the variance of every pass-metric
- * delta follows exactly from the estimator lookup tables; avg@k uses the
- * pooled within-item score variance. No simulation.
+ * Noise model of every change on the compare page. r27 (owner S6, "item by item on both"): Averages and Sweep use ONE
+ * method, the paired one: each item's change (B − A) is one observation, the band is the 95% Student-t interval of
+ * their mean (t with n−1 degrees of freedom), the p-value the two-sided t test (`pairedChange`). For the same two runs
+ * Averages and Sweep therefore show the same band. Sweep's pass metrics (pass@k, pass^k, consistency) take each item's
+ * value on each side (the unbiased estimators below) and pair them; Avg@k pairs each item's mean score. Before r27 the
+ * Sweep mirrored `qym.core.reducers.noise_report` (a pooled binomial variance); that reducer is unchanged.
  */
 import { metricDeltaVerdict, type DeltaVerdict, type MetricDirection } from '@/lib/metrics';
+import { tCritical, tTwoSidedP } from './tdist';
 
 export const Z_95 = 1.959964;
 
@@ -55,34 +57,6 @@ export function binomPmf(n: number, p: number): number[] {
   return pmf;
 }
 
-function lutVariance(lut: number[], pmf: number[]): number {
-  let mean = 0;
-  let second = 0;
-  for (let c = 0; c < lut.length; c += 1) {
-    const w = pmf[c] ?? 0;
-    const f = lut[c] ?? 0;
-    mean += f * w;
-    second += f * f * w;
-  }
-  return Math.max(0, second - mean * mean);
-}
-
-type PassMetric = 'passAtK' | 'passHatK' | 'consistency';
-type Luts = Partial<Record<PassMetric, number[]>>;
-
-function passLuts(n: number, kEff: number): Luts {
-  const luts: Luts = { passAtK: [], passHatK: [] };
-  for (let c = 0; c <= n; c += 1) {
-    luts.passAtK!.push(passAtK(n, c, kEff) ?? 0);
-    luts.passHatK!.push(passHatK(n, c, kEff) ?? 0);
-  }
-  if (n > 1) {
-    luts.consistency = [];
-    for (let c = 0; c <= n; c += 1) luts.consistency.push((2 * Math.max(c, n - c)) / n - 1);
-  }
-  return luts;
-}
-
 export interface NoiseItem {
   leftPasses: boolean[];
   rightPasses: boolean[];
@@ -96,6 +70,8 @@ export interface NoiseStat {
   pValue: number;
   verdict: DeltaVerdict;
   items: number;
+  /** r27: the band is at least the scale ("too few items", `bandOverScale`); the verdict is then within noise. */
+  few?: boolean;
 }
 
 export interface NoiseReport {
@@ -107,83 +83,127 @@ export interface NoiseReport {
   reliability: null;
 }
 
+/** An item's consistency on one side: how far its executions agree on pass or fail (0 = split, 1 = all agree). */
+const consistencyOf = (n: number, c: number) => (2 * Math.max(c, n - c)) / n - 1;
+
 export function computeSweepNoise(
   items: NoiseItem[],
   reportK: number | null,
   direction: MetricDirection = 'maximize',
+  /** The scale of the "too few items" rule: 1 for the Sweep's rates; null leaves the rule to the caller. */
+  scale: number | null = 1,
 ): NoiseReport {
-  const names: PassMetric[] = ['passAtK', 'passHatK', 'consistency'];
-  const sumsL: Record<string, number> = {};
-  const sumsR: Record<string, number> = {};
-  const variances: Record<string, number> = {};
-  const counts: Record<string, number> = {};
-  let avgDfItems = 0;
-
+  const diffs = {
+    passAtK: [] as number[],
+    passHatK: [] as number[],
+    consistency: [] as number[],
+    avgAtK: [] as number[],
+  };
   for (const item of items) {
     const nL = item.leftPasses.length;
     const nR = item.rightPasses.length;
     if (!nL || !nR) continue;
     const cL = item.leftPasses.filter(Boolean).length;
     const cR = item.rightPasses.filter(Boolean).length;
-    const pooled = (cL + cR) / (nL + nR);
-    const lutsL = passLuts(nL, reportK ? Math.min(reportK, nL) : nL);
-    const lutsR = passLuts(nR, reportK ? Math.min(reportK, nR) : nR);
-    const pmfL = binomPmf(nL, pooled);
-    const pmfR = binomPmf(nR, pooled);
-    for (const name of names) {
-      const a = lutsL[name];
-      const b = lutsR[name];
-      if (!a || !b) continue;
-      sumsL[name] = (sumsL[name] ?? 0) + (a[cL] ?? 0);
-      sumsR[name] = (sumsR[name] ?? 0) + (b[cR] ?? 0);
-      counts[name] = (counts[name] ?? 0) + 1;
-      variances[name] = (variances[name] ?? 0) + lutVariance(a, pmfL) + lutVariance(b, pmfR);
-    }
+    const kL = reportK ? Math.min(reportK, nL) : nL;
+    const kR = reportK ? Math.min(reportK, nR) : nR;
+    diffs.passAtK.push((passAtK(nR, cR, kR) ?? 0) - (passAtK(nL, cL, kL) ?? 0));
+    diffs.passHatK.push((passHatK(nR, cR, kR) ?? 0) - (passHatK(nL, cL, kL) ?? 0));
+    if (nL > 1 && nR > 1) diffs.consistency.push(consistencyOf(nR, cR) - consistencyOf(nL, cL));
     if (!item.leftScores.length || !item.rightScores.length) continue;
     const meanL = item.leftScores.reduce((s, v) => s + v, 0) / item.leftScores.length;
     const meanR = item.rightScores.reduce((s, v) => s + v, 0) / item.rightScores.length;
-    sumsL.avgAtK = (sumsL.avgAtK ?? 0) + meanL;
-    sumsR.avgAtK = (sumsR.avgAtK ?? 0) + meanR;
-    counts.avgAtK = (counts.avgAtK ?? 0) + 1;
-    const df = item.leftScores.length + item.rightScores.length - 2;
-    if (df > 0) {
-      avgDfItems += 1;
-      let ss = 0;
-      item.leftScores.forEach((v) => (ss += (v - meanL) ** 2));
-      item.rightScores.forEach((v) => (ss += (v - meanR) ** 2));
-      variances.avgAtK =
-        (variances.avgAtK ?? 0) + (ss / df) * (1 / item.leftScores.length + 1 / item.rightScores.length);
-    }
+    diffs.avgAtK.push(meanR - meanL);
   }
-
-  const stat = (name: string, verdictDirection: MetricDirection): NoiseStat | null => {
-    const nItems = counts[name] ?? 0;
-    if (!nItems) return null;
-    // One score per item per side: the within-item variance is not estimable, so no band rather than a false +/-0.
-    if (name === 'avgAtK' && !avgDfItems) return null;
-    const delta = ((sumsR[name] ?? 0) - (sumsL[name] ?? 0)) / nItems;
-    const sd = Math.sqrt(variances[name] ?? 0) / nItems;
-    const halfWidth = Z_95 * sd;
-    const pValue = sd > 0 ? 2 * (1 - normalCdf(Math.abs(delta) / sd)) : delta === 0 ? 1 : 0;
+  const stat = (list: number[], verdictDirection: MetricDirection): NoiseStat | null => {
+    const c = pairedChange(list, verdictDirection);
+    if (c.mean === null || c.halfWidth === null || c.pValue === null || c.verdict === null) return null;
+    // the one "too few items" rule (as Averages): a band at least the scale says nothing, so no verdict either
+    const few = scale !== null && scale > 0 && 2 * c.halfWidth >= scale;
     return {
-      delta,
-      halfWidth,
-      pValue,
-      verdict: metricDeltaVerdict(delta, halfWidth, verdictDirection),
-      items: nItems,
+      delta: c.mean,
+      halfWidth: c.halfWidth,
+      pValue: c.pValue,
+      verdict: few ? 'within_noise' : c.verdict,
+      items: c.items,
+      ...(few ? { few } : {}),
     };
   };
   return {
-    passAtK: stat('passAtK', 'maximize'),
-    passHatK: stat('passHatK', 'maximize'),
-    avgAtK: stat('avgAtK', direction),
-    consistency: stat('consistency', 'maximize'),
+    passAtK: stat(diffs.passAtK, 'maximize'),
+    passHatK: stat(diffs.passHatK, 'maximize'),
+    avgAtK: stat(diffs.avgAtK, direction),
+    consistency: stat(diffs.consistency, 'maximize'),
     reliability: null,
   };
+}
+
+/** A paired change: the mean of the item changes, its 95% band and p-value, and the verdict. */
+export interface PairedChange {
+  /** The paired items (one change each). */
+  items: number;
+  mean: number | null;
+  /** Null with fewer than two items: one change has no spread to measure. */
+  halfWidth: number | null;
+  pValue: number | null;
+  verdict: DeltaVerdict | null;
+}
+
+/**
+ * The one noise method (r27, owner S6): the item changes (B − A, one per item both sides scored) as a paired sample.
+ * The band is t(0.975, n−1) × sd / √n; the p-value the two-sided paired t test; the verdict follows the direction.
+ * Averages (`compareWithBaseline`) and Sweep (`computeSweepNoise`) both call it.
+ */
+export function pairedChange(diffs: readonly number[], direction: MetricDirection): PairedChange {
+  const n = diffs.length;
+  const mean = n ? diffs.reduce((s, v) => s + v, 0) / n : null;
+  let halfWidth: number | null = null;
+  let pValue: number | null = null;
+  if (n >= 2 && mean !== null) {
+    const variance = diffs.reduce((s, v) => s + (v - mean) ** 2, 0) / (n - 1);
+    const se = Math.sqrt(variance / n);
+    halfWidth = tCritical(n - 1) * se;
+    pValue = se > 0 ? tTwoSidedP(mean / se, n - 1) : mean === 0 ? 1 : 0;
+  }
+  const verdict = mean !== null && halfWidth !== null ? metricDeltaVerdict(mean, halfWidth, direction) : null;
+  return { items: n, mean, halfWidth, pValue, verdict };
 }
 
 /** The glyph of a change (C161): ▲ or ▼ when it is beyond the noise band, ≈ when it is within it. */
 export function changeGlyph(delta: number, beyond: boolean): '▲' | '▼' | '≈' {
   if (!beyond || delta === 0) return '≈';
   return delta > 0 ? '▲' : '▼';
+}
+
+/**
+ * The one wording of a change against its 95% noise band (r26, Sweep and Averages): "beyond noise", or "within noise
+ * (±N)" with the band; a plain note when there are too few items for a band.
+ */
+export function noiseWord(beyond: boolean, band: string | null): string {
+  if (band === null) return 'too few items for a noise band';
+  return beyond ? 'beyond noise' : `within noise (${band})`;
+}
+
+/**
+ * True when a 95% band says nothing: the interval (2 × half-width) is at least the metric's scale (r26: four items gave
+ * ±152.3 pts on a 0–100 scale; r27 makes the rule the same for every metric). The scale of a score, percentage or
+ * boolean metric is 1 (100 pts). A numeric metric (a count, a latency) has no declared range, so its scale is the
+ * spread of the item values the change compares (`span`, max − min); with no spread the rule does not apply.
+ */
+export function bandOverScale(halfWidth: number, type: string, span: number | null = null): boolean {
+  const scale = type === 'numeric' ? span : 1;
+  return scale !== null && scale > 0 && 2 * halfWidth >= scale;
+}
+
+/** The muted text in place of a band wider than the scale, and its title. */
+export const FEW_ITEMS = 'too few items';
+export const fewItemsTitle = (items: number) => `${items} items are too few for a noise band.`;
+
+/**
+ * The mark of a change in the category cards and table: ▲ or ▼ beyond the 95% noise band, none within it (the muted
+ * colour and the title carry "within noise"; a "≈" next to a large number reads as "about").
+ */
+export function changeMark(delta: number, beyond: boolean): '▲' | '▼' | '' {
+  const glyph = changeGlyph(delta, beyond);
+  return glyph === '≈' ? '' : glyph;
 }

@@ -50,6 +50,39 @@ def pass_revision(run: Run) -> int:
     return value if type(value) is int and value >= 0 else 0
 
 
+def completed_pass_numbers(metadata: Any) -> set[int]:
+    """The passes whose own ``pass_completed`` event arrived, in any order.
+
+    A pass can complete before an earlier one: when its tasks all fail, none of
+    its items waits for metrics, while the earlier pass is still being scored.
+    ``completed_passes`` keeps each one; a run ingested before that key existed
+    has only ``last_completed_pass`` (every pass up to it).
+    """
+    md = metadata if isinstance(metadata, dict) else {}
+    try:
+        last = int(md.get("last_completed_pass") or 0)
+    except (TypeError, ValueError):
+        last = 0
+    done = set(range(1, last + 1))
+    raw = md.get("completed_passes")
+    for value in raw if isinstance(raw, list) else []:
+        try:
+            number = int(value)
+        except (TypeError, ValueError):
+            continue
+        if number >= 1:
+            done.add(number)
+    return done
+
+
+def leading_completed_passes(done: Any) -> int:
+    """How many passes from pass 1 on are completed with no gap (``last_completed_pass``)."""
+    count = 0
+    while count + 1 in done:
+        count += 1
+    return count
+
+
 def pass_revision_matches(run: Run, expected: Any) -> bool:
     current = pass_revision(run)
     # Older clients may omit the token until pass numbers have changed.
@@ -671,6 +704,8 @@ def delete_repeat_pass(
     run.run_config = run_config
     run_metadata = dict(run.run_metadata) if isinstance(run.run_metadata, dict) else {}
     run_metadata["samples"] = new_samples
+    # Pass numbers have shifted: the completed passes are last_completed's.
+    run_metadata.pop("completed_passes", None)
     if last_completed is not None:
         run_metadata["last_completed_pass"] = last_completed
     else:

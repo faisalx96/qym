@@ -8,6 +8,7 @@ import {
   deltaKind,
   formatDelta,
   formatBand,
+  latencyChange,
 } from '../baseline';
 import { computeComparisonStats, statRates } from '../stats';
 import { metricCtx } from '../scoring';
@@ -158,6 +159,17 @@ describe('baseline paired stats', () => {
     expect(formatDelta(0.175, 'score')).toBe('+17.5 pts');
     expect(formatDelta(-0.15, 'score')).toBe('−15.0 pts');
     expect(formatBand(0.155, 'score')).toBe('±15.5');
+  });
+
+  it('r7: a change that rounds to zero has no sign; latency says its direction in a word', () => {
+    expect(formatDelta(-0.0004, 'score')).toBe('0.0 pts');
+    expect(formatDelta(0.0004, 'score')).toBe('0.0 pts');
+    expect(formatDelta(-0.0001, 'numeric')).toBe('0.000');
+    expect(formatDelta(-0.12, 'numeric')).toBe('−0.120');
+    expect(latencyChange(-0.93)).toEqual({ text: '93% faster', verdict: 'faster' });
+    expect(latencyChange(0.12)).toEqual({ text: '12% slower', verdict: 'slower' });
+    expect(latencyChange(0.02).verdict).toBe('flat');
+    expect(latencyChange(0.001).text).toBe('0%');
   });
 });
 

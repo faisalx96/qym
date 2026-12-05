@@ -105,7 +105,8 @@ export function useLiveRun(runId: string, payload: RunPayload | undefined): Live
         reloading.current = false;
       }
       if (again) {
-        void qc.invalidateQueries({ queryKey: runKeys.stepLatency(runId, null) });
+        // Every step-latency read of the run: the whole run, each pass and each filtered read.
+        void qc.invalidateQueries({ queryKey: ['run', runId, 'step-latency'] });
         void qc.invalidateQueries({ queryKey: runKeys.reviewHistory(runId) });
         void qc.invalidateQueries({ queryKey: runKeys.passes(runId) });
       }

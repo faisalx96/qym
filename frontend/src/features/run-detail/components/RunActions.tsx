@@ -1,6 +1,6 @@
 /**
- * Run header actions (review group R4, owner notes Nov 1): "Compare with reference" (accent) and one neutral
- * "Actions" menu that holds the review action for the viewer's role, Export HTML, Transfer ownership and Delete,
+ * Run header actions (review group R4, owner notes Nov 1): the Compare menu (round 27, D5b: CompareMenu) and one
+ * neutral "Actions" menu that holds the review action for the viewer's role, Export HTML, Transfer ownership and Delete,
  * each with its action tile as in the runs-list row menu; the review log behind the hero's "History N" button (C027,
  * C055); and the reject comment under the run name (C047). The dialogs are the runs list's own (RunDialogs).
  */
@@ -8,7 +8,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { projectPath } from '@/app/routes';
-import { useRunsPage } from '@/api/dashboard';
 import type { RunRow } from '@/api/dashboardTypes';
 import { runKeys, useReviewHistoryQuery } from '@/api/runs';
 import { useAuth, useProjectContext } from '@/features/shell';
@@ -22,43 +21,17 @@ import {
   CountTile,
   DropdownMenu,
   Icon,
-  LinkButton,
   Popover,
   useToast,
   type MenuItemSpec,
 } from '@/ui';
 import { exportRunHtml } from '../lib/exportRun';
-import {
-  analyzerHref,
-  compareWithReferenceUrl,
-  pickReferenceRun,
-  runActionItems,
-  type RunActionId,
-} from '../lib/runActions';
+import { analyzerHref, runActionItems, type RunActionId } from '../lib/runActions';
 import { useRunPage } from '../RunContext';
 import type { Run } from '../types';
+import { CompareMenu } from './CompareMenu';
 import { ReviewLogList, who } from './RunPanels';
 import styles from './RunHero.module.css';
-
-/** The dataset filter value the runs list uses (name, or name␟version). */
-function datasetValue(run: Run): string {
-  const name = run.dataset_name ?? '';
-  return name && run.dataset_version ? `${name}␟${run.dataset_version}` : name;
-}
-
-/** The runs of the same task and dataset, for the reference rule (C034). */
-function useReference(run: Run, slug: string) {
-  const dataset = datasetValue(run);
-  const page = useRunsPage(
-    {
-      project_slug: slug,
-      filters: { tasks: run.task_name ? [run.task_name] : [], ...(dataset ? { datasets: [dataset] } : {}) },
-      limit: 50,
-    },
-    { enabled: !!slug && !!run.task_name, keepPrevious: false },
-  );
-  return pickReferenceRun(page.data?.rows ?? [], run);
-}
 
 export function RunHeaderActions({ run, slug }: { run: Run; slug: string }) {
   const { project, readOnly, canManage, isAdmin } = useProjectContext();
@@ -69,7 +42,6 @@ export function RunHeaderActions({ run, slug }: { run: Run; slug: string }) {
   const queryClient = useQueryClient();
   const [dialog, setDialog] = useState<DialogState>(null);
   const [exporting, setExporting] = useState(false);
-  const reference = useReference(run, slug);
   const { model, api, basePath } = useRunPage();
   const row = {
     run_id: run.run_id,
@@ -144,28 +116,7 @@ export function RunHeaderActions({ run, slug }: { run: Run; slug: string }) {
   return (
     <>
       <BookmarkButton runId={run.run_id} runName={run.external_run_id || run.run_name || run.run_id} />
-      {reference ? (
-        <LinkButton
-          variant="accent"
-          size="sm"
-          href={compareWithReferenceUrl(
-            projectPath(run.project?.slug ?? '', 'compare'),
-            reference,
-            run.run_id,
-          )}
-          icon={<Icon name="split" size={12} />}
-          title={`Compare with ${reference.name} (${
-            reference.kind === 'approved'
-              ? 'the latest approved run'
-              : reference.kind === 'official'
-                ? 'the latest official run'
-                : 'the previous run'
-          } of this task and dataset)`}
-          data-testid="compare-with-reference"
-        >
-          Compare with reference
-        </LinkButton>
-      ) : null}
+      <CompareMenu run={run} slug={slug} />
       <DropdownMenu
         label="Run actions"
         trigger={

@@ -6,6 +6,7 @@ import { useMemo } from 'react';
 import { useCompare } from '../../CompareContext';
 import type { SweepItem } from '../../lib/cohort';
 import type { FilteredItem } from '../../lib/filters';
+import { inDisplayOrder } from '../../lib/order';
 import { itemOutcomes } from '../../lib/scoring';
 import { ComparePane } from '../items/pane/ComparePane';
 import { useItemsUi } from '../items/ItemsUi';
@@ -49,7 +50,7 @@ export function useSweepOpen(items: SweepItem[]): { id: string | null; at: numbe
 
 /** The pane of the item opened last in the Sweep table. It shows nothing when no item is open. */
 export function SweepPaneHost({ items, sides }: { items: SweepItem[]; sides: SweepSide[] }) {
-  const { model, ctx, cohorts } = useCompare();
+  const { model, ctx, cohorts, order } = useCompare();
   const { at } = useSweepOpen(items);
   // The pane steps through this list: the Sweep table, as filtered and sorted. The Sweep table turns its own pages
   // (SweepView), so the pane does not turn the page of the compare list (`list` on ComparePane).
@@ -63,12 +64,10 @@ export function SweepPaneHost({ items, sides }: { items: SweepItem[]; sides: Swe
   );
   const item = at < 0 ? undefined : items[at];
   if (!item) return null;
+  // r26 (D9): a side's tile takes its first run's colour in display order (lib/cohortAverages `SideInfo.index`)
   const firstRunOf = (letter: 'A' | 'B') => {
     const refs = letter === 'A' ? cohorts?.left : cohorts?.right;
-    return Math.max(
-      0,
-      model.runs.findIndex((r) => refs?.includes(r.ref)),
-    );
+    return inDisplayOrder(model.runs, order).find(({ item: r }) => refs?.includes(r.ref))?.index ?? 0;
   };
   return (
     <ComparePane

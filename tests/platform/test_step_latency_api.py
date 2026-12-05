@@ -710,3 +710,149 @@ def test_an_outsider_gets_no_cached_body(client, session_factory):
         headers={**_headers("other@example.com"), "If-None-Match": first.headers["etag"]},
     )
     assert denied.status_code == 403
+
+
+# The run page's filter (POST): the step timings of the kept items' traces only.
+
+FILTERED = "/api/runs/step-latency"
+
+
+def _seed_second_item(session: Session, run_id: str = "run-1", trace: str = "trace-b") -> None:
+    """Add item-2 (pass 1) with its own trace and one slow tool span."""
+    session.add(RunItemAttempt(
+        run_id=run_id, item_id="item-2", pass_number=1, attempt_number=1,
+        status="COMPLETED", trace_id=trace, is_last_attempt=True,
+    ))
+    session.add_all([
+        _span(run_id, "b-root", "eval-item", dur=5000.0, trace=trace),
+        _span(run_id, "b-task", "chat_task", parent="b-root", dur=4800.0, trace=trace),
+        _span(run_id, "b-s1", "retrieve_docs", parent="b-task", dur=4000.0,
+              trace=trace, attrs=_tool_attrs("retrieve_docs")),
+    ])
+    session.commit()
+
+
+def _post(client, body, email="owner@example.com"):
+    return client.post(FILTERED, json=body, headers=_headers(email))
+
+
+def _steps(payload):
+    return {(g["phase"], g["step_type"]): g for g in payload["groups"]}
+
+
+def test_filtered_step_latency_keeps_only_the_kept_items_traces(client, session_factory):
+    with session_factory() as session:
+        _seed(session)
+        _seed_second_item(session)
+    whole = client.get("/api/runs/step-latency?run_ids=run-1&rollup=site",
+                       headers=_headers("owner@example.com")).json()
+    assert whole["trace_count"] == 2 and "item_count" not in whole
+    assert ("task", "retrieve_docs") in _steps(whole)
+
+    only_b = _post(client, {"run_id": "run-1", "item_ids": ["item-2"]})
+    assert only_b.status_code == 200
+    payload = only_b.json()
+    assert payload["trace_count"] == 1 and payload["item_count"] == 1
+    assert set(_steps(payload)) == {("task", "retrieve_docs")}
+    assert payload["tree"]["in_traces"] == 1
+    assert {k["kind"] for k in payload["kinds"]} == {g["kind"] for g in payload["groups"]}
+
+    only_a = _post(client, {"run_id": "run-1", "item_ids": ["item-1", "item-1"]}).json()
+    assert only_a["trace_count"] == 1 and only_a["item_count"] == 1  # ids are deduplicated
+    assert ("task", "retrieve_docs") not in _steps(only_a)
+    assert _steps(only_a)[("task", "sql_execute")]["n"] == 2
+
+    both = _post(client, {"run_id": "run-1", "item_ids": ["item-1", "item-2"]}).json()
+    assert both["groups"] == whole["groups"] and both["item_count"] == 2
+
+
+def test_filtered_step_latency_follows_the_pass(client, session_factory):
+    with session_factory() as session:
+        _seed(session)
+        _seed_second_pass(session)
+        _seed_second_item(session)
+    pass_two = _post(client, {"run_id": "run-1", "item_ids": ["item-1"], "pass_number": 2}).json()
+    assert pass_two["trace_count"] == 1
+    assert _steps(pass_two)[("task", "sql_execute")]["mean_ms"] == pytest.approx(800.0)
+    # item-2 has no pass-2 attempt: nothing is kept.
+    none = _post(client, {"run_id": "run-1", "item_ids": ["item-2"], "pass_number": 2}).json()
+    assert none["trace_count"] == 0 and none["groups"] == []
+    pass_one = _post(client, {"run_id": "run-1", "item_ids": ["item-1"], "pass_number": 1}).json()
+    assert _steps(pass_one)[("task", "sql_execute")]["max_ms"] == 300.0
+
+
+def test_filtered_step_latency_reads_the_item_row_trace_of_a_run_without_attempts(client, session_factory):
+    """A run that sent no attempt events keeps each item's trace on its item row (the trace drawer reads it there)."""
+    from qym_platform.db.models import RunItem
+
+    with session_factory() as session:
+        _seed(session)
+        _seed_second_item(session)
+        session.query(RunItemAttempt).delete()
+        session.add_all([
+            RunItem(run_id="run-1", item_id="item-1", index=0, input={}, trace_id="trace-1"),
+            RunItem(run_id="run-1", item_id="item-2", index=1, input={}, trace_id="trace-b"),
+        ])
+        session.commit()
+    payload = _post(client, {"run_id": "run-1", "item_ids": ["item-2"]}).json()
+    assert payload["trace_count"] == 1
+    assert set(_steps(payload)) == {("task", "retrieve_docs")}
+    # The pass scope reads attempts only, as the unfiltered pass scope does.
+    assert _post(client, {"run_id": "run-1", "item_ids": ["item-2"], "pass_number": 1}).json()["trace_count"] == 0
+
+
+def test_filtered_step_latency_with_unknown_or_no_items_is_empty(client, session_factory):
+    with session_factory() as session:
+        _seed(session)
+    for ids in (["no-such-item"], []):
+        response = _post(client, {"run_id": "run-1", "item_ids": ids})
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["trace_count"] == 0 and payload["groups"] == []
+        assert payload["item_count"] == len(ids)
+
+
+def test_filtered_step_latency_keeps_the_access_checks(client, session_factory):
+    with session_factory() as session:
+        _seed(session)
+    body = {"run_id": "run-1", "item_ids": ["item-1"]}
+    assert _post(client, body, email="other@example.com").status_code == 403
+    assert _post(client, {"run_id": "nope", "item_ids": ["item-1"]}).status_code == 404
+    for bad in (
+        {"item_ids": ["item-1"]},
+        {"run_id": "run-1"},
+        {"run_id": "run-1,run-2", "item_ids": []},
+        {"run_id": "run-1::pass1", "item_ids": []},
+        {"run_id": "run-1", "item_ids": "item-1"},
+        {"run_id": "run-1", "item_ids": [1]},
+        {"run_id": "run-1", "item_ids": [], "pass_number": 0},
+        {"run_id": "run-1", "item_ids": [], "rollup": "nope"},
+    ):
+        assert _post(client, bad).status_code == 422, bad
+
+
+def test_filtered_step_latency_with_many_traces_reads_the_scope(client, session_factory, monkeypatch):
+    import qym_platform.api.step_latency as step_latency
+
+    with session_factory() as session:
+        _seed(session)
+        _seed_second_item(session)
+    small = _post(client, {"run_id": "run-1", "item_ids": ["item-2"]}).json()
+    monkeypatch.setattr(step_latency, "MAX_ITEM_TRACE_PARAMS", 0)
+    large = _post(client, {"run_id": "run-1", "item_ids": ["item-2"]}).json()
+    assert large == small
+
+
+def test_filtered_step_latency_csv_and_no_stored_summary(client, session_factory):
+    with session_factory() as session:
+        _seed(session)
+        _seed_second_item(session)
+    response = _post(client, {"run_id": "run-1", "item_ids": ["item-2"],
+                              "format": "csv", "level": "spans"})
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/csv")
+    rows = response.text.strip().splitlines()
+    assert len(rows) == 2 and "retrieve_docs" in rows[1]
+    sites = _post(client, {"run_id": "run-1", "item_ids": ["item-2"], "format": "csv"}).text
+    assert "sql_execute" not in sites and "retrieve_docs" in sites
+    assert _stored(session_factory) == []  # a filtered read is never stored

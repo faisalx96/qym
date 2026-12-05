@@ -41,55 +41,63 @@ test('K6 (C154): Metric and the pass slider sit in the sticky nav, not in the Ov
   await expect.poll(() => urlParams(page).getAll('thr')).toEqual(['quality:0.6']);
 });
 
-test('C-ov-2/3: the stat grid is 8 / 4 / 2 columns with 1 px gaps drawn by the grid', async ({ page }) => {
+test('C-ov-2/3 (r23): the stat strip is the run page StatTiles: 8 / 4 / 2 framed tiles per row', async ({
+  page,
+}) => {
+  // r23 (owner: "this section is different from the run details"): the shared StatTiles, not the old 1 px grid
+  const tiles = () => part(page, 'stat-grid').getByRole('listitem');
   for (const [w, h, perRow, boxW] of [
-    [1440, 76, 8, 144], // box 148 before the section panel (owner decision H6)
-    [1024, 151, 4, null],
-    [390, 301, 2, null],
+    [1440, 76, 8, 140],
+    [1024, 160, 4, null],
+    [390, 327, 2, null],
   ] as const) {
     await openCompare(page, s.four, w);
     const grid = part(page, 'stat-grid');
-    within((await box(grid)).h, h, 2, `grid height at ${w}`);
-    const tops = await part(page, 'stat-box').evaluateAll((els) =>
-      els.map((e) => Math.round(e.getBoundingClientRect().y)),
-    );
+    within((await box(grid)).h, h, 3, `grid height at ${w}`);
+    const tops = await tiles().evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().y)));
     expect(tops.filter((t) => t === tops[0]).length).toBe(perRow);
-    if (boxW) within((await box(part(page, 'stat-box').first())).w, boxW, 2, 'box width');
-    within((await box(part(page, 'stat-box').first())).h, 74, 2, 'box height');
-    const borders = await part(page, 'stat-box')
+    if (boxW) within((await box(tiles().first())).w, boxW, 3, 'tile width');
+    within((await box(tiles().first())).h, 76, 2, 'tile height');
+    const border = await tiles()
       .first()
       .evaluate((e) => getComputedStyle(e).borderTopWidth);
-    expect(borders).toBe('0px');
+    expect(border).toBe('1px');
   }
   await openCompare(page, s.four, 1440);
-  const boxes = part(page, 'stat-box');
-  const label = await boxes
+  const label = await tiles()
     .first()
-    .locator('span')
+    .locator('[data-part="label"]')
+    .evaluate((e) => ({ t: getComputedStyle(e).textTransform, w: getComputedStyle(e).fontWeight }));
+  expect(label.t).toBe('uppercase');
+  expect(Number(label.w)).toBe(650);
+  const value = await tiles()
     .first()
-    .evaluate((e) => ({ size: getComputedStyle(e).fontSize, weight: getComputedStyle(e).fontWeight }));
-  expect(label.size).toBe('11px');
-  expect(Number(label.weight)).toBe(600);
-  const value = await boxes
-    .first()
-    .locator('b')
+    .locator('[data-part="value"]')
     .evaluate((e) => ({ f: getComputedStyle(e).fontFamily, w: getComputedStyle(e).fontWeight }));
   expect(value.f).toMatch(/mono/i);
-  expect(Number(value.w)).toBe(650);
-  // Pass@4 carries a help marker; the Errors value is red text
-  await expect(boxes.first().getByRole('button')).toHaveCount(1);
-  const colours = await boxes.evaluateAll((els) =>
-    els.map((e) => getComputedStyle(e.querySelector('b')!).color),
+  expect(Number(value.w)).toBe(700);
+  // every tile carries a help marker; the Errors value is red above 0, Avg latency neutral
+  for (const t of await tiles().all())
+    await expect(t.getByRole('button', { name: /^Explain / })).toHaveCount(1);
+  const values = await tiles().evaluateAll((els) =>
+    els.map((e) => {
+      const v = e.querySelector('[data-part="value"]')!;
+      return { danger: v.hasAttribute('data-danger'), text: v.textContent ?? '' };
+    }),
   );
-  expect(colours[7]).not.toBe(colours[6]); // Errors vs Avg latency (primary)
+  expect(values[7]!.danger).toBe(Number(values[7]!.text) > 0);
+  expect(values[6]!.danger).toBe(false);
 });
 
-test('C-ov-4: the winner bar is 28 high, proportional, named and clickable; the legend lists every run and Ties', async ({
+test('C-ov-4: the winner bar fills its card (36 to 96 high), proportional, named and clickable; the legend lists every run and Ties', async ({
   page,
 }) => {
   await openCompare(page, s.four, 1440);
   const bar = part(page, 'winner-bar');
-  within((await box(bar)).h, 28, 1, 'winner bar');
+  // r26 (D3 follow-up): the bar grows with the card that the chart card stretches, between 36 and 96 px
+  const barH = (await box(bar)).h;
+  expect(barH).toBeGreaterThanOrEqual(36);
+  expect(barH).toBeLessThanOrEqual(96);
   const segs = bar.getByRole('button');
   const n = await segs.count();
   expect(n).toBeGreaterThanOrEqual(2);
@@ -115,7 +123,9 @@ test('C-ov-4: the winner bar is 28 high, proportional, named and clickable; the 
   const legend = part(page, 'winner-legend');
   await expect(legend.locator('li')).toHaveCount(5); // 4 runs + Ties
   await expect(legend).toContainText('Ties');
-  within((await box(legend)).h, 18, 2, 'legend at 4 runs, one line');
+  // r26 (D3 note): a horizontal legend, one entry per run (tag, wins, share), then Ties last
+  await expect(legend.locator('li').last()).toContainText('Ties');
+  await expect(legend.locator('li').first()).toContainText('%');
   const cut = await legend.evaluate((e) => e.scrollWidth > e.clientWidth + 1);
   expect(cut).toBe(false);
   // click: filters by winner
@@ -127,40 +137,42 @@ test('C-ov-4: the winner bar is 28 high, proportional, named and clickable; the 
   await expect(part(page, 'baseline-delta-banner')).toContainText('won');
 });
 
-test('C-ov-4: with 8 runs the legend is at most two lines and nothing is clipped', async ({ page }) => {
+test('C-ov-4: with 8 runs the legend lists every run and Ties, and nothing is clipped', async ({ page }) => {
   await openCompare(page, s.eight, 1440);
   const legend = part(page, 'winner-legend');
-  expect((await box(legend)).h).toBeLessThanOrEqual(42);
   expect(await legend.evaluate((e) => e.scrollWidth > e.clientWidth + 1)).toBe(false);
   await expect(legend.locator('li')).toHaveCount(9);
 });
 
-test('C-ov-5: the distribution bar is one 32 px stacked bar, a segment per count, clicking filters by pass count', async ({
+test('C-ov-5: correct per item is the run page Pass distribution: a column per count, one number each, clicking filters by pass count', async ({
   page,
 }) => {
   await openCompare(page, s.four, 1440);
-  const bar = part(page, 'distribution-bar');
-  within((await box(bar)).h, 32, 1, 'distribution bar');
-  const segs = bar.getByRole('button');
-  expect(await segs.count()).toBeGreaterThanOrEqual(2);
-  const first = segs.first();
+  // r18 (owner note 4): the run page's BarColumns in a ChartCard, one column per k = 0..4, the count above the bar
+  const plot = part(page, 'distribution-bar');
+  await expect(plot.locator('[data-correct]')).toHaveCount(5);
+  await expect(part(page, 'distribution-legend')).toHaveCount(0);
+  const first = plot
+    .getByRole('button', { name: /^Correct in \d of 4 runs: [1-9]\d* items?, filter the items$/ })
+    .first();
   const label = (await first.getAttribute('aria-label')) ?? '';
-  const m = /^(\d+) items with (\d) of 4 runs correct/.exec(label)!;
-  await expect(first).toContainText(m[2]!);
-  await expect(first).toContainText(m[1]!);
+  const m = /^Correct in (\d) of 4 runs: (\d+) items?/.exec(label)!;
+  await expect(first.locator('[data-part="count"]')).toHaveAttribute('data-text', m[2]!);
   await first.click();
-  await expectShown(page, Number(m[1]));
+  await expectShown(page, Number(m[2]));
   await expect(first).toHaveAttribute('aria-pressed', 'true');
-  await expect(part(page, 'baseline-delta-banner')).toContainText(`Passing runs = ${m[2]} of 4`);
-  // the old histogram is gone
+  await expect(part(page, 'baseline-delta-banner')).toContainText(`Passing runs = ${m[1]} of 4`);
+  // the old stacked bar and histogram are gone
   await expect(
-    part(page, 'section-overview').getByRole('button', { name: /items with \d of 4 runs correct; filter$/ }),
-  ).toHaveCount(await segs.count());
+    part(page, 'section-overview').getByRole('button', { name: /^\d of 4 runs correct: \d+ items?/ }),
+  ).toHaveCount(0);
 });
 
-test('C-ov-6: the overview section is at most 410 high at 1440 with 4 runs', async ({ page }) => {
+test('C-ov-6: the overview section is at most 450 high at 1440 with 4 runs', async ({ page }) => {
   await openCompare(page, s.four, 1440);
-  expect((await box(part(page, 'section-overview'))).h).toBeLessThanOrEqual(410); // amended from 400: +14 for the section panel (owner decision H6), measured 406
+  // amended from 410 (round 25): the winner legend is a list, a 32px row per run and Ties (5 rows), measured 443.3
+  // on a seeded 4-run compare
+  expect((await box(part(page, 'section-overview'))).h).toBeLessThanOrEqual(450);
 });
 
 test('C-kbd-2: winner and distribution segments activate on Enter and Space', async ({ page }) => {

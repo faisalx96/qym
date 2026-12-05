@@ -1,0 +1,288 @@
+/* Round 26 (MOCK2) mocks: the Compare entries of the run page (D5), the Runs section of the compare view (D4) and the
+   Status of a repeated item (D7). Tokens only. The frames put each part at its live place and width (the 2576 px
+   viewport less the 200 px sidebar). The parts marked "recipe" are what would move into the components. */
+
+.page {
+  min-block-size: 100dvh;
+  box-sizing: border-box;
+  padding: var(--space-lg) 20px var(--space-xl) 212px;
+  background: var(--bg-void);
+}
+
+.column {
+  display: grid;
+  gap: var(--space-md);
+  inline-size: 2344px;
+}
+
+.heroPage {
+  min-block-size: 100dvh;
+  box-sizing: border-box;
+  inline-size: 2576px;
+  padding: 70px 20px 0 212px;
+  background: var(--bg-void);
+}
+
+.stack {
+  display: grid;
+  gap: var(--space-md);
+  min-width: 0;
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.danger {
+  color: var(--error-text);
+  font-weight: 650;
+}
+
+/* D5-1: a neutral split button, the same height as Actions; the two parts share one edge */
+.split {
+  display: inline-flex;
+  align-items: center;
+}
+
+.split > :first-child {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.split > :last-child {
+  margin-inline-start: -1px;
+  padding-inline: var(--space-xs);
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+
+/* D5-3 / D5-4: the dialog alone; the picture script lays it over the live run page */
+.stage {
+  min-block-size: 100dvh;
+}
+
+/* recipe (pickers): Baseline and the guidance on the start, Cancel and the primary button on the end */
+.footer {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-md);
+  min-inline-size: 0;
+}
+
+.footerEnd {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-inline-start: auto;
+}
+
+.pickerBody {
+  display: grid;
+  gap: var(--space-md);
+  min-inline-size: 0;
+}
+
+.pickerBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.nameCell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-inline-size: 0;
+}
+
+/* D7: the toolbar of today's Items section */
+.toolbar,
+.toolbar[data-row] {
+  display: flex;
+  flex-direction: row;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+
+.end {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-inline-start: auto;
+}
+
+/* recipe (D7-C): the word, then one short segment per pass, in pass order */
+.statusC {
+  display: inline-grid;
+  grid-template-columns: 3rem auto;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.statusC > :first-child {
+  justify-self: start;
+}
+
+.strip {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 6px;
+  gap: 2px;
+  block-size: 14px;
+}
+
+.seg {
+  border-radius: 1px;
+  background: var(--success);
+}
+
+.seg[data-kind='f'] {
+  background: var(--error);
+}
+
+.seg[data-kind='e'] {
+  background: var(--warning);
+}
+
+/* recipe (D4): one quiet line for what every card shares, then rows of equal cards that fill the width */
+.shared {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-xs) var(--space-lg);
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-sm);
+}
+
+.sharedLead {
+  color: var(--text-muted);
+}
+
+.inlineFact {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+  color: var(--text-secondary);
+  font-size: var(--font-sm);
+  font-weight: 400;
+}
+
+.factLabel {
+  color: var(--text-muted);
+}
+
+.cardRow {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  gap: var(--space-md);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* the content of one ui/Card: the head over the counts (D) or the cells (E) */
+.tile {
+  display: grid;
+  align-content: start;
+  gap: var(--space-md);
+  min-inline-size: 0;
+}
+
+.cardHead {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-sm) var(--space-md);
+}
+
+/* the name, then only the facts that differ between the cards (the model; the start time when it differs) */
+.cardName {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-md);
+  min-inline-size: 0;
+  font-size: var(--font-md);
+  font-weight: 650;
+}
+
+.cardEnd {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+/* the menu slot keeps its width on the baseline card, so every status lines up */
+.menuSlot {
+  display: inline-flex;
+  min-inline-size: 28px;
+}
+
+/* recipe (D4-E): one cell per measure, the value over its change; 4 across a wide card, 2 x 2 on a narrow one */
+.tile:has(.cells) {
+  container-type: inline-size;
+}
+
+.cells {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-md);
+  margin: 0;
+  padding-block-start: var(--space-md);
+  border-block-start: 1px solid var(--border-subtle);
+}
+
+.cell {
+  display: grid;
+  align-content: start;
+  gap: var(--space-xs);
+  min-inline-size: 0;
+}
+
+.cellLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  color: var(--text-muted);
+  font-size: var(--font-sm);
+}
+
+.cellValue {
+  margin: 0;
+  font-size: var(--font-lg);
+  font-weight: 700;
+}
+
+.cellSub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-sm);
+  min-block-size: 24px;
+  margin: 0;
+  font-size: var(--font-sm);
+}
+
+/* one row when every cell gets about 11rem: 3 cells from 33rem, 4 cells from 44rem */
+@container (min-width: 33rem) {
+  .cells[data-count='3'] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container (min-width: 44rem) {
+  .cells[data-count='4'] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

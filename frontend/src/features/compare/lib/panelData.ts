@@ -17,6 +17,10 @@ export interface ColumnRow {
   metrics: Record<string, MetricCellData>;
   latency: number | null;
   latencyRel: number | null;
+  /** r27 (owner S7): the paired change of the item latencies (ms) against the reference, lower is better. */
+  latencyDelta: BaselineStats | null;
+  /** The reference's average latency (ms): the base of the relative latency change and its band. */
+  latencyBase: number | null;
   taskErrors: number;
   metricErrors: number;
 }
@@ -83,6 +87,15 @@ export function buildColumnRows(
       metrics,
       latency: l,
       latencyRel: !isBaseline && l !== null && baseLat ? (l - baseLat) / baseLat : null,
+      latencyDelta: isBaseline
+        ? null
+        : compareWithBaseline(
+            lat.get(column.key) ?? new Map(),
+            lat.get(baseline.key) ?? new Map(),
+            { direction: 'minimize' },
+            itemIds,
+          ),
+      latencyBase: baseLat,
       taskErrors: task,
       metricErrors: scorer,
     };
@@ -103,12 +116,120 @@ export interface TraceRow {
 const finite = (v: unknown): v is number => v != null && Number.isFinite(Number(v));
 const positive = (v: unknown) => finite(v) && Number(v) > 0;
 
+type RowTrace = Record<string, unknown>;
+
+/** Sum of value × weight over sum of weight, over the items that carry the value; null when none does. */
+function weightedMean(items: RowTrace[], key: string, weightKey: string | null): number | null {
+  let sum = 0;
+  let weight = 0;
+  for (const t of items) {
+    const v = t[key];
+    if (!finite(v)) continue;
+    const w = weightKey && finite(t[weightKey]) && Number(t[weightKey]) > 0 ? Number(t[weightKey]) : 1;
+    sum += Number(v) * w;
+    weight += w;
+  }
+  return weight ? sum / weight : null;
+}
+
+/**
+ * D13-A (round 26): a run's trace statistics over some of its items, from the items' own trace stats, with the
+ * server's rules (`_build_run_trace_stats`): tokens and calls are means over the traced items; tool success is
+ * 1 − tool errors / tool attempts; LLM and tool latency weigh each item by its calls, an agent span by its count.
+ * A pass column reads its items' whole-run trace stats (`traceByItem`): the passes of a repeat run share their trace
+ * figures. Null when none of the items has trace stats.
+ */
+export function itemsTraceStats(
+  model: CompareModel,
+  runIdx: number,
+  itemIds: readonly string[],
+): RowTrace | null {
+  const run = model.runs[runIdx];
+  if (!run) return null;
+  const items: RowTrace[] = [];
+  for (const id of itemIds) {
+    const t = itemTrace(run, id);
+    if (t && typeof t === 'object') items.push(t as RowTrace);
+  }
+  if (!items.length) return null;
+  const n = items.length;
+  const sum = (key: string) => items.reduce((a, t) => a + (finite(t[key]) ? Number(t[key]) : 0), 0);
+  const attempts = sum('tool_calls') + sum('malformed_tool_calls');
+  const spans = new Map<string, { total: number; count: number }>();
+  for (const t of items) {
+    const list = Array.isArray(t.outer_scope_parent_spans)
+      ? (t.outer_scope_parent_spans as Array<{ name?: string; avg_ms?: unknown; count?: unknown }>)
+      : [];
+    for (const sp of list) {
+      if (!sp?.name || !finite(sp.avg_ms)) continue;
+      const count = finite(sp.count) && Number(sp.count) > 0 ? Number(sp.count) : 1;
+      const cur = spans.get(sp.name) ?? { total: 0, count: 0 };
+      cur.total += Number(sp.avg_ms) * count;
+      cur.count += count;
+      spans.set(sp.name, cur);
+    }
+  }
+  return {
+    has_spans: true,
+    avg_tokens: sum('tokens') / n,
+    avg_llm_calls: sum('llm_calls') / n,
+    avg_tool_calls: sum('tool_calls') / n,
+    tool_success_rate: attempts > 0 ? 1 - sum('tool_errors') / attempts : null,
+    avg_llm_ms: weightedMean(items, 'avg_llm_ms', 'llm_calls'),
+    avg_tool_ms: weightedMean(items, 'avg_tool_ms', 'tool_calls'),
+    avg_retriever_ms: weightedMean(items, 'avg_retriever_ms', null),
+    avg_evaluator_ms: weightedMean(items, 'avg_evaluator_ms', null),
+    avg_top_level_chain_ms: weightedMean(items, 'avg_top_level_chain_ms', null),
+    outer_scope_parent_spans: [...spans].map(([name, s]) => ({
+      name,
+      avg_ms: s.total / s.count,
+      count: s.count,
+    })),
+  };
+}
+
+/**
+ * The items of the compared runs carry their own trace stats, so the Trace statistics can follow the Items filter.
+ * When none does (an older run), the section keeps the run-level figures and says nothing about the filter.
+ */
+export function traceFollowsFilter(model: CompareModel, columns: MetricColumn[]): boolean {
+  return columns.some((c) => {
+    const run = model.runs[c.runIdxs[0] ?? 0];
+    if (!run?.run.trace_stats?.has_spans) return false;
+    for (const id of run.byItem.keys()) {
+      const t = itemTrace(run, id);
+      if (t && typeof t === 'object') return true;
+    }
+    return false;
+  });
+}
+
+/** An item's whole-run trace stats (a test's bare model has no `traceByItem`: the row's own). */
+function itemTrace(run: CompareModel['runs'][number], id: string): unknown {
+  return run.traceByItem ? run.traceByItem.get(id) : run.byItem.get(id)?.trace_stats;
+}
+
 /**
  * Trace stat rows (tokens, LLM / tool / retriever / agent-span / evaluator latency) for the compared columns.
- * Empty unless some run has spans; a run's passes share its trace statistics.
+ * Empty unless some run has spans; a run's passes share its trace statistics. With `itemIds` (D13-A: the Items filter
+ * keeps some items) each column is recomputed from those items' own trace stats (`itemsTraceStats`); without it, the
+ * run-level figures the server stored.
  */
-export function buildTraceRows(model: CompareModel, columns: MetricColumn[]): TraceRow[] {
-  const stats = columns.map((c) => model.runs[c.runIdxs[0] ?? 0]?.run.trace_stats ?? null);
+export function buildTraceRows(
+  model: CompareModel,
+  columns: MetricColumn[],
+  itemIds?: readonly string[] | null,
+): TraceRow[] {
+  const runStats = columns.map(
+    (c) => (model.runs[c.runIdxs[0] ?? 0]?.run.trace_stats ?? null) as RowTrace | null,
+  );
+  if (!runStats.some((s) => s?.has_spans)) return [];
+  const stats =
+    itemIds && traceFollowsFilter(model, columns)
+      ? columns.map((c, i) =>
+          runStats[i]?.has_spans ? itemsTraceStats(model, c.runIdxs[0] ?? 0, itemIds) : null,
+        )
+      : runStats;
   if (!stats.some((s) => s?.has_spans)) return [];
   const hasLlm = stats.map((s) => !!s && (positive(s.avg_llm_calls) || positive(s.avg_tokens)));
   const hasTool = stats.map((s) => !!s && positive(s.avg_tool_calls));
