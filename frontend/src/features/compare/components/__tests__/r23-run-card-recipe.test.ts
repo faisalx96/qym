@@ -20,7 +20,7 @@ function rowsAt(count: number, per: number) {
   let used = 0;
   for (const span of spans) {
     if (used === 0) rows.push(0);
-    rows[rows.length - 1] += 1;
+    rows[rows.length - 1] = (rows[rows.length - 1] ?? 0) + 1;
     used += span;
     expect(used, `${count} at ${per}: a row never overflows`).toBeLessThanOrEqual(tracks);
     if (used === tracks) used = 0;

@@ -76,6 +76,7 @@ Roles:
 | POST | `/api/runs/delete` | owner_or_manager |
 | POST | `/api/runs/purge` | admin |
 | POST | `/api/runs/restore` | admin |
+| POST | `/api/runs/step-latency` | reader |
 | POST | `/api/runs/update_metric` | member |
 | POST | `/api/runs/update_root_cause` | member |
 | POST | `/api/runs/update_root_cause_issue` | member |

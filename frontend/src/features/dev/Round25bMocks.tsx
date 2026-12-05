@@ -38,8 +38,8 @@ import {
   UserName,
   type Column,
   type MenuItemSpec,
-  type NavEntry,
 } from '@/ui';
+import type { NavEntry } from '@/features/run-detail/components/SectionNav';
 import { AnalysisSpark } from '@/features/runs-list/AnalyzeAction';
 import { DatasetVersionTag } from '@/features/run-detail/components/DatasetChip';
 import { Fact } from '@/features/run-detail/components/RunHero';

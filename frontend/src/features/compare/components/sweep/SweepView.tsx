@@ -5,7 +5,7 @@
  * change in a table is text (a mark beyond the noise band, then the signed change), never a pill.
  */
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { metricDirectionLabel } from '@/lib/metrics';
+import { metricDirectionLabel, type DeltaVerdict } from '@/lib/metrics';
 import { textDirAttrs } from '@/lib/text';
 import {
   Button,
@@ -115,7 +115,12 @@ function useSweepFilters(): [
   return [f, reverse, set];
 }
 
-const VERDICT_WORD = { improved: 'improved', regressed: 'regressed', within_noise: 'within noise' } as const;
+const VERDICT_WORD: Record<DeltaVerdict, string> = {
+  improved: 'improved',
+  regressed: 'regressed',
+  within_noise: 'within noise',
+  changed: 'changed',
+};
 
 /**
  * A cohort stat as a StatTiles tile (the Overview tiles' recipe): the value is from → to, the line under it the change

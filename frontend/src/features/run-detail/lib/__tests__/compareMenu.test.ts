@@ -118,7 +118,9 @@ describe('compare URLs', () => {
 
 describe('run picker rules', () => {
   const row = (status: string, done: number, total: number) =>
-    ({ status, progress_completed: done, success_count: done, total_items: total }) as const;
+    ({ status, progress_completed: done, success_count: done, total_items: total }) as Parameters<
+      typeof runPickReason
+    >[0];
 
   it('a running run with no finished item cannot be ticked, and says why', () => {
     expect(runPickReason(row('RUNNING', 0, 40))).toBe('Still running: no item has finished yet');

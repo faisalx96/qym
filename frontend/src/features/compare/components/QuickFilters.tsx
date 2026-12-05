@@ -41,7 +41,7 @@ export function QuickFilters({ onHide, onViewItems }: { onHide?: () => void; onV
   const { c, model, ctx, columns, baseline, items, metric, order } = useCompare();
   const scope = useScope();
   const info = useColumns(model, c.view);
-  const stats = useColumnStats(model, info ?? { columns, baseline }, ctx);
+  const stats = useColumnStats(model, info ?? { columns, baseline, order }, ctx);
   const f = c.view.filters;
   const dir = ctx.direction;
   const ids = useMemo(() => items.map((i) => i.itemId), [items]);

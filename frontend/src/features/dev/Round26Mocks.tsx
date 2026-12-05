@@ -39,6 +39,7 @@ import {
   TaskTag,
   Text,
   UserName,
+  type CardSeries,
   type Column,
   type MenuItemSpec,
 } from '@/ui';
@@ -99,7 +100,7 @@ interface OtherRun {
   id: string;
   name: string;
   model: string;
-  series: number;
+  series: CardSeries;
   started: string;
   correct: number | null;
   status: 'COMPLETED' | 'RUNNING' | 'FAILED';
@@ -762,7 +763,7 @@ interface CardRun {
   index: number;
   name: string;
   model: string;
-  series: number;
+  series: CardSeries;
   baseline?: boolean;
   status: 'COMPLETED' | 'RUNNING' | 'FAILED';
   items: number;
@@ -1153,7 +1154,13 @@ function MetricCells({ run, set }: { run: CardRun; set: CardSet }) {
               {c.s ? (
                 <>
                   <Change s={c.s} />
-                  <CountButtons stats={c.s} active={null} onToggle={noop} label={m.key} direction={m.dir} />
+                  <CountButtons
+                    stats={c.s}
+                    active={null}
+                    onToggle={noop}
+                    label={m.key}
+                    direction={m.dir ? 'maximize' : null}
+                  />
                 </>
               ) : null}
             </dd>
