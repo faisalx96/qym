@@ -154,6 +154,8 @@ removed on purpose; one token name means one value everywhere.
 - Surfaces (dark → light): `--bg-void` page ground, `--bg-base` content area,
   `--bg-surface` cards/panels, `--bg-elevated` table headers/inputs/nested
   surfaces, `--bg-hover`/`--bg-active` interaction states.
+- Radii: `--radius-xs` (2px: a legend swatch, a thin bar or meter inside a line; never a spacing token as a radius),
+  `--control-radius` (5px), `--dropdown-radius` (7px), `--radius-md` (8px: cards, strips, tiles), `--radius-pill`.
 - Borders: `--border-subtle` (default hairlines), `--border-default`
   (popovers), `--border-strong` (emphasis/dividers). A field-like control's edge is `--control-edge`
   (`--border-subtle`) at rest and `--control-edge-hover` (`--border-default`) on hover (round 10).
@@ -409,7 +411,9 @@ preselected.
   Left/Right/Home/End from React Aria). There is one tab look. A vertical tab list shows the selected item as a green
   label with a 2px green bar on the start edge, no fill. The selected tab is green, label and 2px underline (a danger tab is red); the
   list's baseline is an inset 1px shadow, so the underline sits inside the list and is never clipped, and the list never
-  shows a scrollbar unless the tabs really overflow (round 10). In-place view/metric/repeat/time
+  shows a scrollbar unless the tabs really overflow (round 10). `fitNarrow` makes a horizontal strip its own container:
+  under 400px of it a tab takes `--space-sm` side padding, so five tabs fit a phone column (default off; a page never
+  restyles the tabs itself). In-place view/metric/repeat/time
   switching uses `SegmentedControl`: 24px high, only the selected option has the
   accent wash with accent text at 600 (C136: the solid green fill is for primary buttons only), one sliding indicator,
   no motion under
@@ -609,7 +613,10 @@ preselected.
   `SectionHeader` draws no divider and no lead-in of its own (inside a card it is just the header). Parents stack
   sections with no gap of their own. The run and compare reports use the framed `ReportSection` below instead.
   `SectionHeader` takes a `count` prop: the block's count as `Tag kind="count"` right after the title (see "Tag"). A
-  closed-by-default section uses the Section header with a neutral Show / Hide button at its end.
+  closed-by-default section uses the Section header with a neutral Show / Hide button at its end. `wrap` (also on `Section`, which forwards it) is for a
+  description that must be read in full: it wraps instead of ending in an ellipsis, the text keeps at least
+  `--section-text-min` (38ch) and the controls drop under it when the header is narrower than that plus the controls
+  (default off: one line with an ellipsis; no page-local copy of the header).
 - **Settings card** (`SettingsCard`, project settings; round 10, as the old settings page): every settings tab opens
   the same way, a card with a title, one description line and the block's main action (Add, Create) on the title
   row's end side, then the controls. A tab has one Add button, in its card header; its empty state does not repeat it.
@@ -899,7 +906,8 @@ Latency-sensitive or Required is a `Flag`, and no page draws its own filled pill
   muted / normal case (Q06 B); value `--font-stat` / 700 / mono / `tabular-nums`
   (primary, or a `--score-N` colour when it encodes a score). Mid-tier stats in
   drawers and tiles use `--font-xl`. The unit glyph is smaller and muted but sits with no gap (3.1s); percentile
-  marks read p50 2.3s, lowercase.
+  marks read p50 2.3s, lowercase. The Performance pages write a value with its unit through `Quantity`: unit words
+  after a space ("20 of 50 users"), a unit glyph with `tight` ("48.0s", no gap).
 
 - **Connected statistics** (`StatStrip`): primary summary bands; the strip owns
   the outer border, cells have dividers and no card borders, labels sit above
@@ -911,7 +919,9 @@ Latency-sensitive or Required is a `Flag`, and no page draws its own filled pill
   tone; the tile colour follows Q13 (plain grey, done green tick, problem red above 0, Problems orange above 0). A
   sub-line only for a fact. The "mini" variant is for a card. Kind cards are the named exception. Queue environment
   cards use the StatStrip band. Live day numbers are a StatStrip band. A number that is a link is white and turns
-  green on hover with no underline.
+  green on hover with no underline. Under 800px of viewport the cells go two (band) or three (compact) to a row;
+  `pairs` makes the strip answer to its own width instead: one row, then two cells to a row under 600px, so four cells
+  read 2 x 2, never 3 + 1 (default off; a page never overrides the strip's grid).
 
 - **Stat tiles** (`ui/StatTiles`, owner 2026-11-18: the first qym's tiles): seven or fewer equal, separate tiles
   (each 1px `--border-subtle`, `--radius-md`, `--card-bg`, `--space-sm` apart) (the repeat analysis). Each tile: an
@@ -998,6 +1008,8 @@ range; a toolbar has no count. A count tag after a card title or a name is not a
   `--table-header-height` in `--font-sm`, `--text-muted`, `--bg-elevated`, uppercase, `letter-spacing: 0.05em`, 650 (a
   header's minimum width is measured on the drawn header string, never on its accessible `label`: round 10, D10-8);
   body cells `--font-base`, `--text-secondary`, sans (this header/cell recipe is locked in `.thead th` / `.tbody td`).
+  A unit or a percentile header keeps its case through `Column.headerCase: 'as-written'` (p50, p95, ms: the stat
+  rule writes them lower case), the rest of the header type unchanged; a page never restyles a header for it (A3).
   Row height comes from the density tokens `--row-compact` 36 / `--row-regular` 44 / `--row-comfortable` 56 (feedback
   17 Nov R1: each 4px taller; a density chosen on the old heights is dropped once, `DENSITY_SCALE`) (a two-line
   `secondary` cell raises the minimum to comfortable); a wrap cell clamps with no block padding. **Density and wrap
@@ -1584,7 +1596,7 @@ cross, trace clock, analysis sparkle), series keep their letter or name.
 | Delta | change vs a baseline | good `--score-5`, bad `--score-1`, flat `--text-muted` | `DeltaCell`, `StatStrip trend` | colour only beyond the noise band; sign and arrow always; lower-is-better inverts; a delta in a table is a sign and an arrow in text, never a pill; item counts in the compare Scores cell use chevron Icons in the verdict colour (`--success` / `--error-text`), not typed arrows; the change in that cell leads with its noise mark (r26): ▲ / ▼ in the verdict colour beyond the 95% band, a `--text-muted` ≈ within it, then the band (±N) in `--text-muted` (wording "beyond noise" / "within noise (±N)", `noiseWord` in compare `lib/noise.ts`); relative latency is words, 12% slower / 8% faster; in Per-run averages it carries the same noise mark (r27): ▲ slower / ▼ faster in the verdict colour beyond its band (lower is better), a muted ≈ within it, the band as a share of the reference latency (±4%) |
 | Severity / kind | what failed | task `--error`, metric `--metric-error`, trace `--warning`, analysis `--info` (`--info` is the same blue as `--accent-secondary`: one blue) | 3px rail, glyph, title colour | rail and glyph, never a filled card; severity is a status mark in a table cell and a glyph before an inline tag; a category is never tinted by severity |
 | Kind (span) | which kind of step, in the trace and the Latency tab | one map, `KIND_TONE` in `traces/spanKinds.ts` (with `KIND_ICON`): LLM amber (`--chart-4`), Tool indigo (`--chart-5`), Agent sky (`--chart-1`), Chain blue (`--info`), Evaluator orange (`--chart-3`), Retriever pink (`--chart-2`), Guardrail green (`--score-4`), Embedding and plain spans quiet grey (`--text-muted`) | trace drawer glyphs and bars; Latency tab budget bar, its legend, the kind cards, Step timings glyphs and plots, the Agent / Eval brackets | the Latency tab has no colour table of its own: it reads `KIND_TONE` (budget families and brackets through `FAMILY_KIND` / `PHASE_TONE`); the budget's Other and eval part stay grey; never teal or the purple `--accent-tertiary` |
-| Verdict (Live diagnosis) | how a Live answer was judged | Correct `--success`, Partially correct `--warning`, Wrong `--error` (danger); Refused `--text-muted`, Unanswerable `--text-dim` (solid) | diagnosis labels and charts | Live diagnoses are verdicts; the ingest spec tone is not a colour; hatch = worker gap only |
+| Verdict (Live diagnosis) | how a Live answer was judged | Agent OK `--success`, Agent problem `--error` (text `--error-text`), Agent suboptimal `--warning`, Manifest problem `--chart-1`, System problem `--chart-5`, Inconclusive `--text-muted`, Needs review `--chart-2`, Not verified `--chart-3`, Not judged `--chart-6` | diagnosis marks, state tags, filter marks, card rails and charts | Owner-approved 24 Nov 2026: all nine worker labels have unique existing colours, only Inconclusive is gray. `features/live/lib/diagnosis.ts` is the shared map; category series override semantic tone for rendering, never for counting. Custom vocabularies retain their spec fallback; hatch = worker gap only |
 | Priority | how urgent a request is | Low neutral, Medium `--warning` (orange), High and Critical danger | Level tag | one priority scale |
 | Series | which run, model, category group | `--chart-1..8` | marker dot and letter, `Card series`, chart marks, `Chip series`, `Tag kind=model` | never good or bad; always paired with letter or name; A is the baseline; series 1 is sky blue (teal is reserved for selection, links and the primary action), never relied on alone |
 | Definition metadata | what was run | `--accent-tertiary` (purple) | `Tag kind=task|version|config`, `KeyValueGrid kind` | purple is only this, and the auto-analysis entry points (Analyze, N causes, Open auto-analysis), which keep their purple (owner decision, Nov 1) |
