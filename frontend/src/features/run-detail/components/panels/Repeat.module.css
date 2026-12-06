@@ -40,13 +40,14 @@
   background: var(--card-bg);
 }
 
+/* Round 25: a pass name is a name, not an ID: the compare run-name recipe (sans 12px/600, primary text), no dot. */
 .passLink {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-sm);
-  font-family: var(--font-mono);
-  font-size: var(--font-sm);
-  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: var(--font-base);
+  font-weight: 600;
+  color: var(--text-primary);
   white-space: nowrap;
   text-decoration: none;
 }
@@ -59,13 +60,6 @@
   outline: 2px solid var(--accent-primary);
   outline-offset: 2px;
   border-radius: 2px;
-}
-
-.passDot {
-  width: 6px;
-  height: 6px;
-  border-radius: var(--radius-pill);
-  background: var(--success);
 }
 
 .none {

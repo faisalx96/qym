@@ -1,0 +1,15 @@
+/* A segmented entry of the Display menu (S13 follow-up): the visible label at the start, the control at the end. The
+   label is the sticky nav "Metric" label recipe (SectionNav .metricLabel) and the MultiSelect trigger label, so the
+   four rows read the same; the row spans the menu, so every row shares one left edge and one right edge. */
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.label {
+  font-size: var(--font-sm);
+  font-weight: 600;
+  color: var(--text-muted);
+}

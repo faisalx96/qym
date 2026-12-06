@@ -14,6 +14,7 @@ import {
   paneOutputs,
 } from './support';
 import { createApiKey, seedCompareRun, seedTracedRun, type CompareSeed } from './seed';
+import { openRootCause } from './paneRootCause';
 
 let seed: CompareSeed;
 let traced: string;
@@ -43,12 +44,23 @@ const row = (page: Page, id: string) => page.locator(`[data-testid="item-row"][d
  * (0 = the first run): its output block, its cell in a metric row, its block of root-cause issues.
  */
 const out = (pane: Locator, run: number) => paneOutputs(pane).nth(run);
-const metricCell = (pane: Locator, metric: string, run: number) =>
+/** D12-B: the run page's metrics table: a row per metric (arrow, name, then a score column per run, baseline first). */
+const metricRow = (pane: Locator, metric: string) =>
   paneMetrics(pane)
     .getByRole('row')
-    .filter({ has: pane.page().getByRole('rowheader', { name: new RegExp(`^${metric}\\b`) }) })
+    .filter({ has: pane.locator('[data-part="metric-name"]', { hasText: new RegExp(`^${metric}$`) }) });
+const metricCell = (pane: Locator, metric: string, run: number) =>
+  metricRow(pane, metric)
     .getByRole('cell')
-    .nth(run);
+    .nth(2 + run);
+/** Open the score editor of a metric (one button per row) on one run (picked above the field when several can take it). */
+async function editScore(pane: Locator, metric: string, run: number): Promise<Locator> {
+  const line = metricRow(pane, metric);
+  await line.getByRole('button', { name: `Edit the ${metric} score` }).click();
+  const pick = line.getByRole('radiogroup', { name: 'Run to edit' });
+  if (await pick.count()) await pick.getByRole('radio').nth(run).check();
+  return line;
+}
 const issues = (pane: Locator, run: number) =>
   pane.getByRole('region', { name: /^Root-cause issues for / }).nth(run);
 
@@ -65,7 +77,7 @@ test('opening an item lazily loads bodies (POST /items/details) and shows an out
   await waitLoaded(page);
   expect(details).toHaveLength(0); // the compact snapshot carries no bodies
   const req = page.waitForRequest((r) => r.method() === 'POST' && /\/items\/details/.test(r.url()));
-  await row(page, 'cmp-001').locator('[data-part="item-head"]').click();
+  await row(page, 'cmp-001').locator('[data-part="item-title"]').click();
   await req;
   const detail = itemDetail(page, 'cmp-001');
   await expect(detail).toBeVisible();
@@ -150,24 +162,25 @@ test('edit a score: pencil, Enter saves via POST /api/runs/update_metric and the
   const pane = await openItem(page, 'cmp-002', 2);
   const cell = metricCell(pane, 'quality', 0);
   const before = (await cell.innerText()).replace(/\s+/g, ' ');
-  await cell.getByRole('button', { name: /^Edit the quality score of / }).click();
-  await expect(cell).toHaveAttribute('data-editing', '');
-  const input = cell.getByRole('textbox', { name: 'New quality score' });
-  await expect(input).toBeFocused();
+  const line = await editScore(pane, 'quality', 0);
+  await expect(line).toHaveAttribute('data-editing', '');
+  const input = line.getByRole('textbox', { name: 'New quality score' });
+  await input.click();
   await input.fill('12%');
   const req = page.waitForRequest((r) => r.method() === 'POST' && /\/api\/runs\/update_metric/.test(r.url()));
   await input.press('Enter');
   const posted = (await req).postDataJSON() as { metric_name: string; new_score: number };
   expect(posted.metric_name).toBe('quality');
   expect(posted.new_score).toBeCloseTo(0.12, 2);
-  await expect(cell.getByRole('textbox')).toHaveCount(0);
+  await expect(line.getByRole('textbox')).toHaveCount(0);
   await expect(cell).toContainText('12.0%');
-  await expect(cell).toContainText('edited');
+  // the "edited" tag sits after the metric name, as on the run page
+  await expect(line).toContainText('edited');
   expect((await cell.innerText()).replace(/\s+/g, ' ')).not.toBe(before);
   // the row's aggregate is patched too: the editor can reset to the scorer value
-  await cell.getByRole('button', { name: /^Edit the quality score of / }).click();
-  await cell.getByRole('button', { name: 'Reset to scorer value' }).click();
-  await expect(cell).not.toContainText('edited');
+  await editScore(pane, 'quality', 0);
+  await line.getByRole('button', { name: 'Reset to scorer value' }).click();
+  await expect(line).not.toContainText('edited');
 });
 
 test('a 422 on save keeps the editor open with the message; Escape cancels and the pane stays', async ({
@@ -184,8 +197,7 @@ test('a 422 on save keeps the editor open with the message; Escape cancels and t
   await page.goto(compareUrl([base, a]));
   await waitLoaded(page);
   const pane = await openItem(page, 'cmp-003', 2);
-  const cell = metricCell(pane, 'quality', 0);
-  await cell.getByRole('button', { name: /^Edit the quality score of / }).click();
+  const cell = await editScore(pane, 'quality', 0);
   await cell.getByRole('textbox', { name: 'New quality score' }).fill('50%');
   await cell.getByRole('button', { name: 'Save' }).click();
   await expect(cell.getByRole('alert')).toContainText('Score must be a valid value');
@@ -195,7 +207,7 @@ test('a 422 on save keeps the editor open with the message; Escape cancels and t
   await expect(cell.getByRole('textbox')).toHaveCount(0);
   await expect(pane).toBeVisible();
   // client-side validation: an unparsable value never reaches the API
-  await cell.getByRole('button', { name: /^Edit the quality score of / }).click();
+  await editScore(pane, 'quality', 0);
   await cell.getByRole('textbox', { name: 'New quality score' }).fill('banana');
   await cell.getByRole('button', { name: 'Save' }).click();
   await expect(cell.getByRole('alert')).toBeVisible();
@@ -209,15 +221,17 @@ test('a locked (submitted) run shows no edit pencil and no Add issue', async ({ 
   // base = 0, the locked run = 1
   const pane = await openItem(page, 'cmp-002', 2);
   await expect(metricCell(pane, 'quality', 1)).toBeVisible();
-  for (const metric of ['correct', 'quality'])
-    await expect(
-      metricCell(pane, metric, 1).getByRole('button', { name: /^Edit the .* score of / }),
-    ).toHaveCount(0);
+  await openRootCause(pane);
+  // one edit button per metric: the editor offers only the run that can take an edit (no "Run to edit" pick)
+  for (const metric of ['correct', 'quality']) {
+    const line = metricRow(pane, metric);
+    await line.getByRole('button', { name: `Edit the ${metric} score` }).click();
+    await expect(line.getByRole('radiogroup', { name: 'Run to edit' })).toHaveCount(0);
+    await expect(line.getByRole('textbox', { name: `New ${metric} score` })).toBeVisible();
+    await line.getByRole('button', { name: `Edit the ${metric} score` }).click();
+  }
   await expect(issues(pane, 1)).toBeVisible();
   await expect(issues(pane, 1).getByRole('button', { name: 'Add issue' })).toHaveCount(0);
-  await expect(
-    metricCell(pane, 'quality', 0).getByRole('button', { name: /^Edit the .* score of / }),
-  ).toBeVisible();
   await expect(issues(pane, 0).getByRole('button', { name: 'Add issue' })).toBeVisible();
 });
 
@@ -228,6 +242,7 @@ test('root-cause issues: validation, add, show in the pane, edit, delete, and fi
   await page.goto(compareUrl([base, a]));
   await waitLoaded(page);
   let pane = await openItem(page, 'cmp-004', 2);
+  await openRootCause(pane);
   let c = issues(pane, 0);
   await expect(c).toContainText('No root-cause issues assigned');
   await c.getByRole('button', { name: 'Add issue' }).click();
@@ -292,6 +307,7 @@ test('root-cause issues: validation, add, show in the pane, edit, delete, and fi
   // edit then delete, in the pane again
   await goSection(page, 'Items');
   pane = await openItem(page, 'cmp-004', 2);
+  await openRootCause(pane);
   c = issues(pane, 0);
   await c.getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(dialog).toContainText('Edit issue');
@@ -313,7 +329,7 @@ test('closing an item while its bodies are still loading removes the pane', asyn
   });
   await page.goto(compareUrl([base, a]));
   await waitLoaded(page);
-  const btn = row(page, 'cmp-006').locator('[data-part="item-head"]');
+  const btn = row(page, 'cmp-006');
   await btn.click();
   await expect(itemDetail(page, 'cmp-006')).toBeVisible();
   await expect(btn).toHaveAttribute('aria-current', 'true');

@@ -33,10 +33,13 @@ import {
   metricColumns,
   resolveBaseline,
   type DeltaKind,
+  type MetricColumn,
   type PassColumns,
 } from './baseline';
 import { computeGroupedComparison, type CohortGroups } from './cohort';
 import type { CompareModel } from './model';
+import { displayRank } from './order';
+import { toolbarOutcomes } from './itemOutcome';
 import { itemOutcomes, metricCtx, type MetricCtx } from './scoring';
 import { computeComparisonStats, type ComparisonStats } from './stats';
 
@@ -87,9 +90,37 @@ export const SHOW_VALUES = [
   'all_wrong',
   'rarely_solved',
   'unique_solve',
-  'partially_correct',
+  // D11 B: the Items toolbar's outcome filter (lib/itemOutcome)
+  'changed',
+  'failed',
 ] as const;
 export const GROUPED_PREFIX = 'grouped:';
+
+/**
+ * S12 (round 27): outcome values that are gone. "Partially correct" gave almost the items of the toolbar's Changed;
+ * an old link or saved view that still carries it opens with that one filter dropped, silently.
+ */
+const RETIRED_OUTCOMES: readonly string[] = ['partially_correct'];
+
+/** The rule tree without the retired outcome values; a condition left with no value is dropped. */
+function dropRetiredOutcomes(group: FilterGroup): FilterGroup {
+  const children: FilterNode[] = [];
+  for (const node of group.children) {
+    if (isFilterGroup(node)) {
+      children.push(dropRetiredOutcomes(node));
+      continue;
+    }
+    if (node.field !== 'outcome') {
+      children.push(node);
+      continue;
+    }
+    if (Array.isArray(node.value)) {
+      const value = node.value.filter((v) => !RETIRED_OUTCOMES.includes(v));
+      if (value.length) children.push(value.length === node.value.length ? node : { ...node, value });
+    } else if (!RETIRED_OUTCOMES.includes(String(node.value))) children.push(node);
+  }
+  return { ...group, children };
+}
 
 export interface CompareView {
   metric: string | null;
@@ -233,7 +264,8 @@ export function decodeFiltersParam(raw: string | null | undefined, ctx: DecodeCo
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return f;
   const p = parsed as Record<string, unknown>;
-  if (validFilterRule(p.rules, 0) && isFilterGroup(p.rules as FilterNode)) f.rules = p.rules as FilterGroup;
+  if (validFilterRule(p.rules, 0) && isFilterGroup(p.rules as FilterNode))
+    f.rules = dropRetiredOutcomes(p.rules as FilterGroup);
   if (p.approval === 'approved' || p.approval === 'not_approved') f.approval = p.approval;
   if (isStringList(p.complexity)) f.complexity = p.complexity;
   if (isStringList(p.domain)) {
@@ -305,7 +337,8 @@ export function readView(params: URLSearchParams, ctx: DecodeContext): CompareVi
   const v = emptyView();
   const metric = params.get('metric');
   if (metric && ctx.metrics.includes(metric)) v.metric = metric;
-  v.show = params.get('filter') || 'all';
+  const show = params.get('filter') || 'all';
+  v.show = RETIRED_OUTCOMES.includes(show) ? 'all' : show;
   v.winner = params.get('winner') || 'any';
   v.q = params.get('q') ?? '';
   const sort = params.get('sort');
@@ -399,6 +432,47 @@ export function fieldDefsFor(model: CompareModel, metric: string | null): FieldD
   return defs;
 }
 
+/** The model index in a per-run field id or choice value (`score:2`, `win_2`, `only_2`), or null. */
+const runIndexOf = (id: string): number | null => {
+  const m = /^(?:score:|win_|only_)(\d+)$/.exec(id);
+  return m ? Number(m[1]) : null;
+};
+
+/**
+ * The field definitions with their per-run fields and Winner choices in display order (lib/order: the baseline first).
+ * Ids keep the model index; only the order of the list changes. Fields that are not per run keep their places.
+ */
+export function defsInDisplayOrder(defs: FieldDef[], order: readonly number[]): FieldDef[] {
+  const ranks = displayRank(order);
+  const byRank = <T>(list: T[], id: (t: T) => string) =>
+    list
+      .map((t, i) => ({ t, i, r: ranks.get(runIndexOf(id(t)) ?? -1) ?? Number.MAX_SAFE_INTEGER }))
+      .sort((a, b) => a.r - b.r || a.i - b.i)
+      .map((e) => e.t);
+  // the per-run score fields take the slots they had, in display order
+  const slots = defs.map((d, i) => (runIndexOf(d.id) === null ? -1 : i)).filter((i) => i >= 0);
+  const scores = byRank(
+    slots.map((i) => defs[i]!),
+    (d) => d.id,
+  );
+  const out = [...defs];
+  slots.forEach((slot, k) => (out[slot] = scores[k]!));
+  return out.map((d) =>
+    d.id === 'winner' && d.choices
+      ? {
+          ...d,
+          choices: [
+            ...d.choices.filter((c) => runIndexOf(c.value) === null),
+            ...byRank(
+              d.choices.filter((c) => runIndexOf(c.value) !== null),
+              (c) => c.value,
+            ),
+          ],
+        }
+      : d,
+  );
+}
+
 const statsCache = new WeakMap<CompareModel, Map<string, ComparisonStats>>();
 /** Stats over every item (winners), memoised per metric/threshold. */
 export function fullStatsFor(model: CompareModel, ctx: MetricCtx): ComparisonStats {
@@ -425,7 +499,6 @@ export function buildFieldDefs(model: CompareModel, metric: string | null): Fiel
         { value: 'edited_metrics', label: 'With edited metrics' },
         { value: 'all_correct', label: 'All runs correct' },
         { value: 'all_wrong', label: 'No run correct' },
-        { value: 'partially_correct', label: 'Partially correct' },
         { value: 'rarely_solved', label: 'Rarely solved (≤25%)' },
         { value: 'unique_solve', label: 'Uniquely solved' },
       ]),
@@ -658,7 +731,7 @@ export function buildItemContext(
   groupsRoot?: undefined,
 ): ItemContext {
   void groupsRoot;
-  const { scores, verdicts, rows } = itemOutcomes(model, itemId, ctx);
+  const { scores, verdicts, rows, outcomes: runOutcomes } = itemOutcomes(model, itemId, ctx);
   const judged = verdicts.filter((v) => v !== undefined);
   const correct = verdicts.map((v, i) => (v === true ? i : -1)).filter((i) => i >= 0);
   const hasDirection = !!ctx.direction;
@@ -671,11 +744,11 @@ export function buildItemContext(
   if (hasEditedMetric) outcomes.push('edited_metrics');
   if (hasDirection && judged.length >= 2 && judged.every((v) => v === true)) outcomes.push('all_correct');
   if (hasDirection && judged.length >= 2 && judged.every((v) => v === false)) outcomes.push('all_wrong');
-  if (judged.length >= 2 && correct.length > 0 && correct.length < judged.length)
-    outcomes.push('partially_correct');
   const rare = Math.max(1, Math.floor(model.runs.length * 0.25));
   if (correct.length > 0 && correct.length <= rare) outcomes.push('rarely_solved');
   if (correct.length === 1) outcomes.push('unique_solve');
+  // D11 B: the toolbar's Changed / Fail (pass, fail or error per run; lib/itemOutcome)
+  outcomes.push(...toolbarOutcomes(runOutcomes, ctx));
   const winners: string[] = [];
   const w = stats?.winners.get(itemId) ?? null;
   if (w === 'tie') winners.push('tie');
@@ -735,8 +808,17 @@ export function applyFilters(input: ApplyInput): ApplyResult {
   } | null = null;
   if (f.baseline) {
     const columns = metricColumns(model, view.columns);
-    const col = columns.find((c) => c.key === f.baseline!.columnKey);
-    const base = columns.find((c) => c.key === f.baseline!.baselineKey);
+    // r27 (S8): a cohort's count buttons name a side (`side:A`, `side:B`): the column that pools the side's runs
+    const sideOf = (key: string): MetricColumn | undefined => {
+      const refs = key === 'side:A' ? groups?.left : key === 'side:B' ? groups?.right : undefined;
+      const runIdxs = refs
+        ? model.runs.flatMap((r, i) => (refs.includes(r.ref) || refs.includes(r.base) ? [i] : []))
+        : [];
+      return runIdxs.length ? { key, base: key, runIdxs, pass: null, label: key, title: key } : undefined;
+    };
+    const find = (key: string) => columns.find((c) => c.key === key) ?? sideOf(key);
+    const col = find(f.baseline.columnKey);
+    const base = find(f.baseline.baselineKey);
     const bctx = metricCtx(model, f.baseline.metric, input.thresholds);
     if (col && base)
       baseScores = {

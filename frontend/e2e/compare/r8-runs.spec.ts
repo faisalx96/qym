@@ -9,39 +9,47 @@ test.beforeAll(async () => {
   s = await seedR8('r8-runs');
 });
 
-test('C-title-1: the title block is 70 high at 1440 with Export on the title row', async ({ page }) => {
+test('C-title-1 (r19): the header is the run hero; the title, the controls and Export share band 1', async ({
+  page,
+}) => {
   await openCompare(page, s.four, 1440);
   const block = part(page, 'title-block');
-  within((await box(block)).h, 70, 4, 'title block');
+  expect(await block.evaluate((e) => e.tagName)).toBe('SECTION');
   const h1 = block.getByRole('heading', { level: 1 });
   const css = await h1.evaluate((e) => ({
     size: getComputedStyle(e).fontSize,
     weight: getComputedStyle(e).fontWeight,
   }));
-  expect(css.size).toBe('18px'); // --font-title, G1
+  expect(css.size).toBe(
+    await page.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue('--font-title').trim(),
+    ),
+  );
   expect(Number(css.weight)).toBe(650);
-  for (const sel of ['p:nth-of-type(1)', 'p:nth-of-type(2)']) {
-    const p = await block
-      .locator(sel)
-      .evaluate((e) => ({ size: getComputedStyle(e).fontSize, color: getComputedStyle(e).color }));
-    expect(p.size).toBe('11px');
-  }
-  const exp = block.getByRole('link', { name: 'Export HTML' });
+  // band 2: the run hero's labelled facts (sentence case labels, no meta lines)
+  const facts = block.getByTestId('compare-hero-facts');
+  await expect(facts.locator('dt').first()).toHaveText('Runs');
+  const exp = block.locator('[data-part="page-actions"]').getByRole('link', { name: 'Export HTML' });
   within(
     (await box(exp)).y + (await box(exp)).h / 2,
     (await box(h1)).y + (await box(h1)).h / 2,
-    4,
+    6,
     'Export on the title row',
   );
+  expect((await box(block)).h).toBeLessThanOrEqual(140);
 });
 
-test('C-title-1: at 390 the block is at most 140 high and Export wraps under', async ({ page }) => {
+test('C-title-1: at 390 the hero has no sideways scroll and Export wraps under the title', async ({
+  page,
+}) => {
   await openCompare(page, s.four, 390);
-  expect((await box(part(page, 'title-block'))).h).toBeLessThanOrEqual(140);
+  const block = part(page, 'title-block');
+  const exp = block.getByRole('link', { name: 'Export HTML' });
+  expect((await box(exp)).y).toBeGreaterThan((await box(block.getByRole('heading', { level: 1 }))).y);
   await noSidewaysScroll(page);
 });
 
-test('C-cohort-1: two sides, 2 columns from 1024, 1 column at 390, at most 95 high at 1440', async ({
+test('C-cohort-1 (r19): two side chips in the hero, one row from 1024, the sides band at most 56 high at 1440', async ({
   page,
 }) => {
   const { base, a, b, c } = s.seed.runs;
@@ -57,37 +65,73 @@ test('C-cohort-1: two sides, 2 columns from 1024, 1 column at 390, at most 95 hi
     await expect(banner).toContainText('Compare sides');
     const sides = part(page, 'cohort-side');
     await expect(sides).toHaveCount(2);
+    // r19: the label is the run hero's fact label, sentence case (no uppercase eyebrow)
+    expect(await banner.locator('dt').evaluate((e) => getComputedStyle(e).textTransform)).toBe('none');
     await expect(sides.first().locator('[data-part="run-letter"]')).toHaveText('A');
     await expect(sides.first()).toContainText('Weak');
     await expect(sides.first()).toContainText('2 runs');
     await expect(sides.first().getByRole('button', { name: 'Rename cohort A' })).toBeVisible();
     const [b1, b2] = [await box(sides.nth(0)), await box(sides.nth(1))];
     const sameRow = Math.abs(b1.y - b2.y) < 2;
-    expect(sameRow, `${w}: tiles in ${cols} column(s)`).toBe(cols === 2);
-    if (cols === 2) expect(b1.w).toBeGreaterThanOrEqual(256);
-    if (w === 1440) expect((await box(banner)).h).toBeLessThanOrEqual(95);
+    expect(sameRow, `${w}: chips in ${cols} row(s)`).toBe(cols === 2);
+    // r19: the sides band sits inside the hero card, under its hairline
+    await expect(part(page, 'title-block').locator('[data-part="cohort-banner"]')).toHaveCount(1);
+    if (w === 1440) expect((await box(banner)).h).toBeLessThanOrEqual(56);
     await noSidewaysScroll(page);
   }
 });
 
-test('C-run-1: 4-up at 1440, 2-up at 1024, 1-up at 390; the same card at any run count', async ({ page }) => {
+// r23 NAV: a card is never narrower than the run page's three Overview counts need (about 35rem), so four runs are
+// 2 + 2 at 1440 and one column at 1024 and 390 (measured on the AFTER server with four seed runs: 582 / 762 / 320).
+test('C-run-1: 2-up at 1440, 1-up at 1024 and 390; the same card at any run count', async ({ page }) => {
   for (const [w, cardW, tol] of [
-    [1440, 280, 3], // 287 / 380 / 277 before the section panel took 30 px (owner decision H6)
-    [1024, 365, 3],
-    [390, 247, 2],
+    [1440, 582, 3],
+    [1024, 762, 3],
+    [390, 320, 2],
   ] as const) {
     await openCompare(page, s.four, w);
     const cards = part(page, 'run-card');
     within((await box(cards.first())).w, cardW, tol, `card width at ${w}`);
   }
   await openCompare(page, s.four, 1440);
-  within((await box(part(page, 'run-card').first())).h, 239, 4, 'card height');
+  within(
+    (await box(part(page, 'run-card').first())).h,
+    206,
+    4,
+    'card height (r23: Overview counts, hero facts)',
+  );
   await openCompare(page, s.eight, 1440);
   const hs = await part(page, 'run-card').evaluateAll((els) =>
     els.map((e) => Math.round(e.getBoundingClientRect().height)),
   );
   expect(Math.max(...hs) - Math.min(...hs)).toBeLessThanOrEqual(4);
-  within((await box(part(page, 'run-grid'))).h, 500, 8, 'two rows of 8 runs (amended from 478)');
+  within((await box(part(page, 'run-grid'))).h, 866, 8, 'four rows of 2 for 8 runs (r23, amended from 500)');
+});
+
+// r23 NAV (owner: "should dynamically fill spaces, and never have empty like this!"): every row of cards is filled
+// edge to edge. Measured on the AFTER server: 3 runs at 1440 are 582 + 582 and one 1178 card; 5 runs at 2576 are
+// 3 x 762 and 2 x 1150; 7 runs at 2576 are 4 x 568 and 3 x 762.
+test('C-run-7: no row of run cards ends on an empty slot', async ({ page }) => {
+  for (const [refs, w] of [
+    [s.four.slice(0, 3), 1440],
+    [s.eight.slice(0, 5), 2576],
+    [s.eight.slice(0, 7), 2576],
+    [s.eight.slice(0, 5), 1440],
+  ] as const) {
+    await openCompare(page, [...refs], w);
+    const grid = await box(part(page, 'run-grid'));
+    const rows = await part(page, 'run-card').evaluateAll((els) => {
+      const by = new Map<number, number>();
+      for (const e of els) {
+        const b = e.getBoundingClientRect();
+        const top = Math.round(b.top);
+        by.set(top, Math.max(by.get(top) ?? 0, b.right));
+      }
+      return [...by.values()];
+    });
+    for (const right of rows)
+      within(right, grid.right, 2, `${refs.length} runs at ${w}: the row ends at the grid edge`);
+  }
 });
 
 test('C-run-2/3/4: card head, stat strip and the six meta rows', async ({ page }) => {
@@ -107,7 +151,8 @@ test('C-run-2/3/4: card head, stat strip and the six meta rows', async ({ page }
   const x = card.locator('[data-part="run-remove"]');
   within((await box(x)).w, 24, 1, 'remove width');
   within((await box(x)).h, 24, 1, 'remove height');
-  // strip: 3 mini cells, no frame; the number stays white, only the tile is red when errors > 0
+  // strip (r23): the run page's Overview counts, 3 compact-header cells; the number stays white, only the tile is red
+  // when errors > 0
   const cells = card.locator('[data-part="run-stat-strip"] [role="group"] > div');
   await expect(cells).toHaveCount(3);
   const val = await cells
@@ -115,7 +160,7 @@ test('C-run-2/3/4: card head, stat strip and the six meta rows', async ({ page }
     .locator('[class*="value"]')
     .evaluate((e) => ({ f: getComputedStyle(e).fontFamily, w: getComputedStyle(e).fontWeight }));
   expect(val.f).toMatch(/mono/i);
-  expect(Number(val.w)).toBe(650);
+  expect(Number(val.w)).toBe(700);
   const errTile = (i: number) =>
     part(page, 'run-card')
       .nth(i)
@@ -124,10 +169,10 @@ test('C-run-2/3/4: card head, stat strip and the six meta rows', async ({ page }
       .locator('[class*="icon"]')
       .evaluate((e) => getComputedStyle(e).backgroundColor);
   expect(await errTile(0)).not.toBe(await errTile(3));
-  // meta: Task, Model, Owner, Dataset, Started, Runtime = 6 x 20
+  // meta (r23): the run hero's Fact cells in the hero's order, three to a row = 2 rows of label over value
   const meta = card.locator('[data-part="run-meta"]');
-  await expect(meta.locator('dt')).toHaveText(['Task', 'Model', 'Owner', 'Dataset', 'Started', 'Runtime']);
-  within((await box(meta)).h, 120, 2, 'meta list');
+  await expect(meta.locator('dt')).toHaveText(['Task', 'Dataset', 'Model', 'Owner', 'Started', 'Runtime']);
+  within((await box(meta)).h, 88, 2, 'meta list');
 });
 
 test('K2 (C062): a repeat run counts executions, with items × passes under the strip', async ({ page }) => {
@@ -135,7 +180,7 @@ test('K2 (C062): a repeat run counts executions, with items × passes under the 
   const card = part(page, 'run-card').first();
   await expect(
     card.locator('[data-part="run-stat-strip"] [role="group"] > div > [class*="label"]'),
-  ).toHaveText(['Executions', 'Succeeded', 'Errors']);
+  ).toHaveText(['Executions', 'Completed', 'Errors']);
   await expect(card.locator('[data-part="run-passes"]')).toContainText('× 3 passes');
 });
 

@@ -1,5 +1,6 @@
 /** What one collapsed item row shows: status, per-metric cells, failure reason (brief 04 J6 / §3i, §3n). */
 import {
+  formatBooleanCell,
   formatLatency,
   formatMetricObservation,
   formatPercent,
@@ -9,7 +10,10 @@ import {
   isNotReceivedRow,
   isTaskErrorRow,
   metricPasses,
+  partialMetricErrorMarker,
+  partialMetricErrors,
   passThresholdLabel,
+  rowPassCount,
   type MetricDirection,
   type MetricType,
 } from '@/lib/metrics';
@@ -54,11 +58,14 @@ export function rowStatus(ctx: FilterContext, row: Row, metric: string | null): 
     const idx = ctx.model.metricNames.indexOf(metric);
     const outcome = rowScoreFor(ctx, row, idx, metric);
     const passed = rowPassesFor(ctx, metric, outcome);
-    const title = failedPasses ? `${failedPasses} failed pass${failedPasses === 1 ? '' : 'es'}` : '';
-    if (outcome.isError && hasMetricError(row, metric))
+    const direction = ctx.model.metricDirections[metric] ?? null;
+    // 17 Nov R5: some passes errored but the value stands, so the status is its Pass/Fail. The words for the errored
+    // passes are the score's ⚠ marker and, in the Items table, the pass strip's (r27, D7b: no aggregate title here).
+    const partial = outcome.isError ? partialMetricErrors(row, metric, direction) : null;
+    if (outcome.isError && hasMetricError(row, metric) && !partial)
       return { kind: 'error', label: 'Error', title: `The ${metric} scorer failed` };
-    if (passed === true) return { kind: 'pass', label: 'Pass', title: title || `Pass on ${metric}` };
-    if (passed === false) return { kind: 'fail', label: 'Fail', title: title || `Fail on ${metric}` };
+    if (passed === true) return { kind: 'pass', label: 'Pass', title: `Pass on ${metric}` };
+    if (passed === false) return { kind: 'fail', label: 'Fail', title: `Fail on ${metric}` };
   }
   return { kind: 'done', label: 'Done', title: '' };
 }
@@ -70,6 +77,8 @@ export interface MetricCell {
   type: MetricType;
   direction: MetricDirection;
   error: 'task' | 'metric' | null;
+  /** Some passes errored but the value stands: shown as the value with this ⚠ marker (17 Nov R5). */
+  marker: { tone: 'task' | 'metric'; label: string } | null;
   edited: boolean;
 }
 
@@ -79,24 +88,24 @@ export function metricCell(ctx: FilterContext, row: Row, metric: string): Metric
   const type = model.metricTypes[metric] ?? 'score';
   const direction = model.metricDirections[metric] ?? null;
   const { score, isError } = rowScoreFor(ctx, row, idx, metric);
-  const error = isError ? (isItemTaskError(row) ? 'task' : 'metric') : null;
+  // "Error" only when no pass has a value; a repeat item with some errored passes shows its value and the ⚠ marker
+  const partial = isError ? partialMetricErrors(row, metric, direction) : null;
+  const marker = partial ? partialMetricErrorMarker(metric, partial, direction) : null;
+  const error = isError && !partial ? (isItemTaskError(row) ? 'task' : 'metric') : null;
   const spec = model.metricSpecs[metric];
   const meta = row.metric_meta?.[metric];
   const edited = !!meta && String((meta as Record<string, unknown>).modified ?? '').toLowerCase() === 'true';
   let text = '—';
   if (score !== null) {
+    // r26 (D7): a repeat item's boolean is the rate of its passes (100%, 92%, 0%); True / False for one pass only
     text =
       type === 'boolean'
-        ? score >= 0.9999
-          ? 'True'
-          : score <= 0.0001
-            ? 'False'
-            : formatPercent(score, 0)
+        ? formatBooleanCell(score, rowPassCount(row, metric) > 1)
         : type === 'numeric'
           ? formatMetricObservation(score, type, spec)
           : formatPercent(score, 1);
   }
-  return { metric, value: score, text, type, direction, error, edited };
+  return { metric, value: score, text, type, direction, error, marker, edited };
 }
 
 /** The reason line for a failing or errored row of the displayed metric. */

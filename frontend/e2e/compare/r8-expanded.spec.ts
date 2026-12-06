@@ -7,6 +7,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { client, itemDetail, itemHead, paneMetrics, paneOutputs } from './support';
 import { createApiKey, seedTracedRun } from './seed';
 import { box, noSidewaysScroll, openCompare, seedR8, within, type R8Seed } from './r8';
+import { openRootCause } from './paneRootCause';
 
 let s: R8Seed;
 let traced = '';
@@ -111,7 +112,7 @@ test('C-exp-3: the pane never makes the page scroll sideways (4 and 8 runs at 14
   detail = await open(page, s.eight, 1440);
   await inPane(detail);
   // above four runs the Metrics table has a row for each run: one "details" button for each run
-  await expect(detail.getByRole('button', { name: 'Show the details of every run' })).toBeVisible();
+  await expect(detail.getByRole('button', { name: 'Expand all' })).toBeVisible();
   await noSidewaysScroll(page);
   detail = await open(page, s.four, 390);
   const tops = await paneOutputs(detail).evaluateAll(
@@ -162,13 +163,10 @@ test('C-exp-6: one button opens the details of a metric for every run in one row
   await hide.click();
   await expect(details).toHaveCount(0);
   await expect(show).toHaveCount(1);
-  // the header button opens every metric that has details
-  await table.getByRole('button', { name: 'Show the details of every metric' }).click();
+  // r18: as on the run page, Expand all in the head of the section opens every metric that has details
+  await detail.getByRole('button', { name: 'Expand all' }).click();
   await expect(details).not.toHaveCount(0);
-  await expect(table.getByRole('button', { name: 'Hide the details of every metric' })).toHaveAttribute(
-    'aria-expanded',
-    'true',
-  );
+  await expect(detail.getByRole('button', { name: 'Collapse all' })).toHaveAttribute('aria-expanded', 'true');
 });
 
 test('C-exp-7: the Open trace tile opens the existing drawer; Add issue opens the dialog; focus returns to the opener and the pane stays', async ({
@@ -188,6 +186,7 @@ test('C-exp-7: the Open trace tile opens the existing drawer; Add issue opens th
   await expect(page.getByTestId('trace-drawer')).toHaveCount(0);
   await expect(detail).toBeVisible();
   await expect(trace).toBeFocused();
+  await openRootCause(detail);
   const add = detail.getByRole('button', { name: 'Add issue' }).first();
   await add.click();
   await expect(page.getByTestId('issue-dialog')).toBeVisible();

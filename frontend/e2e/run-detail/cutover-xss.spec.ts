@@ -108,7 +108,7 @@ test('the run page shows text as stored, with opt-in safe rendering', async ({ p
 test('Compare renders run names and outputs as text', async ({ page }) => {
   await page.goto(compareUrl([runA, runB]));
   await waitLoaded(page);
-  await page.getByTestId('item-row').nth(0).locator('[data-part="item-head"]').click();
+  await page.getByTestId('item-row').nth(0).locator('[data-part="item-title"]').click();
   await expect(page.locator('body')).toContainText(payload('model'));
   await expect(page.locator('body')).toContainText(SQL);
   await expectInert(page);

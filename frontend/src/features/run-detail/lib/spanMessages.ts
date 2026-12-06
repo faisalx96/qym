@@ -54,6 +54,24 @@ export function parseJsonish(v: unknown): unknown {
   }
 }
 
+/**
+ * A text recorded as a JSON string literal gives the text it stands for: older SDKs wrote a plain text input or output
+ * as `json.dumps(text)`, so a span holds `"\uXXXX…"` with its quotes. Only a whole literal is decoded, and only once;
+ * a text that only has quotes or backslashes in it, or is not valid JSON, is itself. JSON objects and arrays are not
+ * touched here (their parse already decodes the escapes inside them).
+ */
+export function decodeJsonString(v: unknown): unknown {
+  if (typeof v !== 'string') return v;
+  const t = v.trim();
+  if (t.length < 2 || !t.startsWith('"') || !t.endsWith('"')) return v;
+  try {
+    const parsed: unknown = JSON.parse(t);
+    return typeof parsed === 'string' ? parsed : v;
+  } catch {
+    return v;
+  }
+}
+
 const str = (v: unknown): string => (v == null ? '' : typeof v === 'string' ? v : JSON.stringify(v));
 
 const ROLE_ALIASES: Record<string, ThreadRole> = {

@@ -152,8 +152,10 @@ test.describe('not received items (scenario 12)', () => {
       Number(new RegExp(`${label}(\\d[\\d,]*)`).exec(text)?.[1]?.replace(/,/g, ''));
     expect(val('Items')).toBe(240);
     expect(val('Notreceived')).toBe(3);
-    // Completed leaves out the three items whose outcome never arrived
-    expect(val('Completed')).toBe(240 - 3);
+    // Completed leaves out the three items whose outcome never arrived and (r26 COUNT) the 12 task errors, which
+    // count under Errors only: Completed + Errors + Not received = Items
+    expect(val('Completed')).toBe(240 - 3 - 12);
+    expect(val('Errors')).toBe(12);
     // last page shows the three not-received rows
     await page.getByRole('button', { name: 'Last page' }).click();
     await expect(page.getByText('221–240 of 240 items')).toBeVisible();

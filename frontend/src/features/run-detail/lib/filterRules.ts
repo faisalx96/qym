@@ -10,6 +10,7 @@ import {
   isErrorRow,
   metricPasses,
   parseScoreValue,
+  partialMetricErrors,
   repeatPassOutcomes,
   rowMetricPasses,
   type RowScore,
@@ -567,10 +568,23 @@ export function applyItemFilters(
       score = result.score;
       scoreIsError = result.isError;
     }
+    // Pass / Fail follow the status the row shows: a repeat item with some errored passes and a value reads Pass or
+    // Fail (17 Nov R5), so it is listed there, and under Errors too. Only a row that reads "Error" is left out.
+    const partial =
+      scoreIsError &&
+      !!metric &&
+      !!partialMetricErrors(row, metric, ctx.model.metricDirections[metric] ?? null);
+    const readsError = scoreIsError && !partial;
+    // a partial row's verdict is the status column's (lower is better: an errored pass fails the item)
+    const verdict = !metric
+      ? null
+      : partial
+        ? rowPassesFor(ctx, metric, { score, isError: true })
+        : metricPassesFor(ctx, metric, score);
     if (view.show === 'passed') {
-      if (scoreIsError || !metric || metricPassesFor(ctx, metric, score) !== true) continue;
+      if (readsError || verdict !== true) continue;
     } else if (view.show === 'failed') {
-      if (scoreIsError || !metric || metricPassesFor(ctx, metric, score) !== false) continue;
+      if (readsError || verdict !== false) continue;
     } else if (view.show === 'metric_errors') {
       if (!scoreIsError) continue;
     } else if (view.show === 'errors') {

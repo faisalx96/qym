@@ -8,8 +8,10 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--bg-surface);
-  --panel-bg: var(--bg-surface); /* the panel's own fill, for a sticky bar that must cover it inside the inset body */
-  /* a jump lands with the panel edge just under the sticky nav (run: --report-nav-h; compare: --bar-link-h) */
+  --panel-bg: var(
+    --bg-surface
+  ); /* the panel's own fill, for a sticky bar that must cover it inside the inset body */
+  /* a jump lands with the panel edge just under the sticky nav (the run page and the compare page set --report-nav-h) */
   scroll-margin-top: calc(var(--report-nav-h, var(--bar-link-h, 0px)) + var(--space-md) - var(--space-xs));
 }
 

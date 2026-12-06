@@ -115,6 +115,7 @@ function Harness({ left, right }: { left: FixtureRun[]; right: FixtureRun[] }) {
 const rows = () => Array.from(document.querySelectorAll<HTMLElement>('[data-part="sweep-item-row"]'));
 const rowIds = () => rows().map((r) => r.id.replace(/^item-/, ''));
 const pane = () => screen.queryByTestId('item-pane');
+const grid = (label: string) => document.querySelector<HTMLElement>(`table[aria-label="${label}"]`)!;
 const key = (k: string) =>
   act(() => {
     fireEvent.keyDown(document.body, { key: k });
@@ -136,13 +137,14 @@ describe('Sweep item pane', () => {
     render(<Harness {...two} />);
     expect(pane()).toBeNull();
     const first = rows()[0]!;
-    fireEvent.click(within(first).getByRole('button'));
+    fireEvent.click(first);
     const p = pane()!;
     expect(p.getAttribute('data-item-id')).toBe(rowIds()[0]);
     expect(p.getAttribute('data-design')).toBe('compare-page');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(first.hasAttribute('data-open')).toBe(true);
-    expect(within(first).getByRole('button').getAttribute('aria-current')).toBe('true');
+    // the platform DataTable marks the open row as the current one
+    expect(first.getAttribute('aria-current')).toBeTruthy();
     // the approved order: Input, Expected beside one Output for each run, then the sections
     const parts = Array.from(p.querySelectorAll('[data-part]'))
       .map((n) => n.getAttribute('data-part'))
@@ -163,7 +165,7 @@ describe('Sweep item pane', () => {
 
   it('shows each cohort side in the pane header and the side letter of each run', () => {
     render(<Harness {...six} />);
-    fireEvent.click(within(rows()[0]!).getByRole('button'));
+    fireEvent.click(rows()[0]!);
     const p = pane()!;
     const sides = Array.from(p.querySelectorAll('[data-part="sweep-pane-sides"] > span'));
     expect(sides.map((s) => s.getAttribute('title'))).toEqual([
@@ -179,17 +181,21 @@ describe('Sweep item pane', () => {
     expect([...letters]).toEqual(['A1', 'A2', 'A3', 'B1', 'B2', 'B3']);
   });
 
-  it('gives the metrics a column for each run up to four runs and a row for each run above four', () => {
+  it('D12-B: gives the metrics the run page table, a column for each run at any run count, then Mean', () => {
     const { unmount } = render(<Harness {...two} />);
-    fireEvent.click(within(rows()[0]!).getByRole('button'));
+    fireEvent.click(rows()[0]!);
     let table = within(pane()!).getByRole('table', { name: 'Metrics of each run' });
-    expect(within(table).getAllByRole('columnheader')[1]!.textContent).toBe('Metric');
+    let head = within(table).getAllByRole('columnheader');
+    expect(head[1]!.textContent).toBe('Metric');
+    expect(head.filter((h) => h.querySelector('[data-part="run-letter"]'))).toHaveLength(2);
     unmount();
     render(<Harness {...six} />);
-    fireEvent.click(within(rows()[0]!).getByRole('button'));
+    fireEvent.click(rows()[0]!);
     table = within(pane()!).getByRole('table', { name: 'Metrics of each run' });
-    expect(within(table).getAllByRole('columnheader')[1]!.textContent).toBe('Run');
-    expect(within(table).getAllByRole('rowheader')).toHaveLength(6);
+    head = within(table).getAllByRole('columnheader');
+    expect(head[1]!.textContent).toBe('Metric');
+    expect(head.filter((h) => h.querySelector('[data-part="run-letter"]'))).toHaveLength(6);
+    expect(head.map((h) => h.textContent)).toContain('Mean');
   });
 
   it('shows the number of rows that the reader chose for one page', () => {
@@ -210,13 +216,13 @@ describe('Sweep item pane', () => {
     render(<Harness {...two} />);
     const order = rowIds();
     expect(order).toHaveLength(25);
-    fireEvent.click(within(rows()[0]!).getByRole('button'));
+    fireEvent.click(rows()[0]!);
     key('j');
     expect(pane()!.getAttribute('data-item-id')).toBe(order[1]);
     key('k');
     expect(pane()!.getAttribute('data-item-id')).toBe(order[0]);
     // the last row of page 1, then one more step: the table shows page 2 with the open row on it
-    fireEvent.click(within(rows()[24]!).getByRole('button'));
+    fireEvent.click(rows()[24]!);
     expect(pane()!.getAttribute('data-item-id')).toBe(order[24]);
     key('j');
     const open = pane()!.getAttribute('data-item-id')!;
@@ -230,16 +236,94 @@ describe('Sweep item pane', () => {
 
   it('closes on Escape and gives the focus back to the row', async () => {
     render(<Harness {...two} />);
-    const button = within(rows()[2]!).getByRole('button');
-    fireEvent.click(button);
+    const row = rows()[2]!;
+    fireEvent.click(row);
     expect(pane()).not.toBeNull();
     key('Escape');
     expect(pane()).toBeNull();
     await frame();
-    expect(document.activeElement).toBe(button);
+    expect(document.activeElement).toBe(row);
     // a second click on the open row closes the pane too
-    fireEvent.click(button);
-    fireEvent.click(button);
+    fireEvent.click(row);
+    fireEvent.click(row);
     expect(pane()).toBeNull();
+  });
+});
+
+/** Round 25: the Sweep tab in the Compare tab's frame (section nav, ReportSection, StatTiles, DataTable). */
+describe('Sweep report frame', () => {
+  const withMeta = (r: FixtureRun): FixtureRun => ({
+    ...r,
+    metaByItem: Object.fromEntries(ids.map((id, n) => [id, { domain: n % 2 ? 'math' : 'code' }])),
+  });
+
+  it('shows a section nav with the Sweep sections and the Metric picker', () => {
+    render(<Harness {...two} />);
+    const nav = screen.getByRole('navigation', { name: 'Sweep sections' });
+    const text = nav.textContent ?? '';
+    for (const label of ['Cohort metrics', 'Outcomes', 'Items']) expect(text).toContain(label);
+    expect(within(nav).getByRole('button', { name: /Reverse sides/ })).toBeTruthy();
+    expect(nav.querySelector('[data-part="metric-control"]')).not.toBeNull();
+    for (const part of ['sweep-section-metrics', 'sweep-section-outcomes', 'sweep-item-table'])
+      expect(document.querySelector(`section[data-part="${part}"]`)).not.toBeNull();
+  });
+
+  it('builds the cohort and outcome rows from StatTiles; an outcome count filters the items', () => {
+    render(<Harness {...two} />);
+    const stats = screen.getByRole('list', { name: 'Cohort metrics' });
+    expect(within(stats).getAllByRole('listitem')).toHaveLength(5);
+    expect(stats.querySelectorAll('[data-testid="sweep-stat"][data-verdict]')).toHaveLength(5);
+    const outcomes = screen.getByRole('list', { name: 'Outcome summary' });
+    expect(within(outcomes).getAllByRole('listitem')).toHaveLength(7);
+    const improved = within(outcomes).getByRole('button', { name: /^\d+ Improved$/ });
+    const before = rows().length;
+    fireEvent.click(improved);
+    expect(improved.getAttribute('aria-pressed')).toBe('true');
+    expect(rows().length).toBeLessThan(before);
+  });
+
+  it('uses the platform DataTable: # and Input cells, sortable heads, no Metadata column without metadata', () => {
+    render(<Harness {...two} />);
+    // the platform DataTable is a grid
+    const table = grid('Sweep items');
+    const heads = Array.from(table.querySelectorAll<HTMLElement>('thead th'));
+    expect(heads.some((h) => /Metadata/i.test(h.textContent ?? ''))).toBe(false);
+    const first = rows()[0]!;
+    expect(first.querySelector('[data-part="item-index"]')?.textContent).toMatch(/^#\d+$/);
+    expect(first.querySelector('[data-part="item-title"]')?.textContent).toMatch(/^input q\d\d$/);
+    expect(first.querySelector('[data-part="item-id"]')?.textContent).toMatch(/^q\d\d$/);
+    const move = heads.find((h) => /Move/i.test(h.textContent ?? ''))!;
+    fireEvent.click(within(move).getByRole('button'));
+    expect(move.getAttribute('aria-sort')).toBe('descending');
+  });
+
+  it('shows the Metadata column and the breakdown table with text deltas when items carry metadata', () => {
+    render(<Harness left={two.left.map(withMeta)} right={two.right.map(withMeta)} />);
+    const heads = Array.from(grid('Sweep items').querySelectorAll('thead th'));
+    expect(heads.some((h) => /Metadata/i.test(h.textContent ?? ''))).toBe(true);
+    const by = grid('Cohort metrics by domain');
+    const deltas = Array.from(by.querySelectorAll('[data-part="sweep-domain-delta"]'));
+    expect(deltas).toHaveLength(10);
+    // text, not a Tag pill: a signed value in points, no pill inside
+    for (const d of deltas) {
+      expect(d.textContent).toMatch(/\d\.\d pts/);
+      expect(d.querySelector('[data-part="tag"]')).toBeNull();
+      expect(d.closest('[data-part="tag"]')).toBeNull();
+    }
+    expect(screen.getByRole('navigation', { name: 'Sweep sections' }).textContent).toContain('By domain');
+  });
+
+  it('keeps the nav and lists the usable metrics when the metric declares no direction', () => {
+    const plain = {
+      correct: { score_type: 'boolean', pass_threshold: 1, schema_version: 2 },
+      quality: { score_type: 'percentage', direction: 'maximize', pass_threshold: 0.7, schema_version: 2 },
+    };
+    const noDir = (r: FixtureRun): FixtureRun => ({ ...r, specs: plain });
+    render(<Harness left={two.left.map(noDir)} right={two.right.map(noDir)} />);
+    expect(screen.getByText('correct declares no direction')).toBeTruthy();
+    expect(screen.getByRole('navigation', { name: 'Sweep sections' })).toBeTruthy();
+    const choices = screen.getByRole('group', { name: 'Metrics Sweep can use' });
+    expect(within(choices).getByRole('button', { name: 'Sweep quality' })).toBeTruthy();
+    expect(within(choices).getByRole('button', { name: /Back to Compare/ })).toBeTruthy();
   });
 });

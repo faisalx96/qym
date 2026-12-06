@@ -1,0 +1,17 @@
+/*
+ * Trace statistics (r19): its own section. Several runs use the Per-run averages table card (AveragesMatrix.module.css
+ * `.tableCard`, `.run`); one repeat run uses the shared StatTiles (oneRowFrom 1600, no layout override here).
+ * A rate (Tool success) takes its score band (ScoreValue in the table, the tile band in the tiles); counts, tokens
+ * and latencies stay neutral.
+ */
+
+/* a stat value and a quiet star on the best run */
+.value {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.value svg {
+  color: var(--text-muted);
+}

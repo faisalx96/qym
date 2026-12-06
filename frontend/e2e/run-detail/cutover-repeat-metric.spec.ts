@@ -48,9 +48,9 @@ test('a failed group-metrics load says so and Retry loads it', async ({ page }) 
   );
   await openRun(page, s.slug, repeat, 'panel=repeat');
   const panel = page.getByTestId('repeat-analysis');
-  await expect(panel.getByText('Repeat analysis did not load')).toBeVisible({ timeout: 20_000 });
+  await expect(panel.getByText('Consistency did not load')).toBeVisible({ timeout: 20_000 });
   failing = false;
   await panel.getByRole('button', { name: 'Retry' }).click();
-  await expect(panel.getByText('Repeat analysis did not load')).toHaveCount(0);
+  await expect(panel.getByText('Consistency did not load')).toHaveCount(0);
   await expect(panel).toContainText('Pass@3');
 });

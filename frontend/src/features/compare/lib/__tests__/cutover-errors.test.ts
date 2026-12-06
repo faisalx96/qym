@@ -216,8 +216,10 @@ describe('a pass does not leak another pass error', () => {
   });
 });
 
-describe('failed counts count each errored item once and "completed" means finished', () => {
+describe('failed counts count each errored item once and "completed" means finished without a task error', () => {
   it('summarises a mix of task errors, metric errors and unfinished items', () => {
+    // r26 COUNT: a task error counts under Errors only, a scorer error on a finished task under Completed, so
+    // Completed 3 + Errors 2 + Pending 2 = Items 7 (before: Completed 5 + Errors 3 > 7).
     const meta = { status: 'error', error: 'Metric unavailable' };
     const rows = [
       { status: 'completed', metric_values: [1] },
@@ -229,10 +231,16 @@ describe('failed counts count each errored item once and "completed" means finis
       { status: 'in_progress' },
     ] as unknown as Row[];
     const counts = runCounts(rows, false);
-    expect({ total: counts.total, completed: counts.completed, failed: counts.errors }).toEqual({
+    expect({
+      total: counts.total,
+      completed: counts.completed,
+      failed: counts.errors,
+      pending: counts.pending,
+    }).toEqual({
       total: 7,
-      completed: 5,
-      failed: 3,
+      completed: 3,
+      failed: 2,
+      pending: 2,
     });
     const empty = runCounts([], false);
     expect({ total: empty.total, completed: empty.completed, failed: empty.errors }).toEqual({

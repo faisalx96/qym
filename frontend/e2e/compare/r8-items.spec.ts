@@ -14,7 +14,7 @@ const toolbarControls = (page: Page) => page.locator('[data-part="items-toolbar"
 test('C-items-1: the head is a title and one line; no Auto-analyze without an analysis', async ({ page }) => {
   await openCompare(page, s.four, 1440);
   const head = part(page, 'section-items').locator('[data-part="section-head"]');
-  await expect(head.locator('h2')).toHaveText('Item-by-item comparison');
+  await expect(head.locator('h2')).toHaveText('Items');
   await expect(head.locator('p')).toHaveCount(1);
   await expect(head.getByRole('button')).toHaveCount(0);
 });
@@ -51,19 +51,18 @@ test('C-items-3: the toolbar is not sticky; one 24 px row at 1440, at most 56 at
   await expect(part(page, 'page-controls').locator('[data-part="items-filters-btn"]')).toBeVisible();
 });
 
-test('C-items-4: the count is a status in mono 11 and follows the filters', async ({ page }) => {
+test('C-items-4 (D11 B): the toolbar has no visible count; a status for screen readers and the footer note follow the filters', async ({
+  page,
+}) => {
   await openCompare(page, s.four, 1440);
   const count = part(page, 'items-count');
   await expect(count).toHaveAttribute('role', 'status');
   await expect(count).toHaveText('40 of 40 items');
-  const css = await count.evaluate((e) => ({
-    f: getComputedStyle(e).fontFamily,
-    s: getComputedStyle(e).fontSize,
-  }));
-  expect(css.f).toMatch(/mono/i);
-  expect(css.s).toBe('11px');
+  // DESIGN_LANGUAGE (C152): a toolbar has no count; the table footer says "1–20 of N items"
+  expect((await count.boundingBox())?.width ?? 0).toBeLessThanOrEqual(1);
   await page.getByRole('searchbox', { name: 'Search items' }).fill('clause 3');
   await expect(count).not.toHaveText('40 of 40 items');
+  await expect(page.getByText('Filtered from 40 items')).toBeVisible();
   await expect(page.locator('[data-part="items-clear-btn"]')).toContainText('1');
   await page.locator('[data-part="items-clear-btn"]').click();
   await expectShown(page, 40);
@@ -173,7 +172,7 @@ test('K6 (C154): Display is a 300 px popover with text mode only; Sort sits besi
   within((await box(pop)).w, 300, 2, 'popover width');
   await expect(pop.getByRole('button', { name: /Analysis metric/ })).toHaveCount(0);
   await expect(pop.getByRole('button', { name: /Sort/ })).toHaveCount(0);
-  await expect(pop.getByRole('radiogroup', { name: 'Text mode' })).toBeVisible();
+  await expect(pop.getByRole('radiogroup', { name: 'Text', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(pop).toHaveCount(0);
   await expect(btn).toBeFocused();

@@ -27,7 +27,7 @@ test('C-page-1: the first screen at 1440x900 shows all four run cards and the wh
 });
 
 for (const width of [1440, 1024, 390]) {
-  test(`C-page-2/3: one sticky element (the 36 px nav) and no sideways scroll at ${width}`, async ({
+  test(`C-page-2/3: one sticky element (the 44 px run nav, r19) and no sideways scroll at ${width}`, async ({
     page,
   }) => {
     await openCompare(page, s.four, width);
@@ -39,7 +39,7 @@ for (const width of [1440, 1024, 390]) {
         .map((e) => e.getAttribute('data-part')),
     );
     expect(sticky).toEqual(['section-nav']);
-    within((await box(part(page, 'section-nav'))).h, 36, 1, 'nav height');
+    within((await box(part(page, 'section-nav'))).h, 44, 1, 'nav height');
     await noSidewaysScroll(page);
   });
 }
@@ -67,7 +67,7 @@ for (const [n, width] of [
   test(`C-page-4: no run, column or category name is cut at ${width} with ${n} runs`, async ({ page }) => {
     await openCompare(page, n === 4 ? s.four : s.eight, width);
     const bad = await page.evaluate(() => {
-      const sel = '[data-part=run-name], [data-part=averages-colhead], [data-part=category-run-row]';
+      const sel = '[data-part=run-name], [data-part=category-colhead]';
       return Array.from(document.querySelectorAll<HTMLElement>(sel))
         .filter((e) => getComputedStyle(e).textOverflow === 'ellipsis' || e.scrollWidth > e.clientWidth + 1)
         .map((e) => `${e.getAttribute('data-part')}: ${e.textContent?.slice(0, 40)}`);
@@ -85,9 +85,9 @@ test('C-page-5: section heights, 4 runs at 1440', async ({ page }) => {
   within(h.overview!, 409, 6, 'overview');
   within(h.errors!, 490, 6, 'errors'); // 440 + 16 panel + 34 wrapped error messages (owner decision H6)
   within(h.items!, 1391, 6, 'items');
-  // one metadata key: the section is the head plus one row of cards
-  await part(page, 'category-chip-bar')
-    .getByRole('button', { name: /^domain/ })
+  // r19 (note 5): one key at a time, picked as on the run page; the height is to be re-measured for the key card
+  await part(page, 'category-picker')
+    .getByRole('radio', { name: /^domain/ })
     .click();
   within((await box(part(page, 'section-categories'))).h, 301, 6, 'categories with one key');
 });
@@ -142,13 +142,18 @@ test('C-page-7: section order and one description line per head', async ({ page 
   }
 });
 
-test('C-nav-1: links only, 36 px, sticky', async ({ page }) => {
+test('C-nav-1 (r19): the run page nav: links, then Metric, Filters and Back to top; 44 px, sticky', async ({
+  page,
+}) => {
   await openCompare(page, s.four, 1440);
   const nav = part(page, 'section-nav');
+  expect(await nav.evaluate((e) => e.tagName)).toBe('NAV');
   await expect(nav.getByRole('link')).toHaveCount(6);
-  await expect(nav.locator('select, input, [role=slider], button')).toHaveCount(0);
+  await expect(nav.locator('[data-part="metric-control"]')).toBeVisible();
+  await expect(nav.getByTestId('nav-open-filters')).toBeVisible();
+  await expect(nav.getByRole('button', { name: 'Back to top' })).toBeVisible();
   expect(await nav.evaluate((e) => getComputedStyle(e).position)).toBe('sticky');
-  within((await box(nav)).h, 36, 1, 'nav');
+  within((await box(nav)).h, 44, 1, 'nav');
   // stays pinned after scrolling
   await shell(page).evaluate((el) => el.scrollTo(0, 2000));
   within((await box(nav)).y, (await box(shell(page))).y, 2, 'nav stays at the top of the scroller');
@@ -159,7 +164,7 @@ test('C-nav-2: a click puts the section 12 px under the nav; the active link fol
 }) => {
   await openCompare(page, s.four, 1440);
   const nav = part(page, 'section-nav');
-  await nav.getByRole('link', { name: 'Overview' }).click();
+  await nav.getByRole('link', { name: 'Consistency' }).click();
   await expect
     .poll(async () => Math.round((await box(part(page, 'section-overview'))).y - (await box(nav)).bottom))
     .toBeGreaterThanOrEqual(8);
@@ -169,19 +174,18 @@ test('C-nav-2: a click puts the section 12 px under the nav; the active link fol
     4,
     'section top under nav',
   );
-  await expect(nav.getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'location');
+  await expect(nav.getByRole('link', { name: 'Consistency' })).toHaveAttribute('aria-current', 'location');
   await nav.getByRole('link', { name: 'Errors' }).focus();
   await page.keyboard.press('Enter');
   await expect(nav.getByRole('link', { name: 'Errors' })).toHaveAttribute('aria-current', 'location');
 });
 
-test('C-nav-3: at 390 the nav scrolls inside itself, 36 high, no wrap', async ({ page }) => {
+test('C-nav-3 (r19): at 390 the nav is one 44 px row; links that do not fit move to More', async ({
+  page,
+}) => {
   await openCompare(page, s.four, 390);
-  const nav = part(page, 'section-nav').locator('nav');
-  within((await box(part(page, 'section-nav'))).h, 36, 1, 'nav');
-  const wraps = await nav.evaluate(
-    (el) => new Set(Array.from(el.children).map((c) => Math.round(c.getBoundingClientRect().y))).size,
-  );
-  expect(wraps).toBe(1);
+  const nav = part(page, 'section-nav');
+  within((await box(nav)).h, 44, 1, 'nav');
+  await expect(nav.getByTestId('nav-more')).toBeVisible();
   await noSidewaysScroll(page);
 });

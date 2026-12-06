@@ -22,9 +22,20 @@ export function formatCompact(n: number): string {
   return String(n);
 }
 
-/** Link to one item of this run (and pass): the page URL with ?item=. */
-export function itemLink(pathname: string, itemId: string, pass: number | null, origin: string): string {
-  const params = new URLSearchParams({ item: itemId });
+/**
+ * Link to one item: the page URL as it is now (every query value kept, repeated keys such as `runs=`, `thr=`
+ * and the active `filters=` too) with `item=` set, and `pass=` when a pass is shown. The run page and the
+ * compare view both use it, so a copied item link always reopens the same view.
+ */
+export function itemLink(
+  pathname: string,
+  itemId: string,
+  pass: number | null,
+  origin: string,
+  search = '',
+): string {
+  const params = new URLSearchParams(search);
+  params.set('item', itemId);
   if (pass) params.set('pass', String(pass));
   return `${origin}${pathname}?${params.toString()}`;
 }

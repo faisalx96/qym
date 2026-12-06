@@ -103,12 +103,12 @@ export async function pickBaseline(page: Page, option: RegExp): Promise<void> {
   await page.getByRole('option', { name: option }).click();
 }
 
-/** The "Per-run averages" matrix (a table; at 390 px a group of per-metric blocks). */
-export const averagesGrid = (page: Page) => page.getByRole('table', { name: 'Per-run averages' });
+/** The "Per-run averages" table (r19): one row per run or pass, one column per measure; it scrolls inside its card. */
+export const averagesGrid = (page: Page) => page.getByRole('grid', { name: 'Per-run averages' });
 
-/** The head of one item row: the one tab stop (role=button) that opens the item in the pane; `aria-current` when open. */
+/** One item row of the items table (r18): a click opens the item in the pane; the row is `aria-current` when open. */
 export const itemHead = (page: Page, id: string) =>
-  page.locator(`[data-testid="item-row"][data-item-id="${id}"] [data-part="item-head"]`);
+  page.locator(`tr[data-testid="item-row"][data-item-id="${id}"]`);
 
 /** Open the inline Filters panel (it lists the active filters in its head). */
 export async function openFilters(page: Page): Promise<void> {
@@ -120,6 +120,6 @@ export async function openFilters(page: Page): Promise<void> {
 /** The active filters as chips, in the open Filters panel head. */
 export const activeFilters = (page: Page) => page.getByRole('group', { name: 'Filters set on the page' });
 
-/** One matrix cell: metric row id (`m:quality`, `latency`, `errors`) and column key (run id). */
+/** One averages cell: the measure (`m:quality`, `latency`, `errors`) and the run row's column key (run id). */
 export const averageCell = (page: Page, row: string, column: string) =>
   page.locator(`[data-testid="average-cell"][data-row="${row}"][data-column="${column}"]`);

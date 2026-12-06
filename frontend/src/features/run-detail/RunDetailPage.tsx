@@ -7,9 +7,11 @@ import { useProjectContext } from '@/features/shell';
 import { fullWidth } from '@/features/shell/layout';
 import { useRunQuery, useRunSummaryQuery } from '@/api/runs';
 import { useDelayedPending } from '@/lib/pending';
-import { ErrorState, Skeleton } from '@/ui';
+import { ErrorState } from '@/ui';
 import { loadItemsSection, loadOverviewTab } from './chunks';
 import { RunBody } from './RunBody';
+import bodyStyles from './RunBody.module.css';
+import { RunPageSkeleton } from './components/StageSkeletons';
 
 // The Overview and the Items table are what the rows paint: their chunks start with this page (with the summary and
 // the core rows already in flight), before the item texts and every other chunk. The Items table is read most.
@@ -25,12 +27,17 @@ const RUN_ERROR_TITLES: Record<string, string> = {
   network: 'Network error',
 };
 
+/** Round 25: the compare page's loading frame (CompareSkeleton): hero, nav and section frames at their loaded places. */
 function RunSkeleton() {
   return (
-    <div className={fullWidth} aria-busy="true">
-      <Skeleton kind="lines" rows={3} label="Loading run data…" />
-      <Skeleton kind="cards" count={3} />
-      <Skeleton kind="table" rows={8} />
+    <div
+      className={`${fullWidth} ${bodyStyles.page}`}
+      data-testid="run-skeleton"
+      role="status"
+      aria-busy="true"
+      aria-label="Loading run"
+    >
+      <RunPageSkeleton />
     </div>
   );
 }

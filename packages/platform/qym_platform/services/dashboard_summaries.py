@@ -1688,6 +1688,10 @@ def refresh_run_summary(db, run_id, version):
     total_retries = summary.retry_sum
     if int(run.samples or 1) > 1:
         from qym_platform.api.runs import _repeat_pass_status
+        from qym_platform.services.repeat_passes import (
+            completed_pass_numbers,
+            leading_completed_passes,
+        )
 
         attempts = select(Record).where(
             Record.run_key == run_id,
@@ -1813,10 +1817,8 @@ def refresh_run_summary(db, run_id, version):
         )
         if has_attempt_rows:
             total_retries = repeat_retries
-        try:
-            last_completed = int(md.get("last_completed_pass") or 0)
-        except (TypeError, ValueError):
-            last_completed = 0
+        completed_passes = completed_pass_numbers(md)
+        last_completed = leading_completed_passes(completed_passes)
         passes = [
             {
                 "pass_number": p,
@@ -1825,6 +1827,7 @@ def refresh_run_summary(db, run_id, version):
                     last_completed=last_completed,
                     has_data=p in means or p in attempt_counts,
                     run_status=dimension.status,
+                    completed_passes=completed_passes,
                 ),
                 "primary_metric": primary,
                 "primary_score": means.get(p),

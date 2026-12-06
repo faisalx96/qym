@@ -26,7 +26,7 @@ test('H2: the sidebar is closed by default and a search, count button or card ne
   await expect(page.getByTestId('scope-bar')).toHaveCount(0);
   await page.getByRole('button', { name: /^Clear \d/ }).click();
   await page
-    .getByRole('table', { name: 'Per-run averages' })
+    .getByRole('grid', { name: 'Per-run averages' })
     .getByRole('button', { name: /improved/ })
     .first()
     .click();

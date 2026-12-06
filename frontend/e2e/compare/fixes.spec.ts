@@ -15,6 +15,7 @@ import {
 } from './support';
 import { createApiKey, createRun, ensureProject, EventStream, seedTracedRun, type CompareSeed } from './seed';
 import { uniqueSlug } from '../helpers';
+import { openRootCause } from './paneRootCause';
 
 const SPECS = {
   correct: { score_type: 'boolean', direction: 'maximize', pass_threshold: 1, schema_version: 2 },
@@ -132,7 +133,7 @@ test('C065 item rows show the score, not only Pass/Fail; C063 keeps the item num
   expect(id).not.toBe('fix-001'); // the sort moved a different item to the top
   await expect(
     first
-      .locator('[data-part="item-head"]')
+      .locator('[data-part="item-title"]')
       .filter({ hasText: new RegExp(`^#${Number(id.slice(-3))}(?!\\d)`) }),
   ).toBeVisible();
 });
@@ -173,7 +174,7 @@ test('C107/C108 the compare export carries averages, deltas, the winner strip an
   expect(res.ok).toBe(true);
   const html = await res.text();
   const head = html.split('<iframe', 1)[0]!;
-  expect(head).toContain('Per-run averages');
+  expect(head).toContain('<h2>Scores</h2>');
   expect(head).toContain('Winner strip');
   expect(head).toContain('data-verdict=');
   expect(head).toContain('data-item="fix-003"');
@@ -184,7 +185,7 @@ test('C107/C108 the compare export carries averages, deltas, the winner strip an
 test('C037 trace statistic rows appear when a compared run has spans', async ({ page }) => {
   await page.goto(compareUrl([traced, seed.runs.base]));
   await waitLoaded(page);
-  await goSection(page, 'Averages');
+  await goSection(page, 'Scores');
   const table = page.getByTestId('trace-stats-table');
   await expect(table).toBeVisible();
   await expect(table.getByRole('row').nth(1)).toBeVisible();
@@ -196,6 +197,7 @@ test('C078 Add issue targets the metric the page is on, with a metric picker', a
   await page.goto(compareUrl([fix.a, fix.c], { metric: 'quality' }));
   await waitLoaded(page);
   const pane = await openItem(page, 'fix-003', 2);
+  await openRootCause(pane);
   // the Root cause section of the pane has one issues block for each run
   await pane.getByRole('button', { name: 'Add issue' }).first().click();
   const dialog = page.getByTestId('issue-dialog');

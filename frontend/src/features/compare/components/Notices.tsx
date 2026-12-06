@@ -3,9 +3,41 @@ import { useMemo } from 'react';
 import { InlineNotice, Stack } from '@/ui';
 import { useCompare } from '../CompareContext';
 import { datasetSetsDiffer, runDatasetCount } from '../lib/datasetSets';
+import { displayBases } from '../lib/order';
+
+const REFERENCE_WHY: Record<string, string> = {
+  approved: 'the latest approved run',
+  official: 'the latest official run',
+  previous: 'the previous finished run',
+};
+
+/** `reference=<kind>:<run id>` from the run page's Compare menu (round 27, D5b); null when absent or unknown. */
+export function parseReferenceParam(value: string | null): { kind: string; runId: string } | null {
+  const m = /^(approved|official|previous):(.+)$/.exec(value ?? '');
+  return m ? { kind: m[1]!, runId: m[2]! } : null;
+}
+
+/**
+ * Round 27 (D5b): the compare opened from "With the reference run" says which run the baseline is and why, while that
+ * run stays the baseline. Picking another baseline hides it.
+ */
+function useReferenceNote(): string | null {
+  const { model, baseline } = useCompare();
+  // The param comes with the page and does not change on it; the note follows the baseline (context). Read from the
+  // address, not a router hook: Notices also renders with no router (tests, the read-only export).
+  const search = typeof window === 'undefined' ? '' : window.location.search;
+  const ref = parseReferenceParam(new URLSearchParams(search).get('reference'));
+  if (!ref || baseline?.base !== ref.runId) return null;
+  const run = model.runs.find((r) => r.base === ref.runId)?.run;
+  if (!run) return null;
+  const name = run.base_run_name || run.run_name || ref.runId.slice(0, 8);
+  const scope = [run.task_name, run.dataset_name].filter(Boolean).join(' on ');
+  return `${name} is ${REFERENCE_WHY[ref.kind]}${scope ? ` of ${scope}` : ''}, so it is the baseline. To compare against another run, change Baseline.`;
+}
 
 export function Notices() {
-  const { model, letter } = useCompare();
+  const { model, letter, order } = useCompare();
+  const referenceNote = useReferenceNote();
   const readOnlyRuns = useMemo(
     () =>
       Array.from(
@@ -39,7 +71,10 @@ export function Notices() {
   }, [model]);
   // Runs over different sets of dataset versions (a union run among them): one status note replaces the generic one.
   const datasetsNote = useMemo(() => {
-    const runs = model.bases.map((base) => model.runs.find((r) => r.base === base)?.run).filter((r) => !!r);
+    // the runs in display order (lib/order: the baseline first)
+    const runs = displayBases(model, order)
+      .map((base) => model.runs.find((r) => r.base === base)?.run)
+      .filter((r) => !!r);
     if (!datasetSetsDiffer(runs)) return null;
     const sentences = runs.map((run, i) => {
       const n = runDatasetCount(run);
@@ -47,14 +82,32 @@ export function Notices() {
     });
     const shared = model.itemIds.filter((id) => model.runs.every((r) => r.byItem.has(id))).length;
     return { sentences, shared };
-  }, [model, letter]);
+  }, [model, letter, order]);
   // Nothing to say: render nothing, so the page's flex gap does not reserve an empty slot.
   const unpaired = model.unpaired;
-  if (!readOnlyRuns.length && !data && !datasetsNote && !unpaired && model.alignment.status === 'aligned')
+  if (
+    !referenceNote &&
+    !readOnlyRuns.length &&
+    !data &&
+    !datasetsNote &&
+    !unpaired &&
+    model.alignment.status === 'aligned'
+  )
     return null;
   const differentTasks = !!unpaired && new Set(unpaired.map((u) => u.task)).size > 1;
   return (
     <Stack gap="sm">
+      {referenceNote ? (
+        <InlineNotice
+          tone="info"
+          icon="star"
+          lead="Reference run."
+          data-notice="reference"
+          data-testid="compare-reference-notice"
+        >
+          {referenceNote}
+        </InlineNotice>
+      ) : null}
       {unpaired ? (
         // C058: runs of different tasks (or datasets) are not paired item by item
         <InlineNotice

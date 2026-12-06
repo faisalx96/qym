@@ -1,0 +1,74 @@
+/* Round 27 (D5b): the run page's Compare menu and its two pickers (DESIGN_LANGUAGE §3 dialog + data table). */
+
+/* The picker's footer: Baseline and the count at the start, Cancel and the commit at the end */
+.footer {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-md);
+  min-inline-size: 0;
+}
+
+.footerEnd {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-inline-start: auto;
+}
+
+/* Baseline, as on the compare page (SelectionBar inlineLabel) */
+.inlineLabel {
+  display: inline-flex;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  align-items: center;
+  gap: var(--space-sm);
+  color: var(--text-muted);
+  font-size: var(--font-sm);
+  font-weight: 600;
+}
+
+.body {
+  display: grid;
+  gap: var(--space-md);
+  min-inline-size: 0;
+}
+
+/* Search (or Select all / Clear), the scope and the count, above the table */
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-md);
+}
+
+.barEnd {
+  margin-inline-start: auto;
+}
+
+.nameCell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-inline-size: 0;
+}
+
+.reason {
+  color: var(--text-muted);
+  font-size: var(--font-sm);
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.danger {
+  color: var(--error-text);
+  font-weight: 650;
+}
+
+.more {
+  display: flex;
+  justify-content: center;
+}

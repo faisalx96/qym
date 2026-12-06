@@ -1,0 +1,32 @@
+/* The Metrics menu: the DataTable Columns menu recipe (dropdown width, bulk row, a list of checkboxes). */
+.menu {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  inline-size: var(--dropdown-width);
+  padding: var(--space-sm);
+}
+
+.bulk {
+  display: flex;
+  gap: var(--space-xs);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-inline-size: 0;
+  max-block-size: var(--dropdown-max-height);
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  border: 0;
+}
+
+.legend {
+  margin-block-end: var(--space-xs);
+  padding: 0;
+  color: var(--text-muted);
+  font-size: var(--font-sm);
+}

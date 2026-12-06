@@ -67,7 +67,7 @@ test('20 runs: the item pane shows the output of every run, a chip for each, wit
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(compareUrl(ids));
   await waitLoaded(page);
-  await page.locator('[data-part="item-head"]').first().click();
+  await page.locator('[data-part="item-title"]').first().click();
   const pane = itemPane(page);
   // above three runs the pane has one on/off chip for each output; all are on at the start (no "Show N more")
   await expect(paneOutputs(pane)).toHaveCount(20);

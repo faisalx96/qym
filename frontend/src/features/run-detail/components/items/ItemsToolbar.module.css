@@ -1,0 +1,90 @@
+/* The one Items toolbar (D11 B): the filters on the left, Sort · Metrics · Display · CSV on the right. Narrower than
+   1440px each group wraps on its own, so at 390px the search keeps its line and the buttons go under it. */
+.bar {
+  position: relative; /* holds the absolutely placed live count */
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-md);
+  min-block-size: 24px;
+}
+
+/* r24 QA: the left group wraps (as the run page's rows did), so at 390px Quick filters goes under the search field
+   instead of past the page edge */
+.start {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  min-inline-size: 0;
+}
+
+.search {
+  flex: none;
+  /* C217: at 390px the field keeps room to type instead of shrinking to its icon */
+  min-inline-size: min(10rem, 100%);
+}
+
+.showSegmented {
+  display: contents;
+}
+
+.showSelect {
+  display: none;
+}
+
+@media (min-width: 641px) and (max-width: 1099px) {
+  .showSegmented {
+    display: none;
+  }
+
+  .showSelect {
+    display: block;
+  }
+}
+
+/* a narrow screen wraps it onto more lines; they keep to the right edge, as the one line does */
+.end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-sm);
+  margin-inline-start: auto;
+}
+
+/* Wide: one row. (S11: the active filter chips are in the page's ScopeBar, not here.) */
+@media (min-width: 1440px) {
+  .bar {
+    flex-wrap: nowrap;
+  }
+
+  .start,
+  .end {
+    flex: none;
+    flex-wrap: nowrap;
+  }
+}
+
+.display {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  inline-size: 300px;
+  max-inline-size: 100%;
+  max-block-size: 24rem;
+  overflow-y: auto;
+  padding: var(--space-md);
+}
+
+.srOnly {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

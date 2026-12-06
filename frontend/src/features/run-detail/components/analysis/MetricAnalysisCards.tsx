@@ -1,7 +1,7 @@
 /**
  * Per-metric root cause cards on an item: issues, add / edit, approve / reject (brief 04 J8, §3j; C125, C128, C174).
  */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ApiError } from '@/lib/http';
 import { useIssueAction, useIssueBlocksQuery } from '@/api/runs';
@@ -280,6 +280,7 @@ export function passItemHref(
 export function MetricAnalysisCards({
   row,
   pass,
+  frame,
 }: {
   row: Row;
   /**
@@ -287,23 +288,33 @@ export function MetricAnalysisCards({
    * `row` is then that pass's row (`scopeRowToPass`) and the cards are that pass's, with no links to the pass views.
    */
   pass?: number;
+  /**
+   * A host with a section head of its own (the item pane) draws the head: it gets the title, the count of issues and
+   * the content, in place of this component's own disclosure.
+   */
+  frame?: (parts: { title: string; summary?: string; children: ReactNode }) => ReactNode;
 }) {
   const { model, api, readOnly, basePath } = useRunPage();
   const [search] = useSearchParams();
   const repeatAggregate = model.isRepeat && !model.viewPass && pass === undefined;
   const md = row.item_metadata ?? {};
   const analyses = (md.metric_analyses ?? {}) as Record<string, MetricAnalysis>;
+  const title = pass === undefined ? 'Root cause' : `Root cause, pass ${pass}`;
+  const framed = (children: ReactNode, summary?: string) =>
+    frame ? frame({ title, summary, children }) : children;
   if (repeatAggregate) {
-    return model.metricNames.length ? (
-      <p className={styles.muted} data-testid="root-cause-pass-hint">
-        Root causes are reviewed per pass.{' '}
-        {Array.from({ length: model.samples }, (_, i) => i + 1).map((p) => (
-          <Link key={p} to={passItemHref(basePath, search, p, row.item_id)} className={styles.link}>
-            Pass {p}
-          </Link>
-        ))}
-      </p>
-    ) : null;
+    return model.metricNames.length
+      ? framed(
+          <p className={styles.muted} data-testid="root-cause-pass-hint">
+            Root causes are reviewed per pass.{' '}
+            {Array.from({ length: model.samples }, (_, i) => i + 1).map((p) => (
+              <Link key={p} to={passItemHref(basePath, search, p, row.item_id)} className={styles.link}>
+                Pass {p}
+              </Link>
+            ))}
+          </p>,
+        )
+      : null;
   }
   const passNumber = pass ?? model.viewPass ?? (model.isRepeat ? 1 : null);
   const canEdit = !readOnly;
@@ -328,24 +339,20 @@ export function MetricAnalysisCards({
     !Object.keys(analyses).length && (rootCauseCategories(md).length || md.root_cause_note || md.solution);
   const issueCount = cards.reduce((n, c) => n + rootCauseIssues(c.analysis ?? {}, false).length, 0);
   if (!cards.length && !legacy) return null;
-  if (!cards.length) return <LegacyDiagnosis md={md} />;
+  if (!cards.length) return framed(<LegacyDiagnosis md={md} />);
   if (issueCount === 0 && !canEdit && !cards.some((c) => c.analysis?.error)) {
-    return (
+    return framed(
       <p className={styles.muted} data-testid="root-cause-empty">
         No root-cause issues assigned
-      </p>
+      </p>,
     );
   }
   const summary =
     issueCount === 0
       ? `no issues yet, ${cards.length} ${cards.length === 1 ? 'metric' : 'metrics'}`
       : `${issueCount} ${issueCount === 1 ? 'issue' : 'issues'} across ${cards.length} ${cards.length === 1 ? 'metric' : 'metrics'}`;
-  return (
-    <Disclosure
-      title={pass === undefined ? 'Root cause' : `Root cause, pass ${pass}`}
-      summary={summary}
-      className={styles.rootCause}
-    >
+  const body = (
+    <>
       {cards.map((c) => (
         <Card
           key={c.metric}
@@ -357,6 +364,12 @@ export function MetricAnalysisCards({
         />
       ))}
       {legacy ? <LegacyDiagnosis md={md} /> : null}
+    </>
+  );
+  if (frame) return frame({ title, summary, children: body });
+  return (
+    <Disclosure title={title} summary={summary} className={styles.rootCause}>
+      {body}
     </Disclosure>
   );
 }

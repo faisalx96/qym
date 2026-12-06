@@ -323,6 +323,8 @@ export function TrashPage() {
       // one 20px handle and the cell padding, as on the runs list
       width: 44,
       hideable: false,
+      // pinned at the end as on the runs list: the handle is in reach at every scroll position
+      pin: 'end',
       menuColumn: true,
       cell: (r) => (
         <RowMenu

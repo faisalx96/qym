@@ -3,3 +3,17 @@
   background: var(--card-bg);
   border: 1px solid var(--card-edge);
 }
+
+/* Round 25 (PageHeadSkeleton): the loaded hero (one identity band and the facts band) and the 44px section nav. */
+.hero {
+  min-block-size: 110px;
+}
+
+.title {
+  max-inline-size: 40%;
+}
+
+.nav {
+  block-size: var(--bar-nav-h);
+  border-block-end: 1px solid var(--border-subtle);
+}

@@ -820,6 +820,7 @@ ALLOWED = {
     ("POST", "/api/runs/{run_id}/items/details"): "read",
     ("POST", "/api/runs/{run_id}/items/search"): "read",
     ("POST", "/api/runs/{run_id}/items/reasons"): "read",
+    ("POST", "/api/runs/step-latency"): "read (step latency of the run page's filtered items)",
     ("POST", "/api/runs/{run_id:path}/analysis-examples"): "read",
     ("POST", "/api/runs/{run_id:path}/analyze-preview"): "read (prompt preview)",
     # Dry runs that store nothing.

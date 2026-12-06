@@ -94,6 +94,7 @@
 }
 
 .progressTrack {
+  position: relative;
   display: inline-block;
   width: 40px;
   height: 4px;
@@ -102,10 +103,16 @@
   overflow: hidden;
 }
 
-.progressFill {
-  display: block;
-  height: 100%;
+.progressFill,
+.progressAhead {
+  position: absolute;
+  inset: 0 auto 0 0;
   background: var(--info);
+}
+
+/* how far a count runs ahead of the solid fill (a pass's tasks run before their items are scored) */
+.progressAhead {
+  background: color-mix(in srgb, var(--info) var(--tint-tile-hover), var(--bg-active));
 }
 
 /* Status, then the signals (C028): the signals sit in a second column, so they line up from row to row. */

@@ -1,6 +1,6 @@
 /**
  * Run header actions (review group R4: C034, C031, C047). One "Actions" menu holds the review action for the viewer's
- * role, Export HTML, Transfer ownership and Delete; and the reference run for "Compare with reference".
+ * role, Export HTML, Transfer ownership and Delete; and the reference run for the Compare menu (lib/compareMenu).
  */
 import type { RunRow } from '@/api/dashboardTypes';
 import type { IconName } from '@/ui';
@@ -98,13 +98,4 @@ export function analyzerHref(basePath: string, pass?: number | null, metric?: st
   if (metric) qs.set('metric', metric);
   const query = qs.toString();
   return `${basePath}/analyzer${query ? `?${query}` : ''}`;
-}
-
-export function compareWithReferenceUrl(compareRoute: string, ref: ReferenceRun, runId: string): string {
-  const qs = new URLSearchParams([
-    ['runs', ref.runId],
-    ['runs', runId],
-    ['baseline', ref.runId],
-  ]);
-  return `${compareRoute}?${qs.toString()}`;
 }

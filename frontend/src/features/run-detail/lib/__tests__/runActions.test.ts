@@ -1,7 +1,8 @@
 /** Review group R4 (C034, C031, C047): the run header's Actions menu and the reference run. */
 import { describe, expect, it } from 'vitest';
 import type { RunRow } from '@/api/dashboardTypes';
-import { analyzerHref, compareWithReferenceUrl, pickReferenceRun, runActionItems } from '../runActions';
+import { referenceCompareUrl } from '../compareMenu';
+import { analyzerHref, pickReferenceRun, runActionItems } from '../runActions';
 
 const owner = { isOwner: true, canManage: false, isAdmin: false, readOnly: false };
 const manager = { isOwner: false, canManage: true, isAdmin: false, readOnly: false };
@@ -78,9 +79,9 @@ describe('pickReferenceRun (C034)', () => {
     expect(pickReferenceRun([row('me', 'COMPLETED', '2026-10-29T10:00:00Z')], me)).toBeNull();
   });
 
-  it('opens Compare with the reference as the baseline', () => {
-    expect(compareWithReferenceUrl('/compare', { runId: 'a2', name: 'a2', kind: 'approved' }, 'me')).toBe(
-      '/compare?runs=a2&runs=me&baseline=a2',
+  it('opens Compare with the reference as the baseline (round 27: the Compare menu, with the reason)', () => {
+    expect(referenceCompareUrl('/compare', { runId: 'a2', name: 'a2', kind: 'approved' }, 'me')).toBe(
+      '/compare?runs=a2&runs=me&baseline=a2&reference=approved%3Aa2',
     );
   });
 });

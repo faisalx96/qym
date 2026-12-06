@@ -87,6 +87,7 @@ export function Score({ cell, verdict }: { cell: MetricRow['cells'][number]; ver
       type={cell.type}
       direction={cell.direction}
       error={cell.error}
+      marker={cell.marker}
       text={cell.text}
       verdict={verdict === null ? null : verdict ? 'pass' : 'fail'}
       className={s.score}
@@ -156,6 +157,13 @@ export interface MetricColumnsInput {
   reason: boolean;
   /** The width in px the longest metric name needs on one line (measured); the name column is at least this wide. */
   name?: number;
+  /** The smallest score column in px (the compare pane: the pill and its change against the baseline). */
+  scoreMin?: number;
+  /**
+   * The compare pane: the name column gives way first. Its floor is this many px (a longer name wraps, the measured
+   * width is not kept) and it takes a small share of the free width, so the run names in the score heads keep theirs.
+   */
+  nameFloor?: number;
 }
 
 /** The one column layout of the table (pane.module.css `.mgrid`): every metric is one line at every width (I16). */
@@ -175,7 +183,7 @@ const NAME_MIN = 148;
 /** The widest the longest name may make the column; only a name longer than this wraps (never cut). */
 const NAME_MAX = 360;
 /** A score column: the widest score pill (`100.0%`) and its tint. */
-const SCORE_MIN = 68;
+const SCORE_PILL = 68;
 const PASS_IF = 64;
 /** The reason column: a few words a line, so a short reason stays short. */
 const REASON_MIN = 200;
@@ -190,18 +198,31 @@ const REASON_MIN = 200;
  * mean, Pass if, the reason and the edit button share one line. Every track has a smallest width; the pane grows to
  * the sum (`min`), and past 75% of the page the table scrolls sideways with the arrow and the name pinned.
  */
-export function metricColumns({ multi, scores, passIf, reason, name }: MetricColumnsInput): MetricColumns {
+export function metricColumns({
+  multi,
+  scores,
+  passIf,
+  reason,
+  name,
+  scoreMin,
+  nameFloor,
+}: MetricColumnsInput): MetricColumns {
   const n = Number.isFinite(scores) && scores >= 1 ? Math.floor(scores) : 1;
-  // the longest name stays on one line (the pane grows for it), up to NAME_MAX
-  const nameMin = Math.min(
-    NAME_MAX,
-    Math.max(NAME_MIN, Number.isFinite(name) ? Math.ceil(name as number) : 0),
-  );
+  const SCORE_MIN =
+    scoreMin !== undefined && Number.isFinite(scoreMin)
+      ? Math.max(SCORE_PILL, Math.ceil(scoreMin))
+      : SCORE_PILL;
+  const yields = nameFloor !== undefined && Number.isFinite(nameFloor) && nameFloor >= SCORE_PILL;
+  // the longest name stays on one line (the pane grows for it), up to NAME_MAX; on the compare pane it gives way first
+  const nameMin = yields
+    ? Math.ceil(nameFloor)
+    : Math.min(NAME_MAX, Math.max(NAME_MIN, Number.isFinite(name) ? Math.ceil(name as number) : 0));
+  const nameShare = yields ? '0.5fr' : '1.4fr';
   const passIfTrack = passIf ? ` ${PASS_IF}px` : '';
   const template =
     multi && !reason
       ? // several passes and no reason column: the score columns share the free width, near their names
-        `${EDGE}px minmax(${nameMin}px, 1.4fr) repeat(${n}, minmax(${SCORE_MIN}px, 1fr))${passIfTrack} ${EDGE}px`
+        `${EDGE}px minmax(${nameMin}px, ${nameShare}) repeat(${n}, minmax(${SCORE_MIN}px, 1fr))${passIfTrack} ${EDGE}px`
       : `${EDGE}px minmax(${nameMin}px, 0.8fr) repeat(${n}, ${SCORE_MIN}px)${passIfTrack}` +
         `${reason ? ` minmax(${REASON_MIN}px, 2fr)` : ''} ${EDGE}px`;
   return {
@@ -319,19 +340,285 @@ function rowClickToggles(e: MouseEvent<HTMLElement>): boolean {
   return !(selection && !selection.isCollapsed && selection.toString().trim());
 }
 
-export function MetricTable({ row, item, open }: MetricsProps) {
+/** One column of the opened row of a metric: the reason and the details of one pass (run page) or one run (compare). */
+export interface MetricDetailColumn {
+  key: string;
+  /** What the column is: the pass with its verdict glyph, or the run with its tag. */
+  head: ReactNode;
+  /** Its name in words ("pass 2", or the run's label): the group and its details are named with it. */
+  name: string;
+  /** The task failed: no score and no reason. */
+  taskError: boolean;
+  reason: string;
+  failing: boolean;
+  error: boolean;
+  details: Record<string, unknown>;
+}
+
+/** One metric of the table, ready to draw. */
+export interface MetricGridRow {
+  metric: string;
+  /** The page metric: it decides the item's Pass or Fail. */
+  isPage: boolean;
+  /** The title of the "edited" tag; null when no score of the metric was edited. */
+  edited: string | null;
+  /** A score of the metric is below its threshold: the row takes the failing wash. */
+  failing: boolean;
+  /** One node per score column, in the order of the heads. */
+  scores: ReactNode[];
+  /** "≥ 70%"; empty when the metric has no pass threshold. */
+  passIf: string;
+  /** One column in view (`single`): the reason in the reason column. */
+  reason: { text: string; failing: boolean; error: boolean } | null;
+  /** What opens under the row: a column per pass or run in view (`single`: the details of the one in view). */
+  details: MetricDetailColumn[];
+  expandable: boolean;
+  /** The name of the edit button; null when no score of the metric can be edited here. */
+  editLabel: string | null;
+  /** The score editor, with what picks the pass or the run it writes to; `done` closes it. */
+  editor: (done: () => void) => ReactNode;
+}
+
+export interface MetricGridProps {
+  /** The name of the table for a screen reader. */
+  label: string;
+  /** Several passes or runs in view: a score column for each, then the mean. */
+  multi: boolean;
+  /** One pass or run in view: its reason has a column, its details open under the row as one list. */
+  single: boolean;
+  /** The heads of the score columns, in order. */
+  heads: Array<{ key: string; node: ReactNode }>;
+  /** The head of the reason column (`single` and a reason to show); null: no reason column. */
+  reasonHead: string | null;
+  rows: MetricGridRow[];
+  /** Why the item has no scores to show; the table then shows this line only. */
+  none: string | null;
+  /** After the title of the section: a result or a problem count. */
+  description: ReactNode;
+  /** The smallest score column in px (`metricColumns`). */
+  scoreMin?: number;
+  /** The name column gives way first, down to this many px (`metricColumns`; the compare pane). */
+  nameFloor?: number;
+}
+
+/**
+ * The metrics table of an item pane, drawn from rows that are ready to show: the run page (a column per pass) and the
+ * compare page (a column per run, the baseline first) both draw it, so the two read and work the same way: value
+ * pills, the mean, Pass if, a row that opens to the reasons and what the scorer recorded, Expand all, one edit button
+ * per metric.
+ */
+export function MetricGrid({
+  label,
+  multi,
+  single,
+  heads,
+  reasonHead,
+  rows,
+  none,
+  description,
+  scoreMin,
+  nameFloor,
+}: MetricGridProps) {
   const [editing, setEditing] = useState<string | null>(null);
-  const [editPass, setEditPass] = useState<number | null>(null);
   const [detailsOpen, setDetailsOpen] = useDetailsOpen();
   // a metric closed or opened on its own, until the header button moves them all again
   const [own, setOwn] = useState<Record<string, boolean>>({});
+  const expandable = rows.filter((r) => r.expandable);
+  const isOpen = (metric: string) => own[metric] ?? detailsOpen;
+  const allOpen = expandable.length > 0 && expandable.every((r) => isOpen(r.metric));
+  const anyPassIf = rows.some((r) => r.passIf);
+  const anyReason = reasonHead !== null;
+  const toggle = (metric: string, next: boolean) => setOwn((cur) => ({ ...cur, [metric]: next }));
+  // one line per metric at every width (I16): the pane grows to the table, then the table scrolls in its block
+  const gridRef = useRef<HTMLDivElement>(null);
+  const nameKey = rows.map((r) => `${r.metric}${r.edited !== null ? '*' : ''}`).join('|');
+  const nameWidth = useNameWidth(gridRef, nameKey);
+  const cols = metricColumns({
+    multi,
+    scores: heads.length,
+    passIf: anyPassIf,
+    reason: anyReason,
+    name: nameWidth,
+    scoreMin,
+    nameFloor,
+  });
+  useGrowToTable(cols, gridRef, none === null);
+
+  const head: ReactNode = (
+    <div className={s.mhead} role="row">
+      <span role="columnheader" className={s.leadCell} />
+      <span role="columnheader" className={s.mtitle}>
+        Metric
+      </span>
+      {none !== null ? null : (
+        <>
+          {heads.map((h) => (
+            <span key={h.key} role="columnheader" data-center="">
+              {h.node}
+            </span>
+          ))}
+          {anyPassIf ? (
+            <span role="columnheader" data-center="">
+              Pass if
+            </span>
+          ) : null}
+          {anyReason ? (
+            <span role="columnheader" className={s.reasonHead}>
+              {reasonHead}
+            </span>
+          ) : null}
+          <span role="columnheader" className={s.actionCell} />
+        </>
+      )}
+    </div>
+  );
+
+  return (
+    <PaneSection
+      title="Metrics"
+      part="metrics-section"
+      collapsible
+      description={none !== null ? null : description}
+      aside={
+        // the details of every metric open or close at once: a labelled button, not an arrow
+        expandable.length && none === null ? (
+          <Button
+            size="sm"
+            variant="neutral"
+            aria-expanded={allOpen}
+            onPress={() => {
+              setDetailsOpen(!allOpen);
+              setOwn({});
+            }}
+          >
+            {allOpen ? 'Collapse all' : 'Expand all'}
+          </Button>
+        ) : undefined
+      }
+    >
+      <section className={s.block} data-tone="neutral" data-part="metrics" aria-label="Metrics">
+        <div
+          ref={gridRef}
+          className={s.mgrid}
+          data-multi={multi ? '' : undefined}
+          data-noreason={anyReason ? undefined : ''}
+          role="table"
+          aria-label={label}
+          // the complete column template: one line per metric at every width
+          style={columnStyle(cols)}
+          onScroll={markScrolled}
+        >
+          {head}
+          {none !== null ? (
+            <p className={s.mnone}>{none}</p>
+          ) : (
+            rows.map((r) => {
+              const isEditing = editing === r.metric;
+              const opened = r.expandable && isOpen(r.metric);
+              const lone = single ? (r.details[0] ?? null) : null;
+              return (
+                // the whole row opens its details; the arrow that leads it is the same control for the keyboard
+                // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus -- the lead arrow is the keyboard control of the row
+                <div
+                  key={r.metric}
+                  className={s.mrow}
+                  role="row"
+                  data-failing={r.failing ? '' : undefined}
+                  data-editing={isEditing ? '' : undefined}
+                  data-expandable={r.expandable ? '' : undefined}
+                  data-open={opened ? '' : undefined}
+                  onClick={r.expandable ? (e) => rowClickToggles(e) && toggle(r.metric, !opened) : undefined}
+                >
+                  {/* the arrow leads the row, as a disclosure: it opens what the scorer recorded for the metric */}
+                  <span role="cell" className={s.leadCell}>
+                    {r.expandable ? (
+                      <Act
+                        label={`${opened ? 'Hide' : 'Show'} the details of ${r.metric}`}
+                        icon={opened ? 'chevron-down' : 'chevron-right'}
+                        aria-expanded={opened}
+                        onPress={() => toggle(r.metric, !opened)}
+                      />
+                    ) : null}
+                  </span>
+                  <span role="cell" className={s.nameCell}>
+                    <span
+                      className={s.metricName}
+                      data-part="metric-name"
+                      data-page={r.isPage ? '' : undefined}
+                      title={r.isPage ? 'The page metric: it decides Pass or Fail' : undefined}
+                    >
+                      {keyWithBreaks(r.metric)}
+                    </span>
+                    {r.edited !== null ? (
+                      <Tag kind="accent" tone="warning" title={r.edited}>
+                        edited
+                      </Tag>
+                    ) : null}
+                  </span>
+                  {r.scores.map((node, n) => (
+                    <span key={heads[n]?.key ?? n} role="cell" data-center="">
+                      <span className={s.cellScore}>{node}</span>
+                    </span>
+                  ))}
+                  {anyPassIf ? (
+                    <span role="cell" data-center="" className={s.passIf}>
+                      {r.passIf}
+                    </span>
+                  ) : null}
+                  {anyReason || isEditing ? (
+                    <div role="cell" className={s.reasonCell}>
+                      {isEditing ? (
+                        <div className={s.editStack}>{r.editor(() => setEditing(null))}</div>
+                      ) : r.reason ? (
+                        <ReasonText text={r.reason.text} failing={r.reason.failing} error={r.reason.error} />
+                      ) : null}
+                    </div>
+                  ) : null}
+                  <span role="cell" className={s.actionCell}>
+                    {r.editLabel !== null ? (
+                      <Act
+                        tile
+                        label={r.editLabel}
+                        icon="edit"
+                        active={isEditing}
+                        onPress={() => setEditing(isEditing ? null : r.metric)}
+                      />
+                    ) : null}
+                  </span>
+                  {opened ? (
+                    <div
+                      role="cell"
+                      className={s.mdetail}
+                      data-part="metric-details"
+                      data-cols={single ? undefined : r.details.length}
+                    >
+                      {/* a crash in what one scorer recorded stays in its details (I14), never blanks the table */}
+                      <SectionBoundary name={`the details of ${r.metric}`}>
+                        {single ? (
+                          <FieldList data={lone?.details ?? {}} label={`Details of ${r.metric}`} detail />
+                        ) : (
+                          r.details.map((x) => <DetailColumn key={x.key} metric={r.metric} x={x} />)
+                        )}
+                      </SectionBoundary>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })
+          )}
+        </div>
+      </section>
+    </PaneSection>
+  );
+}
+
+export function MetricTable({ row, item, open }: MetricsProps) {
+  const [editPass, setEditPass] = useState<number | null>(null);
   const { passes, multi } = item;
   // the passes in view, in pass order, with their place in the cells of a metric
   const inView = passes.map((p, i) => ({ p, i })).filter(({ p }) => !multi || open.includes(p.pass));
   if (!inView.length) inView.push({ p: passes[0]!, i: 0 });
   const one = inView.length === 1 ? inView[0]! : null;
-  const scoreColumns = multi ? inView.length + 1 : 1;
-  const none = item.restricted || item.noScores;
   const hidden = item.ui.hiddenMetricFields;
 
   const rows = item.metrics.map((m) => {
@@ -355,12 +642,8 @@ export function MetricTable({ row, item, open }: MetricsProps) {
       : perPass.some((x) => x.reason || x.cell.error || Object.keys(x.details).length > 0);
     return { m, perPass, failing, expandable };
   });
-  const expandable = rows.filter((r) => r.expandable);
-  const isOpen = (metric: string) => own[metric] ?? detailsOpen;
-  const allOpen = expandable.length > 0 && expandable.every((r) => isOpen(r.m.metric));
   const below = rows.filter((r) => r.failing).length;
-  // a column shows only when a metric has something for it: a pass threshold, a reason (or a scorer error to report)
-  const anyPassIf = rows.some((r) => r.m.passIf);
+  // the reason column shows only when a metric has a reason (or a scorer error to report); Pass if, a threshold
   const anyReason =
     !!one && !one.p.taskError && rows.some((r) => r.perPass[0]!.reason || r.perPass[0]!.cell.error);
   // a pass whose task failed has no reasons: the block says so once, the Output block shows the error
@@ -372,73 +655,99 @@ export function MetricTable({ row, item, open }: MetricsProps) {
     : editPass !== null && inView.some(({ p }) => p.pass === editPass)
       ? editPass
       : (firstBad ?? inView[0]!.p.pass);
-  const toggle = (metric: string, next: boolean) => setOwn((cur) => ({ ...cur, [metric]: next }));
-  // one line per metric at every width (I16): the pane grows to the table, then the table scrolls in its block
-  const gridRef = useRef<HTMLDivElement>(null);
-  const nameKey = rows
-    .map((r) => `${r.m.metric}${r.perPass.some((x) => x.cell.edited) ? '*' : ''}`)
-    .join('|');
-  const nameWidth = useNameWidth(gridRef, nameKey);
-  const cols = metricColumns({
-    multi,
-    scores: scoreColumns,
-    passIf: anyPassIf,
-    reason: anyReason,
-    name: nameWidth,
-  });
-  useGrowToTable(cols, gridRef, !none);
-
-  const head: ReactNode = (
-    <div className={s.mhead} role="row">
-      <span role="columnheader" className={s.leadCell} />
-      <span role="columnheader" className={s.mtitle}>
-        Metric
-      </span>
-      {none ? null : (
-        <>
-          {multi ? (
-            <>
-              {inView.map(({ p }) => (
-                <span key={p.pass} role="columnheader" data-center="">
-                  <span className={s.passOpt}>
-                    Pass {p.pass}
-                    <PassGlyph pass={p} />
-                  </span>
-                </span>
-              ))}
-              <span role="columnheader" data-center="">
-                Mean
-              </span>
-            </>
-          ) : (
-            <span role="columnheader" data-center="">
-              Score
-            </span>
-          )}
-          {anyPassIf ? (
-            <span role="columnheader" data-center="">
-              Pass if
-            </span>
-          ) : null}
-          {anyReason ? (
-            <span role="columnheader" className={s.reasonHead}>
-              {multi ? `Reason, pass ${one!.p.pass}` : 'Reason'}
-            </span>
-          ) : null}
-          <span role="columnheader" className={s.actionCell} />
-        </>
-      )}
-    </div>
+  const passHead = (p: ItemPass) => (
+    <span className={s.passOpt}>
+      Pass {p.pass}
+      <PassGlyph pass={p} />
+    </span>
   );
+  const heads = multi
+    ? [
+        ...inView.map(({ p }) => ({ key: `pass-${p.pass}`, node: passHead(p) })),
+        { key: 'mean', node: 'Mean' },
+      ]
+    : [{ key: 'score', node: 'Score' }];
+
+  const gridRows = rows.map(({ m, perPass, failing, expandable }): MetricGridRow => {
+    const lone = one ? perPass[0]! : null;
+    const target = perPass.find((x) => x.p.pass === editTarget) ?? perPass[0]!;
+    return {
+      metric: m.metric,
+      isPage: m.isPage,
+      edited: perPass.some((x) => x.cell.edited) ? editTooltip(target.meta) : null,
+      failing,
+      scores: multi
+        ? [
+            ...perPass.map((x) => <Score key={x.p.pass} cell={x.cell} verdict={m.verdicts[x.i] ?? null} />),
+            <Score key="mean" cell={m.mean} verdict={m.meanVerdict} />,
+          ]
+        : [<Score key="score" cell={lone!.cell} verdict={m.verdicts[lone!.i] ?? null} />],
+      passIf: m.passIf,
+      reason:
+        anyReason && lone && !lone.p.taskError
+          ? { text: lone.reason, failing: lone.failing, error: !!lone.cell.error }
+          : null,
+      details: perPass.map((x) => ({
+        key: String(x.p.pass),
+        head: passHead(x.p),
+        name: `pass ${x.p.pass}`,
+        taskError: x.p.taskError,
+        reason: x.reason,
+        failing: x.failing,
+        error: !!x.cell.error,
+        details: x.details,
+      })),
+      expandable,
+      editLabel: item.canEdit
+        ? `Edit the ${m.metric} score${multi && one ? ` of pass ${one.p.pass}` : ''}`
+        : null,
+      editor: (done) => (
+        <>
+          {one ? null : (
+            <SegmentedControl
+              label="Pass to edit"
+              value={String(editTarget)}
+              onChange={(v) => setEditPass(Number(v))}
+              options={perPass.map((x) => ({
+                value: String(x.p.pass),
+                label: `Pass ${x.p.pass}`,
+              }))}
+            />
+          )}
+          <ScoreEdit
+            key={editTarget}
+            row={row}
+            item={item}
+            metric={m.metric}
+            spec={item.model.metricSpecs[m.metric]}
+            initial={initialFor(target.cell)}
+            passNumber={multi ? editTarget : item.model.viewPass}
+            edited={target.cell.edited}
+            onDone={done}
+          />
+        </>
+      ),
+    };
+  });
 
   return (
-    <PaneSection
-      title="Metrics"
-      part="metrics-section"
-      collapsible
+    <MetricGrid
+      label="Metrics"
+      multi={multi}
+      single={!!one}
+      heads={heads}
+      reasonHead={anyReason ? (multi ? `Reason, pass ${one!.p.pass}` : 'Reason') : null}
+      rows={gridRows}
+      none={
+        item.restricted
+          ? 'Scores are hidden for this run'
+          : item.noScores
+            ? 'No scores: this item gave no output to score'
+            : null
+      }
       description={
         // a result is a StateTag; a problem count is a count tag in its tone (§3.3)
-        none ? null : taskError ? (
+        taskError ? (
           <StateTag tone="danger">{taskError}</StateTag>
         ) : below ? (
           <Tag kind="count" tone="danger" data-count="failed">
@@ -446,181 +755,7 @@ export function MetricTable({ row, item, open }: MetricsProps) {
           </Tag>
         ) : null
       }
-      aside={
-        // the details of every metric open or close at once: a labelled button, not an arrow
-        expandable.length && !none ? (
-          <Button
-            size="sm"
-            variant="neutral"
-            aria-expanded={allOpen}
-            onPress={() => {
-              setDetailsOpen(!allOpen);
-              setOwn({});
-            }}
-          >
-            {allOpen ? 'Collapse all' : 'Expand all'}
-          </Button>
-        ) : undefined
-      }
-    >
-      <section className={s.block} data-tone="neutral" data-part="metrics" aria-label="Metrics">
-        <div
-          ref={gridRef}
-          className={s.mgrid}
-          data-multi={multi ? '' : undefined}
-          data-noreason={anyReason ? undefined : ''}
-          role="table"
-          aria-label="Metrics"
-          // the complete column template: one line per metric at every width
-          style={columnStyle(cols)}
-          onScroll={markScrolled}
-        >
-          {head}
-          {none ? (
-            <p className={s.mnone}>
-              {item.restricted
-                ? 'Scores are hidden for this run'
-                : 'No scores: this item gave no output to score'}
-            </p>
-          ) : (
-            rows.map(({ m, perPass, failing, expandable: canOpen }) => {
-              const lone = one ? perPass[0]! : null;
-              const isEditing = editing === m.metric;
-              const opened = canOpen && isOpen(m.metric);
-              const target = perPass.find((x) => x.p.pass === editTarget) ?? perPass[0]!;
-              return (
-                // the whole row opens its details; the arrow that leads it is the same control for the keyboard
-                // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus -- the lead arrow is the keyboard control of the row
-                <div
-                  key={m.metric}
-                  className={s.mrow}
-                  role="row"
-                  data-failing={failing ? '' : undefined}
-                  data-editing={isEditing ? '' : undefined}
-                  data-expandable={canOpen ? '' : undefined}
-                  data-open={opened ? '' : undefined}
-                  onClick={canOpen ? (e) => rowClickToggles(e) && toggle(m.metric, !opened) : undefined}
-                >
-                  {/* the arrow leads the row, as a disclosure: it opens what the scorer recorded for the metric */}
-                  <span role="cell" className={s.leadCell}>
-                    {canOpen ? (
-                      <Act
-                        label={`${opened ? 'Hide' : 'Show'} the details of ${m.metric}`}
-                        icon={opened ? 'chevron-down' : 'chevron-right'}
-                        aria-expanded={opened}
-                        onPress={() => toggle(m.metric, !opened)}
-                      />
-                    ) : null}
-                  </span>
-                  <span role="cell" className={s.nameCell}>
-                    <span
-                      className={s.metricName}
-                      data-part="metric-name"
-                      data-page={m.isPage ? '' : undefined}
-                      title={m.isPage ? 'The page metric: it decides Pass or Fail' : undefined}
-                    >
-                      {keyWithBreaks(m.metric)}
-                    </span>
-                    {perPass.some((x) => x.cell.edited) ? (
-                      <Tag kind="accent" tone="warning" title={editTooltip(target.meta)}>
-                        edited
-                      </Tag>
-                    ) : null}
-                  </span>
-                  {multi ? (
-                    <>
-                      {perPass.map((x) => (
-                        <span key={x.p.pass} role="cell" data-center="">
-                          <span className={s.cellScore}>
-                            <Score cell={x.cell} verdict={m.verdicts[x.i] ?? null} />
-                          </span>
-                        </span>
-                      ))}
-                      <span role="cell" data-center="">
-                        <span className={s.cellScore}>
-                          <Score cell={m.mean} verdict={m.meanVerdict} />
-                        </span>
-                      </span>
-                    </>
-                  ) : (
-                    <span role="cell" data-center="">
-                      <span className={s.cellScore}>
-                        <Score cell={lone!.cell} verdict={m.verdicts[lone!.i] ?? null} />
-                      </span>
-                    </span>
-                  )}
-                  {anyPassIf ? (
-                    <span role="cell" data-center="" className={s.passIf}>
-                      {m.passIf}
-                    </span>
-                  ) : null}
-                  {anyReason || isEditing ? (
-                    <div role="cell" className={s.reasonCell}>
-                      {isEditing ? (
-                        <div className={s.editStack}>
-                          {one ? null : (
-                            <SegmentedControl
-                              label="Pass to edit"
-                              value={String(editTarget)}
-                              onChange={(v) => setEditPass(Number(v))}
-                              options={perPass.map((x) => ({
-                                value: String(x.p.pass),
-                                label: `Pass ${x.p.pass}`,
-                              }))}
-                            />
-                          )}
-                          <ScoreEdit
-                            key={editTarget}
-                            row={row}
-                            item={item}
-                            metric={m.metric}
-                            spec={item.model.metricSpecs[m.metric]}
-                            initial={initialFor(target.cell)}
-                            passNumber={multi ? editTarget : item.model.viewPass}
-                            edited={target.cell.edited}
-                            onDone={() => setEditing(null)}
-                          />
-                        </div>
-                      ) : lone && !lone.p.taskError ? (
-                        <ReasonText text={lone.reason} failing={lone.failing} error={!!lone.cell.error} />
-                      ) : null}
-                    </div>
-                  ) : null}
-                  <span role="cell" className={s.actionCell}>
-                    {item.canEdit ? (
-                      <Act
-                        tile
-                        label={`Edit the ${m.metric} score${multi && one ? ` of pass ${one.p.pass}` : ''}`}
-                        icon="edit"
-                        active={isEditing}
-                        onPress={() => setEditing(isEditing ? null : m.metric)}
-                      />
-                    ) : null}
-                  </span>
-                  {opened ? (
-                    <div
-                      role="cell"
-                      className={s.mdetail}
-                      data-part="metric-details"
-                      data-cols={one ? undefined : perPass.length}
-                    >
-                      {/* a crash in what one scorer recorded stays in its details (I14), never blanks the table */}
-                      <SectionBoundary name={`the details of ${m.metric}`}>
-                        {one ? (
-                          <FieldList data={lone!.details} label={`Details of ${m.metric}`} detail />
-                        ) : (
-                          perPass.map((x) => <PassDetail key={x.p.pass} metric={m.metric} x={x} />)
-                        )}
-                      </SectionBoundary>
-                    </div>
-                  ) : null}
-                </div>
-              );
-            })
-          )}
-        </div>
-      </section>
-    </PaneSection>
+    />
   );
 }
 
@@ -638,38 +773,20 @@ function ReasonText({ text, failing, error }: { text: string; failing: boolean; 
   );
 }
 
-/** The reason and the details of one metric for one pass in view: one column of the opened row. */
-function PassDetail({
-  metric,
-  x,
-}: {
-  metric: string;
-  x: {
-    p: ItemPass;
-    reason: string;
-    details: Record<string, unknown>;
-    cell: MetricRow['cells'][number];
-    failing: boolean;
-  };
-}) {
-  const { p } = x;
+/** The reason and the details of one metric for one pass (or run) in view: one column of the opened row. */
+function DetailColumn({ metric, x }: { metric: string; x: MetricDetailColumn }) {
   return (
-    <div className={s.passDetail} role="group" aria-label={`${metric}, pass ${p.pass}`}>
-      <div className={s.passDetailHead}>
-        <span className={s.passOpt}>
-          Pass {p.pass}
-          <PassGlyph pass={p} />
-        </span>
-      </div>
-      {p.taskError ? (
+    <div className={s.passDetail} role="group" aria-label={`${metric}, ${x.name}`}>
+      <div className={s.passDetailHead}>{x.head}</div>
+      {x.taskError ? (
         <p className={s.reason} data-empty="">
           Task error: no score
         </p>
       ) : (
         <>
-          <ReasonText text={x.reason} failing={x.failing} error={!!x.cell.error} />
+          <ReasonText text={x.reason} failing={x.failing} error={x.error} />
           {Object.keys(x.details).length ? (
-            <FieldList data={x.details} label={`Details of ${metric}, pass ${p.pass}`} detail />
+            <FieldList data={x.details} label={`Details of ${metric}, ${x.name}`} detail />
           ) : null}
         </>
       )}

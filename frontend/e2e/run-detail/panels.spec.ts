@@ -32,13 +32,14 @@ test.describe('report sections', () => {
       ),
     );
     expect(order).toEqual(['overview', 'latency', 'deep', 'categories', 'errors', 'root-cause', 'items']);
-    await expect(page.getByRole('heading', { level: 2, name: 'Overview' })).toBeVisible();
+    // D10b-A (r26): the scores section is "Scores" on both pages; its id stays run-section-overview
+    await expect(page.getByRole('heading', { level: 2, name: 'Scores' })).toBeVisible();
     // no side panel and no tabs any more
     await expect(page.locator('#analysis-panel')).toHaveCount(0);
-    await expect(page.getByRole('tab', { name: 'Overview' })).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: 'Scores' })).toHaveCount(0);
     // sections for data the run does not have are absent; Root cause always shows (RF3)
     await expect(section(page, 'repeat')).toHaveCount(0);
-    await expect(navLink(page, 'Repeat')).toHaveCount(0);
+    await expect(navLink(page, 'Consistency')).toHaveCount(0);
   });
 
   test('nav links jump to the section and ?panel= is not written', async ({ page }) => {

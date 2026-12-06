@@ -8,10 +8,8 @@ import {
   formatNumericValue,
   formatPercent,
   hasTaskError,
-  isErrorRow,
   isItemEdit,
   isItemTaskError,
-  isNotReceivedRow,
   metricDirectionLabel,
   parseScoreValue,
   rowMetricErrorCounts,
@@ -19,6 +17,7 @@ import {
   type MetricDirection,
   type MetricType,
 } from '@/lib/metrics';
+import { executionCounts, itemCounts, type RunCountTotals } from '@/lib/run-counts';
 import type { Row } from '../types';
 import { metricPassesFor, passValuesFor, rowScoreFor, type FilterContext } from './filterRules';
 import {
@@ -30,28 +29,20 @@ import {
 
 /* ── stat strip ── */
 
-export interface RunCounts {
-  total: number;
-  completed: number;
-  errors: number;
-  notReceived: number;
-}
+export type RunCounts = RunCountTotals & {
+  /** True when the counts are executions (item × pass) of a repeat run, as on the compare run card (C062). */
+  executions: boolean;
+};
 
-export function runCounts(rows: Row[], repeatAggregate: boolean): RunCounts {
-  const total = rows.length;
-  const completed = rows.filter(
-    (r) =>
-      !isNotReceivedRow(r) &&
-      (r.status === 'completed' || r.__has_output || r.output != null || r.output_full != null || !!r.error),
-  ).length;
-  const errors = rows.reduce((sum, row) => {
-    const rowError = isErrorRow(row) ? 1 : 0;
-    if (!repeatAggregate) return sum + rowError;
-    const executionErrors = Number(row.execution_error_count);
-    return sum + (Number.isFinite(executionErrors) ? Math.max(0, executionErrors) : rowError);
-  }, 0);
-  const notReceived = rows.filter((r) => isNotReceivedRow(r)).length;
-  return { total, completed, errors, notReceived };
+/**
+ * The Overview strip: one meaning with the compare run card (lib/run-counts). Completed = finished without a task
+ * error, Errors = task errors only, so Completed + Errors + Not received (+ Pending) = Items. The all-passes view of a
+ * repeat run counts executions (`passes` = the run's passes when a row has no pass attempts).
+ */
+export function runCounts(rows: Row[], repeatAggregate: boolean, passes = 1): RunCounts {
+  return repeatAggregate
+    ? { ...executionCounts(rows, Math.max(1, passes)), executions: true }
+    : { ...itemCounts(rows), executions: false };
 }
 
 /** Task errors of a run (RF2, C097): items with an error in at least one pass, of all items, and errored passes. */
@@ -62,12 +53,12 @@ export interface RunErrorTally {
   repeat: boolean;
 }
 
-export function runErrorTally(rows: Row[], repeatAggregate: boolean): RunErrorTally {
-  const items = rows.filter((r) => hasTaskError(r) || Number(r.execution_error_count) > 0).length;
+export function runErrorTally(rows: Row[], repeatAggregate: boolean, passes = 1): RunErrorTally {
+  const items = rows.filter((r) => hasTaskError(r)).length;
   return {
     items,
     total: rows.length,
-    passes: runCounts(rows, repeatAggregate).errors,
+    passes: runCounts(rows, repeatAggregate, passes).errors,
     repeat: repeatAggregate,
   };
 }

@@ -83,13 +83,19 @@ test('count button in the Metrics table selects that metric and filters the list
 
 test('Overview: threshold slider changes Pass@K and is written to ?thr=', async ({ page }) => {
   await open4(page);
-  await goSection(page, 'Overview');
+  await goSection(page, 'Consistency');
   const slider = page.getByRole('slider', { name: /Pass if/ });
   await expect(slider).toBeVisible();
   const strip = async () => {
     const out: string[] = [];
     for (const l of ['Pass@4', 'Pass^4', 'Max@4', 'Consistency', 'Reliability', 'Avg score'])
-      out.push(await page.locator('[data-part="stat-box"]').filter({ hasText: l }).first().innerText());
+      out.push(
+        await page
+          .locator('[data-part="stat-grid"] [role="listitem"]')
+          .filter({ has: page.locator('[data-part="label"]', { hasText: l }) })
+          .first()
+          .innerText(),
+      );
     return out.join(' | ').replace(/\s+/g, ' ');
   };
   const before = await strip();
@@ -103,7 +109,7 @@ test('Overview: threshold slider changes Pass@K and is written to ?thr=', async 
 
 test('Overview: Winner bar and Runs-correct distribution bars set filter chips', async ({ page }) => {
   await open4(page);
-  await goSection(page, 'Overview');
+  await goSection(page, 'Consistency');
   const win = page.getByRole('group', { name: 'Items won by each run' }).getByRole('button').first();
   const label = (await win.getAttribute('aria-label')) ?? '';
   const wins = Number(/won (\d+) items/.exec(label)?.[1]);
@@ -115,8 +121,8 @@ test('Overview: Winner bar and Runs-correct distribution bars set filter chips',
   await expectShown(page, 40);
   expect(urlParams(page).get('winner')).toBeNull();
 
-  const bar = page.getByRole('button', { name: /items with 2 of 4 runs correct; filter/ });
-  const n = Number(/^(\d+) items/.exec((await bar.getAttribute('aria-label')) ?? '')?.[1]);
+  const bar = page.getByRole('button', { name: /^2 of 4 runs correct: \d+ items?; filter$/ });
+  const n = Number(/: (\d+) items?;/.exec((await bar.getAttribute('aria-label')) ?? '')?.[1]);
   expect(n).toBeGreaterThan(0);
   await bar.click();
   await expect(banner(page)).toContainText('Passing runs = 2 of 4');
@@ -165,13 +171,13 @@ test('rule builder: a rules deep link edits, switches AND/OR and deletes; count 
     );
   // data cross-check: items with >= 2 passing runs (Overview distribution)
   await open4(page);
-  await goSection(page, 'Overview');
+  await goSection(page, 'Consistency');
   const dist = await page
-    .getByRole('button', { name: /items with \d of 4 runs correct; filter/ })
+    .getByRole('button', { name: /^\d of 4 runs correct: \d+ items?; filter$/ })
     .evaluateAll((els) =>
       els
-        .map((e) => /^(\d+) items with (\d) of/.exec(e.getAttribute('aria-label') ?? '')!)
-        .map((m) => [Number(m[2]), Number(m[1])]),
+        .map((e) => /^(\d) of 4 runs correct: (\d+) items?/.exec(e.getAttribute('aria-label') ?? '')!)
+        .map((m) => [Number(m[1]), Number(m[2])]),
     );
   const atLeast = (k: number) => dist.filter(([r]) => r >= k).reduce((s, [, n]) => s + n, 0);
 
@@ -240,19 +246,20 @@ test('search debounces into ?q= and calls POST /items/search', async ({ page }) 
   expect(urlParams(page).get('q')).toBeNull();
 });
 
-test('Display popover: sort and Raw / Rendered', async ({ page }) => {
+test('Sort in the toolbar; Display popover: Raw / Rendered', async ({ page }) => {
   await open4(page);
-  await page.getByRole('button', { name: 'Display' }).click();
-  await page.getByRole('button', { name: /Sort/ }).click();
-  await page.getByRole('option', { name: 'Latency, fast to slow' }).click();
+  // D11 B: Sort is the run page's Sort control, in the toolbar
+  await page.locator('[data-part="items-toolbar"]').getByRole('button', { name: /Sort/ }).click();
+  await page.getByRole('option', { name: 'Latency ↑' }).click();
   await expect.poll(() => urlParams(page).get('sort')).toBe('latency_asc');
-  const mode = page.getByRole('radiogroup', { name: 'Text mode' });
+  await page.getByRole('button', { name: 'Display' }).click();
+  const mode = page.getByRole('radiogroup', { name: 'Text', exact: true });
   await mode.getByText('Rendered').click();
   await expect(mode.getByRole('radio', { name: 'Rendered' })).toBeChecked();
   await mode.getByText('Raw').click();
   await expect(mode.getByRole('radio', { name: 'Raw' })).toBeChecked();
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('radiogroup', { name: 'Text mode' })).toHaveCount(0);
+  await expect(page.getByRole('radiogroup', { name: 'Text', exact: true })).toHaveCount(0);
 });
 
 test('Categories and Errors tabs: pressing a row / card filters the items and adds a chip', async ({
@@ -260,8 +267,14 @@ test('Categories and Errors tabs: pressing a row / card filters the items and ad
 }) => {
   await open4(page);
   await goSection(page, 'Categories');
-  const easy = page.getByTestId('category-card').filter({ hasText: /^easy/ }).first();
-  const n = Number(/^easy\s*(\d+)/i.exec((await easy.innerText()).trim())![1]);
+  // r19 (note 5): one key at a time, as on the run page; complexity is picked when the picker shows
+  const pick = page.locator('[data-part="category-picker"]').getByRole('radio', { name: /^complexity/ });
+  if (await pick.count()) await pick.click();
+  // a value of the key table is the row button; it carries the item count
+  const easy = page
+    .locator('[data-part="category-table"] [data-testid="category-row"][data-value="easy"]')
+    .first();
+  const n = Number(await easy.getAttribute('data-items'));
   await easy.click();
   await expectShown(page, n);
   await expect(banner(page)).toContainText('Complexity: easy');

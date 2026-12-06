@@ -1,6 +1,9 @@
-/** Round 8: Per-run averages (C-avg-1..9), including the count-button journey. */
-import { expect, test } from '@playwright/test';
-import { averagesGrid, expectShown, urlParams } from './support';
+/**
+ * Round 8: Per-run averages (C-avg-1..9), including the count-button journey. r19: the table is the run page's By pass
+ * recipe, one row per compared run or pass and one centred column per measure, the run column pinned at the start.
+ */
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expectShown, urlParams } from './support';
 import { box, noSidewaysScroll, openCompare, part, seedR8, shell, within, type R8Seed } from './r8';
 
 let s: R8Seed;
@@ -26,142 +29,105 @@ test('K1 (C036): the Baseline select is by the page title (14 rem x 24); the sti
   await expect(page.getByRole('radiogroup', { name: 'Repeat run columns' })).toHaveCount(0);
 });
 
-test('C-avg-1: with a repeat run the head carries Run average | Each pass and it switches the columns', async ({
+const rows = (page: Page) => page.locator('[data-testid="average-row"]');
+
+test('C-avg-1: with a repeat run the head carries Run average | Each pass and it switches the rows', async ({
   page,
 }) => {
   await openCompare(page, [s.seed.runs.repeat3, s.seed.runs.base], 1440);
   const toggle = part(page, 'section-averages').getByRole('radiogroup', { name: 'Repeat run columns' });
   await expect(toggle).toBeVisible();
-  await expect(part(page, 'averages-colhead')).toHaveCount(2);
+  await expect(rows(page)).toHaveCount(2);
   await toggle.getByText('Each pass').click();
   await expect.poll(() => urlParams(page).get('columns')).toBe('passes');
-  await expect(part(page, 'averages-colhead')).toHaveCount(4);
+  await expect(rows(page)).toHaveCount(4);
   await toggle.getByText('Run average').click();
-  await expect(part(page, 'averages-colhead')).toHaveCount(2);
+  await expect(rows(page)).toHaveCount(2);
 });
 
-test('C-avg-2/3: 1440 with 4 runs: metric column 144, run columns 254, heads 34 high, sentence case', async ({
+// r19 (owner: "ugly and not the right and best layout"): the run page By pass table, full section width; when the
+// columns do not fit, the table scrolls inside its card with the run column pinned.
+const scroller = (t: Locator) => t.locator('[data-dt-scroller]');
+// the DataTable is a grid (role="grid"), not a plain table
+const grid = (page: Page) => page.getByRole('grid', { name: 'Per-run averages' });
+
+test('C-avg-2/3: 1440 with 4 runs: one row per run, the card fills the section, heads centred over values', async ({
   page,
 }) => {
   await openCompare(page, s.four, 1440);
-  const heads = part(page, 'averages-colhead');
-  await expect(heads).toHaveCount(4);
-  for (let i = 0; i < 4; i++) {
-    within((await box(heads.nth(i))).w, 254, 2, `column ${i}`); // 261 before the section panel took 30 px (owner decision H6)
-    within((await box(heads.nth(i))).h, 34, 2, `head ${i}`);
-  }
-  const metricHead = averagesGrid(page).getByRole('columnheader', { name: 'Metric' });
-  within((await box(metricHead)).w, 144, 2, 'metric column'); // unchanged by the section panel (the run columns take the 30 px)
-  expect(await heads.first().evaluate((e) => getComputedStyle(e).textTransform)).toBe('none');
-  const [sw, cw] = await part(page, 'averages-table').evaluate((e) => [e.scrollWidth, e.clientWidth]);
-  expect(sw).toBeLessThanOrEqual(cw);
-  await expect(heads.first().locator('[data-part="baseline-tag"]')).toHaveText('Baseline');
+  await expect(rows(page)).toHaveCount(4);
+  const heads = grid(page).getByRole('columnheader');
+  await expect(heads.first()).toHaveText(/^Run/);
+  for (const name of ['correct', 'Avg latency', 'Median latency', 'Errors', 'Items'])
+    await expect(grid(page).getByRole('columnheader', { name: new RegExp(name) })).toHaveCount(1);
+  const card = await box(part(page, 'averages-table'));
+  within(card.w, (await box(part(page, 'section-averages'))).w - 2 * 16, 40, 'card fills the section');
+  // every row has the same height
+  const hs = await rows(page).evaluateAll((rs) =>
+    rs.map((r) => Math.round(r.getBoundingClientRect().height)),
+  );
+  expect(new Set(hs).size).toBe(1);
+  // the head of the first metric is centred over its values
+  const head = await box(grid(page).getByRole('columnheader', { name: /correct/ }));
+  const value = await box(part(page, 'averages-value').first());
+  within(value.x + value.w / 2, head.x + head.w / 2, 12, 'value under its head');
+  // the run name sits on one line with its letter and the Baseline tag
+  const base = rows(page).first().locator('[data-part="averages-run"]');
+  await expect(base.locator('[data-part="baseline-tag"]')).toHaveText('Baseline');
+  expect((await box(base)).h).toBeLessThanOrEqual(28);
 });
 
-test('C-avg-2/3/4: 8 runs fit at 1440 (column >= 120, heads wrap), amended heights 315 table / 60 head', async ({
+test('C-avg-2/4: 8 runs at 1024 scroll inside the card with the run column pinned; the page does not scroll', async ({
   page,
 }) => {
-  await openCompare(page, s.eight, 1440);
-  const heads = part(page, 'averages-colhead');
-  await expect(heads).toHaveCount(8);
-  within((await box(heads.first())).w, 127, 3, 'column'); // 131 before the section panel (owner decision H6)
-  expect((await box(heads.first())).w).toBeGreaterThanOrEqual(120);
-  expect((await box(heads.first())).h).toBeLessThanOrEqual(80); // amended from 54 and 62 (4 lines at 127 px after the panel, measured 76.7; owner decision H6): letter badge + name wrap to 3 lines
-  const [sw, cw] = await part(page, 'averages-table').evaluate((e) => [e.scrollWidth, e.clientWidth]);
-  expect(sw).toBeLessThanOrEqual(cw);
-  expect((await box(part(page, 'averages-table'))).h).toBeLessThanOrEqual(340); // amended from 296 and 320 (measured 332 after the panel took 30 px; owner decision H6)
-  for (const cell of await part(page, 'averages-cell')
-    .filter({ has: page.locator('[data-part=averages-value]') })
-    .all())
-    within((await box(cell)).h, 76, 2, 'metric cell at 8 runs');
-});
-
-test('C-avg-2: 1024: 4 runs fit (150), 8 runs scroll (>= 1104) and the metric column stays pinned', async ({
-  page,
-}) => {
-  await openCompare(page, s.four, 1024);
-  within((await box(part(page, 'averages-colhead').first())).w, 150, 3, 'column at 1024'); // 157 before the section panel (owner decision H6)
-  const [sw, cw] = await part(page, 'averages-table').evaluate((e) => [e.scrollWidth, e.clientWidth]);
-  expect(sw).toBeLessThanOrEqual(cw);
   await openCompare(page, s.eight, 1024);
-  const t = part(page, 'averages-table');
-  const [sw8, cw8] = await t.evaluate((e) => [e.scrollWidth, e.clientWidth]);
-  expect(sw8).toBeGreaterThanOrEqual(1104 - 2);
-  expect(sw8).toBeGreaterThan(cw8);
-  const head = averagesGrid(page).getByRole('columnheader', { name: 'Metric' });
+  await expect(rows(page)).toHaveCount(8);
+  const sc = scroller(part(page, 'averages-table'));
+  const [sw, cw] = await sc.evaluate((e) => [e.scrollWidth, e.clientWidth]);
+  expect(sw).toBeGreaterThan(cw);
+  const head = grid(page).getByRole('columnheader').first();
   const x0 = (await box(head)).x;
-  await t.evaluate((e) => e.scrollTo(300, 0));
-  within((await box(head)).x, x0, 2, 'pinned metric column');
+  await sc.evaluate((e) => e.scrollTo(300, 0));
+  within((await box(head)).x, x0, 2, 'pinned run column');
+  await noSidewaysScroll(page);
 });
 
-test('C-avg-4/5/6/8: row heights, the verdict box only beyond noise, the change line, latency and errors', async ({
+test('C-avg-5/6/8: the change sits on the value line, coloured only beyond noise; latency and errors', async ({
   page,
 }) => {
   await openCompare(page, s.four, 1440);
-  const rows = await page.evaluate(() => {
-    const q = (sel: string) => Array.from(document.querySelectorAll<HTMLElement>(sel));
-    return {
-      metric: q('[data-part="averages-metric-row"] [data-part="averages-cell"]').map((e) =>
-        Math.round(e.getBoundingClientRect().height),
-      ),
-      latency: q('[data-part="averages-latency-row"] [data-part="averages-cell"]').map((e) =>
-        Math.round(e.getBoundingClientRect().height),
-      ),
-      errors: q('[data-part="averages-errors-row"] [data-part="averages-cell"]').map((e) =>
-        Math.round(e.getBoundingClientRect().height),
-      ),
-      table: Math.round(
-        document.querySelector('[data-part="averages-table"]')!.getBoundingClientRect().height,
-      ),
-    };
-  });
-  for (const h of rows.metric) within(h, 76, 2, 'metric cell');
-  for (const h of rows.latency) within(h, 51, 2, 'latency cell');
-  for (const h of rows.errors) within(h, 44, 2, 'errors cell');
-  within(rows.table, 283, 6, 'table');
-  // the value box: 20 high, mono 12/600, always a 1 px border, coloured only beyond the noise band
-  const vals = part(page, 'averages-value');
-  const n = await vals.count();
-  expect(n).toBe(8);
-  let boxed = 0;
-  for (let i = 0; i < n; i++) {
-    const v = vals.nth(i);
-    within((await box(v)).h, 20, 1, 'value box');
-    const css = await v.evaluate((e) => {
-      const c = getComputedStyle(e);
-      return {
-        f: c.fontFamily,
-        w: c.fontWeight,
-        b: c.borderTopWidth,
-        col: c.borderTopColor,
-        v: e.getAttribute('data-verdict'),
-      };
-    });
-    expect(css.f).toMatch(/mono/i);
-    expect(Number(css.w)).toBe(600);
-    expect(css.b).toBe('1px');
-    if (css.v) {
-      boxed += 1;
-      expect(css.col).not.toBe('rgba(0, 0, 0, 0)');
-    } else expect(css.col).toBe('rgba(0, 0, 0, 0)');
-  }
-  expect(boxed).toBeGreaterThan(0);
-  expect(boxed).toBeLessThan(n);
-  // the baseline cell has the value only
-  const baseCell = part(page, 'averages-metric-row').first().locator('[data-part="averages-cell"]').first();
-  await expect(baseCell.locator('[data-part="averages-delta"]')).toHaveCount(0);
-  await expect(baseCell.locator('[data-part="averages-counts"]')).toHaveCount(0);
-  // the change line: 15 high, mono 11, glyph + pts + band
-  const delta = part(page, 'averages-delta').first();
-  within((await box(delta)).h, 15, 1, 'delta');
+  // the value: mono, the run page ScoreValue band colour
+  const value = part(page, 'averages-value').first();
+  expect(await value.evaluate((e) => getComputedStyle(e).fontFamily)).toMatch(/mono/i);
+  // the baseline row has the values only
+  const baseRow = rows(page).first();
+  await expect(baseRow).toHaveAttribute('data-baseline', '');
+  await expect(baseRow.locator('[data-part="averages-delta"]')).toHaveCount(0);
+  await expect(baseRow.locator('[data-part="averages-counts"]')).toHaveCount(0);
+  // the change: on the value's line, mono, signed points, the band in the title and the screen reader text
+  const cell = rows(page).nth(1).locator('[data-part="averages-cell"][data-kind="metric"]').first();
+  const delta = cell.locator('[data-part="averages-delta"]');
+  within(
+    (await box(delta)).y + (await box(delta)).h / 2,
+    (await box(cell.locator('[data-part="averages-value"]'))).y + 10,
+    6,
+    'one line',
+  );
   expect(await delta.evaluate((e) => getComputedStyle(e).fontFamily)).toMatch(/mono/i);
-  await expect(delta).toContainText(/[▲▼≈]/);
   await expect(delta).toContainText('pts');
-  await expect(delta).toContainText('±');
-  // latency row: value and percent; errors row
-  await expect(part(page, 'averages-latency-row')).toContainText('%');
-  await expect(part(page, 'averages-errors-row')).toContainText('2 task · 1 scorer');
-  await expect(part(page, 'averages-errors-row')).toContainText('none');
+  // r26 (D2-A): the noise mark leads, the band follows; the title says beyond or within noise with the band
+  await expect(delta).toHaveAttribute('title', /(beyond|within) noise \(95% band ±/);
+  await expect(delta.locator(':scope > span').first()).toHaveText(/^[▲▼≈]$/);
+  const verdicts = await part(page, 'averages-delta').evaluateAll((ds) =>
+    ds.map((d) => [d.getAttribute('data-verdict'), getComputedStyle(d).color]),
+  );
+  const muted = verdicts.filter(([v]) => v === 'within_noise').map(([, c]) => c);
+  const loud = verdicts.filter(([v]) => v === 'improved' || v === 'regressed').map(([, c]) => c);
+  for (const c of loud) expect(muted).not.toContain(c);
+  // latency: value and percent; errors: the count, with the kinds in its title
+  await expect(rows(page).nth(1).locator('[data-row="latency"]')).toContainText('%');
+  const errors = page.locator('[data-row="errors"] [data-tone="danger"]').first();
+  await expect(errors).toHaveAttribute('title', /task error|scorer error/);
 });
 
 test('C-avg-7: a count button filters, scrolls the list under the nav, shows the banner and moves nothing sideways', async ({
@@ -211,16 +177,15 @@ test('C-avg-7: count buttons activate with Enter and Space', async ({ page }) =>
   await expect(btn).toHaveAttribute('aria-pressed', 'false');
 });
 
-test('C-avg-9: at 390 one block per metric, one line per run (>= 44 high), no sideways scroll, table <= 1200', async ({
+test('C-avg-9: at 390 the table scrolls inside its card and the page does not scroll sideways', async ({
   page,
 }) => {
   await openCompare(page, s.four, 390);
-  const blocks = part(page, 'averages-table').locator('section[data-row]');
-  await expect(blocks).toHaveCount(4);
-  const lines = part(page, 'averages-cell');
-  const n = await lines.count();
-  expect(n).toBe(16);
-  for (let i = 0; i < n; i++) expect((await box(lines.nth(i))).h).toBeGreaterThanOrEqual(44);
-  expect((await box(part(page, 'averages-table'))).h).toBeLessThanOrEqual(1200);
+  await expect(rows(page)).toHaveCount(4);
+  const [sw, cw] = await scroller(part(page, 'averages-table')).evaluate((e) => [
+    e.scrollWidth,
+    e.clientWidth,
+  ]);
+  expect(sw).toBeGreaterThan(cw);
   await noSidewaysScroll(page);
 });

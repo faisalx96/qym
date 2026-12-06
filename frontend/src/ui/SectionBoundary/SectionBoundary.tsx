@@ -2,7 +2,7 @@ import { Component, type ReactNode } from 'react';
 import { ErrorState } from '../ErrorState';
 
 export interface SectionBoundaryProps {
-  /** Names the part that failed ("Couldn’t show Repeat run analysis"). */
+  /** Names the part that failed ("Couldn’t show Consistency"). */
   name: string;
   children: ReactNode;
 }

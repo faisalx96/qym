@@ -90,9 +90,14 @@ export function useRunsData(
   // A failed page request keeps the last rows that did load (dimmed, under the stale banner)
   // instead of replacing the table with an error.
   const bodyKey = JSON.stringify(body);
-  const [good, setGood] = useState<{ key: string; data: RunsPage; at: number } | null>(null);
+  const [good, setGood] = useState<{ key: string; filters: string; data: RunsPage; at: number } | null>(null);
   if (runsQ.data && !runsQ.isPlaceholderData && good?.data !== runsQ.data)
-    setGood({ key: bodyKey, data: runsQ.data, at: runsQ.dataUpdatedAt });
+    setGood({
+      key: bodyKey,
+      filters: `${key}\u0002${runIdsKey ?? ''}`,
+      data: runsQ.data,
+      at: runsQ.dataUpdatedAt,
+    });
   const failed = runsQ.isError;
   const data = runsQ.data ?? (failed ? good?.data : undefined);
   /** The request that failed asked for a different view than the rows on screen. */
@@ -153,6 +158,9 @@ export function useRunsData(
     offPageCount: offPage.length,
     refetch,
     viewNotApplied,
+    /** The filters of the rows on screen (not of a request still in flight): the table fits its columns again when
+     *  this changes. */
+    shownFilters: good?.filters,
     updatedAt: runsQ.dataUpdatedAt
       ? new Date(runsQ.dataUpdatedAt)
       : failed && good

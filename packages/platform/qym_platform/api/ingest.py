@@ -83,6 +83,10 @@ from qym_platform.item_identity import (
 )
 from qym_platform.services.metric_semantics import declared_direction
 from qym_platform.services.score_edits import SCORE_EDIT_META_KEYS
+from qym_platform.services.repeat_passes import (
+    completed_pass_numbers,
+    leading_completed_passes,
+)
 from qym_platform.services.run_means import (
     errors_left_out,
     is_task_error_pass,
@@ -2557,9 +2561,16 @@ def _ingest_events_sync(
 
         elif isinstance(payload, PassCompletedPayload):
             mark_run_running(run)
-            # Track the latest completed pass for live "pass j/k" displays.
+            # Passes can complete out of order: a pass whose tasks all fail has
+            # nothing to score, so it completes while the pass before it is
+            # still being scored. Keep each completed pass, and count
+            # last_completed_pass (the live "pass j/k") from pass 1 with no gap,
+            # so it never moves back and never covers an unscored pass.
             md = dict(run.run_metadata or {})
-            md["last_completed_pass"] = int(payload.pass_number)
+            done = completed_pass_numbers(md)
+            done.add(int(payload.pass_number))
+            md["completed_passes"] = sorted(done)
+            md["last_completed_pass"] = leading_completed_passes(done)
             md["samples"] = int(payload.samples)
             run.run_metadata = _sanitize_for_json(md)
 

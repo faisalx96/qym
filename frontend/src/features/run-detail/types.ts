@@ -488,6 +488,8 @@ export interface StepLatencyPayload {
   pass_number?: number | null;
   passes?: number[];
   trace_count?: number;
+  /** The number of kept items (the run page's filtered read only). */
+  item_count?: number;
   groups: StepLatencyGroup[];
   phases?: Array<StepLatencyGroup & { phase: string }>;
   traces?: {

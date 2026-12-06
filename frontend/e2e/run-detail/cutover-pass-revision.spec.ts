@@ -89,7 +89,7 @@ test('compare: an edit from a page loaded before the deletion is refused with th
   await waitLoaded(page);
   await deletePass(a, 1, 1);
 
-  await page.getByTestId('item-row').nth(1).locator('[data-part="item-head"]').click();
+  await page.getByTestId('item-row').nth(1).locator('[data-part="item-title"]').click();
   // the row opens the item in the pane at the side; each run has its own pencil tile in the Metrics table
   const pane = page.getByTestId('item-pane');
   await expect(pane).toBeVisible();

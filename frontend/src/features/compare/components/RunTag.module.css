@@ -1,48 +1,55 @@
-/* Run identity (RunName): swatch + letter badge (the run's position, owner decision H1) + name. The name wraps, never cut. */
+/*
+ * Run identity (RunTag), round 18: one mark, the letter tile filled with the run's series colour, then the name, then
+ * the Baseline tag. Every part sits on the name's first line: --line is the name's line box, and the tile and the
+ * tag are centred in it, so a long name wraps beside them and they never drop under the tile.
+ */
 .tag {
+  --line: 20px;
+  --tile: 18px;
+
   display: inline-flex;
   align-items: flex-start;
-  gap: var(--space-xs);
+  gap: var(--space-sm);
   min-width: 0;
   max-width: 100%;
   color: var(--text-primary);
   font-size: var(--font-base);
-  line-height: 1.55;
+  line-height: var(--line);
   vertical-align: middle;
 }
 
 .tag[data-compact] {
+  --line: 18px;
+  --tile: 16px;
+
   font-size: var(--font-sm);
 }
 
-.swatch {
-  flex: none;
-  align-self: flex-start;
-  margin-block-start: 0.4em;
-  inline-size: 8px;
-  block-size: 8px;
-  border-radius: 2px;
-}
-
-/* 16x16 badge, mono --font-xs, text in the run colour on a faint tint of it */
+/* the single run mark: dark letter on the series colour (every --chart-N is light on the dark ground, >= 6:1) */
 .letter {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  inline-size: 16px;
-  block-size: 16px;
-  margin-block-start: 0.1em;
+  min-inline-size: var(--tile, 18px);
+  block-size: var(--tile, 18px);
+  margin-block: calc((var(--line, 18px) - var(--tile, 18px)) / 2);
+  padding-inline: 3px;
   border-radius: var(--control-radius);
-  background: color-mix(in srgb, var(--run) 16%, transparent);
-  color: var(--run);
+  background: var(--run);
+  color: var(--bg-void);
   font-family: var(--font-mono);
-  font-size: var(--font-xs);
+  font-size: var(--font-sm);
   font-weight: 700;
   line-height: 1;
 }
 
+.letter[data-compact] {
+  font-size: var(--font-xs);
+}
+
 .name {
+  flex: 0 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;
   font-weight: 650;
@@ -51,4 +58,11 @@
 .name[data-id] {
   font-family: var(--font-mono);
   font-weight: 500;
+}
+
+/* the Baseline tag: never shrinks or wraps, centred on the first line of the name */
+.base {
+  flex: none;
+  margin-block: calc((var(--line, 20px) - var(--badge-height)) / 2);
+  white-space: nowrap;
 }

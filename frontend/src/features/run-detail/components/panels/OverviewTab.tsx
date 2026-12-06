@@ -259,6 +259,12 @@ export function NumberCard({
   );
 }
 
+/** The Tokens per item card shows when enough traces carry token counts and the counts are not all one value. */
+export function showTokensCard(tokens: ReadonlyArray<{ v: number }>): boolean {
+  if (tokens.length < MIN_TRACE_ITEMS || !tokens.some((t) => t.v > 0)) return false;
+  return tokens.some((t) => t.v !== tokens[0]!.v);
+}
+
 export function OverviewTab() {
   const { items, api } = useRunPage();
   const rows = useMemo(() => items.map((i) => i.row), [items]);
@@ -284,8 +290,9 @@ export function OverviewTab() {
   // so no card stretches over dead space (round 5 R2).
   const scoreCards = cards.filter((c) => c.kind !== 'numeric');
   const numericCards = cards.filter((c) => c.kind === 'numeric');
-  // tokens only when the traces carry token counts (round 10: not applicable means not shown)
-  const showTokens = tokens.length >= MIN_TRACE_ITEMS && tokens.some((t) => t.v > 0);
+  // tokens only when the traces carry token counts (round 10: not applicable means not shown), and only when the
+  // counts differ (r26, S5: one flat value is a line, not a distribution; the other cards then fill the row)
+  const showTokens = showTokensCard(tokens);
   // a row whose cards all lack a note has no foot; one note keeps the foot line on every card of that grid
   const scoreNotes = scoreCards.some((c) => c.errorNote);
   // cv4 Y9: the same note on every score card is said once, in one line under the grid, with the hatch key
@@ -324,7 +331,11 @@ export function OverviewTab() {
         </p>
       ) : null}
       {numericCards.length || showTokens ? (
-        <div className={styles.metricGrid} style={numberGrid.grid} data-count={numericCards.length + +showTokens}>
+        <div
+          className={styles.metricGrid}
+          style={numberGrid.grid}
+          data-count={numericCards.length + +showTokens}
+        >
           {numericCards.map((c, i) => (
             <NumberCard
               key={c.metric}

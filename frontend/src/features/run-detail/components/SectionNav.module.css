@@ -1,7 +1,12 @@
 /* Sticky section nav under the shell topbar; the filter bar sticks right below it.
    cv4 C1-2, glass (tokens --glass-*, cv4 X12): the page ground at --glass-mix opacity over a blur of what scrolls under it, so a chart or a table
-   shows through as soft colour, never as shapes that compete with the links. A hairline and a faint top sheen draw
-   the edges. Without backdrop-filter support the bar is opaque, as before. */
+   shows through as soft colour, never as shapes that compete with the links. Without backdrop-filter support the bar
+   is opaque, as before.
+   r23 NAV (owner: "i hate the look with the two faint lines above and below"): at rest the bar draws no line; it sits
+   on the page ground between the hero and the first section. Only while it is stuck (data-stuck, set by the
+   scroll-spy) and the report scrolls under it does one --border-subtle hairline mark its lower edge. No top sheen: the
+   shell top bar's own hairline is the one line above the stuck bar. The edge is transparent at rest, so the bar keeps
+   its height and the sticky offsets do not move when it sticks. */
 .nav {
   position: sticky;
   top: 0;
@@ -14,14 +19,17 @@
   box-sizing: border-box;
   padding: var(--space-xs) 0;
   background: var(--bg-void);
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 1px solid transparent;
+}
+
+.nav[data-stuck] {
+  border-bottom-color: var(--border-subtle);
 }
 
 @supports (backdrop-filter: blur(1px)) {
   .nav {
     background: color-mix(in srgb, var(--bg-void) var(--glass-mix), transparent);
     backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text-primary) var(--tint-faint), transparent);
   }
 }
 

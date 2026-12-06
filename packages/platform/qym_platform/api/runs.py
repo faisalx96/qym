@@ -187,8 +187,10 @@ from qym_platform.middleware.etag import mark_cacheable
 from qym_platform.services.text_search import fold_search_text
 from qym_platform.services.repeat_passes import (
     RepeatPassDeletionError,
+    completed_pass_numbers,
     delete_repeat_pass,
     has_repeat_pass_context,
+    leading_completed_passes,
     lock_repeat_run,
     pass_revision,
     pass_revision_matches,
@@ -604,10 +606,23 @@ def _median(values: List[Optional[float]]) -> float:
 
 
 def _repeat_pass_status(
-    *, pass_number: int, last_completed: int, has_data: bool, run_status: str
+    *,
+    pass_number: int,
+    last_completed: int,
+    has_data: bool,
+    run_status: str,
+    completed_passes: Optional[set[int]] = None,
+    tasks_done: bool = False,
 ) -> str:
-    """Derive a pass status without contradicting its parent run."""
-    if pass_number <= last_completed:
+    """Derive a pass status without contradicting its parent run.
+
+    ``completed_passes``: passes whose own ``pass_completed`` arrived (a later
+    pass can complete first). ``tasks_done``: every task of the pass has run and
+    only its scoring is left, so a live pass is "scoring", not "running".
+    """
+    if pass_number <= last_completed or (
+        completed_passes is not None and pass_number in completed_passes
+    ):
         return "completed"
 
     normalized_run_status = str(run_status or "").upper()
@@ -617,7 +632,7 @@ def _repeat_pass_status(
             "FAILED": "failed",
             "STOPPED": "stopped",
         }.get(normalized_run_status)
-        return terminal_status or "running"
+        return terminal_status or ("scoring" if tasks_done else "running")
 
     if normalized_run_status == "RUNNING" and pass_number == last_completed + 1:
         return "running"
@@ -1063,11 +1078,7 @@ def _repeat_pass_event_state(
 
     run = db.get(Run, run_id)
     metadata = run.run_metadata if run is not None and isinstance(run.run_metadata, dict) else {}
-    try:
-        last_completed = int(metadata.get("last_completed_pass") or 0)
-    except (TypeError, ValueError):
-        last_completed = 0
-    completed_passes = set(range(1, last_completed + 1))
+    completed_passes = completed_pass_numbers(metadata)
 
     # Legacy gaps: passes with no attempt rows at all (old SDKs emitted only an
     # item outcome), or a live run ingested before RUNNING attempt rows existed.
@@ -2400,12 +2411,8 @@ def legacy_list_runs(
             retries = (repeat_attempt_summaries.get(r.id) or {}).get(
                 "retry_counts_by_pass", {}
             )
-            last_completed = 0
-            if isinstance(r.run_metadata, dict):
-                try:
-                    last_completed = int(r.run_metadata.get("last_completed_pass") or 0)
-                except (TypeError, ValueError):
-                    last_completed = 0
+            completed_passes = completed_pass_numbers(r.run_metadata)
+            last_completed = leading_completed_passes(completed_passes)
             run_status = str(getattr(r.status, "value", r.status) or "").upper()
             summaries: List[Dict[str, Any]] = []
             for p in range(1, k + 1):
@@ -2415,6 +2422,7 @@ def legacy_list_runs(
                     last_completed=last_completed,
                     has_data=has_data,
                     run_status=run_status,
+                    completed_passes=completed_passes,
                 )
                 summaries.append(
                     {
@@ -4781,6 +4789,7 @@ def run_passes_payload(db: Session, run: Run) -> Dict[str, Any]:
     started_items_by_pass: Dict[int, int] = {}
     retries_by_pass: Dict[int, int] = {}
     starts_by_pass: Dict[int, List[int]] = {}
+    last_task_start_by_pass: Dict[int, int] = {}
     ends_by_pass: Dict[int, List[float]] = {}
     trace_ids_by_pass: Dict[int, List[str]] = {}
     for (item_id, pass_number), attempt in attempts_by_item_pass.items():
@@ -4799,6 +4808,9 @@ def run_passes_payload(db: Session, run: Run) -> Dict[str, Any]:
         if task_started_at_ms is not None:
             started = int(task_started_at_ms)
             starts_by_pass.setdefault(p, []).append(started)
+            last_task_start_by_pass[p] = max(
+                last_task_start_by_pass.get(p, started), started
+            )
             if latency_ms is not None:
                 ends_by_pass.setdefault(p, []).append(started + float(latency_ms))
         if trace_id and status != "error":
@@ -4810,6 +4822,19 @@ def run_passes_payload(db: Session, run: Run) -> Dict[str, Any]:
 
     for p, starts in event_state["starts_by_pass"].items():
         starts_by_pass.setdefault(int(p), []).extend(int(value) for value in starts)
+
+    def _pass_tasks_done(p: int) -> bool:
+        # The SDK starts pass q's tasks only once every task of the passes
+        # before q has run (their outputs may still wait for metrics). So a
+        # later pass with a task started after this pass's last task start
+        # proves this pass has no task left: only scoring. (Data that a later
+        # pass kept from before a resume is older, and proves nothing.)
+        mine = last_task_start_by_pass.get(p)
+        if mine is None:
+            return False
+        return any(
+            q > p and start > mine for q, start in last_task_start_by_pass.items()
+        )
 
     trace_ids = {
         trace_id for values in trace_ids_by_pass.values() for trace_id in values
@@ -4858,14 +4883,13 @@ def run_passes_payload(db: Session, run: Run) -> Dict[str, Any]:
         p95 = ordered[min(n - 1, max(0, int(round(0.95 * n)) - 1))]
         return {"avg": sum(ordered) / n, "median": median, "p95": p95}
 
-    last_completed = 0
-    if isinstance(run.run_metadata, dict):
-        try:
-            last_completed = int(run.run_metadata.get("last_completed_pass") or 0)
-        except (TypeError, ValueError):
-            last_completed = 0
-    if event_state["completed_passes"]:
-        last_completed = max(last_completed, max(event_state["completed_passes"]))
+    # A pass is completed by its own pass_completed, which can arrive before an
+    # earlier pass's (that pass's tasks all failed, so nothing waited for
+    # metrics): never mark a pass completed because a later one is.
+    completed_passes = completed_pass_numbers(run.run_metadata) | {
+        int(p) for p in event_state["completed_passes"]
+    }
+    last_completed = leading_completed_passes(completed_passes)
 
     run_status = str(getattr(run.status, "value", run.status) or "").upper()
     expected_items = (
@@ -4889,6 +4913,8 @@ def run_passes_payload(db: Session, run: Run) -> Dict[str, Any]:
             last_completed=last_completed,
             has_data=has_data,
             run_status=run_status,
+            completed_passes=completed_passes,
+            tasks_done=_pass_tasks_done(p),
         )
         lat = _lat_stats(latencies_by_pass.get(p))
         pass_starts = starts_by_pass.get(p) or []

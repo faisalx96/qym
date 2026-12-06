@@ -1,3 +1,5 @@
+/* Round 18 (owner note 1): the page fills the content area as the run page does (layout `fullWidth`, no reading-width
+   cap); the run cards and tables share the width by run count. */
 .page {
   display: flex;
   flex-direction: column;
@@ -5,52 +7,7 @@
   min-width: 0;
 }
 
-/* The hosts of the sticky bar and the run-focus root add no box: the page flex column and sticky parents stay. */
+/* The run-focus root adds no box: the page flex column and sticky parents stay. */
 .focusRoot {
   display: contents;
-}
-
-/* Title block (E-01): title and Export HTML on row one, the meta line, then the view and Baseline controls. */
-.titleBlock {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--space-md);
-}
-
-.title {
-  flex: 1 1 auto;
-  margin: 0;
-  color: var(--text-primary);
-  font-size: var(--font-title);
-  font-weight: 650;
-}
-
-.titleRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-sm) var(--space-md);
-}
-
-.meta {
-  margin: var(--space-xs) 0 0;
-  color: var(--text-muted);
-  font-size: var(--font-sm);
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-sm);
-}
-
-.controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-md);
-  margin-top: var(--space-md);
-}
-
-.controls:empty {
-  display: none;
 }

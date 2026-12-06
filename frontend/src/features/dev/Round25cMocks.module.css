@@ -1,0 +1,71 @@
+/* Round 25 (MOCKC) mock pages: only the frame of each picture and the few pieces a proposal adds. */
+
+.page {
+  min-block-size: 100vh;
+  padding: var(--space-lg);
+  background: var(--bg-base);
+}
+
+/* The width of the live report column at a 2576 px viewport, so the mock and the live crop read side by side. */
+.shot {
+  display: block;
+}
+
+/* ReportSection owns the 20 px between panels (.section ~ .section). */
+.sections {
+  display: block;
+}
+
+/* D6: "3 runs" after a side name; the runs of a side sit one step in from the side row. */
+.sideCount {
+  color: var(--text-muted);
+  font-size: var(--font-sm);
+}
+
+.childRun {
+  padding-inline-start: var(--space-lg);
+}
+
+/* D6: the noise text after a side's change (the Sweep card's "noise ±x"). */
+.noise {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--font-sm);
+  white-space: nowrap;
+}
+
+/* D3 (not picked): the distribution card on its own row. */
+.fullChart {
+  display: grid;
+}
+
+/* D3: four tiles as two rows of two, as tall as the distribution card beside them. */
+.quad {
+  display: grid;
+}
+
+.quad [role='list'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+}
+
+/* D8: the visible reason under the disabled Sweep option. */
+.switchHost {
+  position: relative;
+  display: inline-flex;
+}
+
+.tip {
+  position: absolute;
+  inset-block-start: calc(100% + var(--space-sm));
+  inset-inline-end: 0;
+  inline-size: max-content;
+}
+
+.tipRoom {
+  padding-block-end: var(--space-xs);
+}
+
+.itemsHead {
+  margin-block-start: var(--space-lg);
+}

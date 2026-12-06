@@ -1,0 +1,13 @@
+/*
+ * Round 25: a run name that opens the run page. The run hero's entity link (RunHero.module.css .metaLink): quiet at
+ * rest, the accent on hover, never underlined: the shared name-link rule (base.css a[data-link='name'], A-17), so each
+ * link also carries data-link="name". Here: the focus ring and its radius.
+ */
+.entityLink {
+  border-radius: 2px;
+}
+
+.entityLink:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 1px;
+}

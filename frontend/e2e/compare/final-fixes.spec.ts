@@ -42,7 +42,7 @@ test('the eight run colours are eight distinct colours', async ({ page }) => {
     }
 });
 
-test('error cards keep a compact column (about 420px) instead of stretching across the row', async ({
+test('error cards keep a compact column (at most 36rem) instead of stretching across the row', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -52,10 +52,10 @@ test('error cards keep a compact column (about 420px) instead of stretching acro
   const cards = page.getByTestId('error-card');
   await expect(cards.first()).toBeVisible();
   for (let i = 0; i < (await cards.count()); i += 1)
-    expect((await cards.nth(i).boundingBox())!.width).toBeLessThanOrEqual(430);
+    expect((await cards.nth(i).boundingBox())!.width).toBeLessThanOrEqual(577); // r7: 36rem, was 430
 });
 
-test('390px: the section tabs scroll and show an edge cue while more sections lie past the edge', async ({
+test('390px: the section nav keeps one row; sections that do not fit move to More (r19)', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -63,8 +63,7 @@ test('390px: the section tabs scroll and show an edge cue while more sections li
   await page.goto(compareUrl([base, a, b, c]));
   await waitLoaded(page);
   const nav = page.getByRole('navigation', { name: 'Comparison sections' });
-  await expect(nav).toHaveAttribute('data-cue-end', '');
-  await nav.evaluate((el) => el.scrollTo({ left: el.scrollWidth }));
-  await expect(nav).not.toHaveAttribute('data-cue-end', '');
-  await expect(nav).toHaveAttribute('data-cue-start', '');
+  // r19: the run page's nav; links that do not fit move into More instead of a scroll cue
+  await expect(nav.getByTestId('nav-more')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });

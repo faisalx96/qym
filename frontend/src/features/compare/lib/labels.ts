@@ -3,6 +3,7 @@
  * and start date; when every run uses one model the label is the part of the
  * run name the runs do not share. Full names go in the title.
  */
+import { runPath } from '@/app/routes';
 import { formatShortDay, formatTableDate, toDate } from '@/lib/dates';
 export interface LabelInput {
   base: string;
@@ -91,6 +92,64 @@ export function runShortName(run: {
   // C162: '· pass N' only on the columns of a run with more than one pass
   const multi = (run.run?.pass_count ?? 2) > 1;
   return run.pass && multi ? `${base} · pass ${run.pass}` : base;
+}
+
+/**
+ * r7: every compared column is a pass of one repeat run (C215 `pass_only`), so the page's text says "pass", not "run".
+ * A mixed comparison (runs and passes) keeps "run".
+ */
+export function comparesPasses(
+  runs: ReadonlyArray<{ pass?: number | null; run?: { pass_only?: boolean } | null }>,
+): boolean {
+  return runs.length > 1 && runs.every((r) => !!r.pass && !!r.run?.pass_only);
+}
+
+/** The Errors row of the averages (r7): only the kinds that occurred, '2 task errors · 1 scorer error', else 'none'. */
+export function errorsLabel(task: number, scorer: number): string {
+  const part = (n: number, kind: string) => `${n} ${kind} error${n === 1 ? '' : 's'}`;
+  const parts = [task ? part(task, 'task') : null, scorer ? part(scorer, 'scorer') : null].filter(Boolean);
+  return parts.length ? parts.join(' · ') : 'none';
+}
+
+/**
+ * The order of the Step latency rows (r7): the task phase first, then the other phases in their first-seen order; in a
+ * phase the slowest step of the baseline column first, steps the baseline did not record last.
+ */
+export function sortSteps<T extends { phase: string }>(
+  rows: T[],
+  baselineMs: (row: T) => number | null,
+): T[] {
+  const phases = Array.from(new Set(rows.map((r) => r.phase)));
+  const rank = (phase: string) => (phase === 'task' ? -1 : phases.indexOf(phase));
+  return rows
+    .map((row, i) => ({ row, i, ms: baselineMs(row) }))
+    .sort((a, b) => {
+      const byPhase = rank(a.row.phase) - rank(b.row.phase);
+      if (byPhase) return byPhase;
+      if (a.ms === null || b.ms === null) return a.ms === b.ms ? a.i - b.i : a.ms === null ? 1 : -1;
+      return b.ms - a.ms || a.i - b.i;
+    })
+    .map((e) => e.row);
+}
+
+/**
+ * Round 25: the run page of a compared column (the run name links there): the run, or `?pass=N` for one pass of a
+ * repeat run (the run page's By pass link). Null when the run has no project to route under.
+ */
+export function columnRunHref(
+  base: string,
+  slug: string | null | undefined,
+  pass?: number | null,
+): string | null {
+  if (!slug) return null;
+  const path = runPath(slug, base);
+  return pass ? `${path}?pass=${pass}` : path;
+}
+
+/** The noun for a compared column: 'run' / 'runs', or 'pass' / 'passes' when the columns are passes of one run. */
+export function columnNoun(passes: boolean, plural = false): string {
+  if (passes) return plural ? 'passes' : 'pass';
+  return plural ? 'runs' : 'run';
 }
 
 /**

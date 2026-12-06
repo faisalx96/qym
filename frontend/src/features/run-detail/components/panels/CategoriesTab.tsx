@@ -9,7 +9,7 @@ import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { formatLatency, formatNumericValue, formatPercent, metricBand } from '@/lib/metrics';
 import { applyQueryUpdates } from '@/lib/url-state';
-import { Button, Card, CardTitle, CountTile, EmptyState, SegmentedControl, Select, ToggleChips } from '@/ui';
+import { Button, CardTitle, EmptyState, SegmentedControl, ToggleChips } from '@/ui';
 import { useColumnStep } from '../../lib/columnStep';
 import {
   barFraction,
@@ -17,9 +17,9 @@ import {
   defaultKey as pickDefaultKey,
   orderValues,
   spreadOf,
-  switcherKind,
   visibleValues,
 } from '../../lib/categoryModel';
+import { CategoryKeyPicker } from './CategoryKeyPicker';
 import {
   categoryBreakdown,
   categoryChipKeys,
@@ -80,14 +80,6 @@ export function CategoriesTab() {
       replace: true,
       preventScrollReset: true,
     });
-  // cv4 C2-4: the number of values of a key is the shared count badge, not plain text
-  const items2 = keys.map((k) => ({ key: k.key, label: k.key, count: k.count }));
-  const keyLabel = (k: { key: string; count: number }) => (
-    <>
-      {k.key}
-      <CountTile>{k.count}</CountTile>
-    </>
-  );
   const view = params.get('category_view') === 'compare' ? 'compare' : 'cards';
   const setViewParam = (v: 'cards' | 'compare') =>
     setParams((prev) => applyQueryUpdates(prev, { category_view: v === 'cards' ? null : v }), {
@@ -106,27 +98,8 @@ export function CategoriesTab() {
             { value: 'compare', label: 'Compare' },
           ]}
         />
-        {view === 'compare' && keys.length > 1 ? (
-          switcherKind(keys, width) === 'segmented' ? (
-            <SegmentedControl
-              label="Category"
-              options={items2.map((i) => ({ value: i.key, label: keyLabel(i) }))}
-              value={selectedKey}
-              onChange={choose}
-            />
-          ) : (
-            <Select
-              label="Category"
-              hideLabel
-              items={items2}
-              value={selectedKey}
-              onChange={(k) => k && choose(String(k))}
-              renderItem={keyLabel}
-              renderValue={(i) => i.label}
-              width={240}
-              searchable
-            />
-          )
+        {view === 'compare' ? (
+          <CategoryKeyPicker keys={keys} value={selectedKey} onChange={choose} width={width} />
         ) : null}
         {view === 'cards' && keys.length > 1 ? (
           // cv5 M1: the keys are on/off chips, all visible, each with its number of values; one stays on
@@ -285,6 +258,48 @@ function KeyCards({
   );
 }
 
+/** The "Overall average" key of the bar tick (Compare card header; also the compare page's Categories card). */
+export function OverallAverageLegend() {
+  return (
+    <span className={styles.legend}>
+      <span className={styles.tickKey} aria-hidden="true" />
+      Overall average
+    </span>
+  );
+}
+
+/**
+ * The Compare view's average cell: a 12px track in the value's band with the overall-average tick, then the value.
+ * Shared with the compare page's Categories table (one per compared run).
+ */
+export function CategoryBar({
+  fraction,
+  tick,
+  band,
+  text,
+  label,
+}: {
+  /** The value's share of the track (0..1). */
+  fraction: number;
+  /** The overall average's position on the track (0..1). */
+  tick: number;
+  band: number | null;
+  text: string;
+  label: string;
+}) {
+  return (
+    <span className={styles.barCell}>
+      <span className={styles.track} data-band={band ?? undefined} role="img" aria-label={label}>
+        <span className={styles.fill} style={{ width: `${fraction * 100}%` }} />
+        <span className={styles.tick} data-testid="category-tick" style={{ left: `${tick * 100}%` }} />
+      </span>
+      <span className={styles.pct} data-band={band ?? undefined}>
+        {text}
+      </span>
+    </span>
+  );
+}
+
 function KeyCard({
   b,
   numeric,
@@ -307,79 +322,56 @@ function KeyCard({
   const isOn = (g: CategoryGroupStat) => filter.isOn(g.value);
   const toggle = (g: CategoryGroupStat) => filter.toggle(g.value);
   return (
-    <Card
-      as="section"
-      aria-label={b.key}
-      className={styles.catCard}
-      header={
-        <CardTitle
-          as="h4"
-          title={b.key}
-          aside={
-            <span className={styles.legend}>
-              <span className={styles.tickKey} aria-hidden="true" />
-              Overall average
-            </span>
-          }
-        />
-      }
-    >
-      <div className={styles.cols} aria-hidden="true">
-        <span>Value</span>
-        <span>Average</span>
-        <span className={styles.num}>Items</span>
-        <span className={styles.num}>Pass</span>
-        <span className={styles.num}>Latency</span>
-      </div>
-      <div role="group" aria-label={`Values of ${b.key}, best first`}>
-        {shown.map((g) => {
-          const on = isOn(g);
-          const band =
-            g.avgScore !== null && !numeric && direction
-              ? metricBand(g.avgScore, metricType, direction)
-              : null;
-          const title = `${g.value}: ${fmt(g.avgScore)} average, ${g.itemCount} items${
-            g.avgLatency ? `, ${formatLatency(g.avgLatency)}` : ''
-          }`;
-          return (
-            <button
-              key={g.value}
-              type="button"
-              className={styles.row}
-              aria-pressed={on}
-              data-testid="category-row"
-              data-value={g.value}
-              data-selected={on ? '' : undefined}
-              title={title}
-              onClick={() => toggle(g)}
-            >
-              <span className={styles.name} data-part="name" dir="auto">
-                {g.value}
-              </span>
-              <span className={styles.barCell}>
-                <span
-                  className={styles.track}
-                  data-band={band ?? undefined}
-                  role="img"
-                  aria-label={`average ${fmt(g.avgScore)}, overall average ${fmt(b.overallAverage)}`}
-                >
-                  <span className={styles.fill} style={{ width: `${barFraction(g.avgScore, max) * 100}%` }} />
-                  <span
-                    className={styles.tick}
-                    data-testid="category-tick"
-                    style={{ left: `${tick * 100}%` }}
-                  />
+    // r26: no card: the key is a title line over a frameless table (the compare page's Categories block too)
+    <section aria-label={b.key} className={styles.catCard}>
+      <CardTitle as="h4" title={b.key} aside={<OverallAverageLegend />} />
+      <div className={styles.table} data-part="category-table">
+        <div className={styles.cols} aria-hidden="true">
+          <span>Value</span>
+          <span>Average</span>
+          <span className={styles.num}>Items</span>
+          <span className={styles.num}>Pass</span>
+          <span className={styles.num}>Latency</span>
+        </div>
+        <div role="group" aria-label={`Values of ${b.key}, best first`}>
+          {shown.map((g) => {
+            const on = isOn(g);
+            const band =
+              g.avgScore !== null && !numeric && direction
+                ? metricBand(g.avgScore, metricType, direction)
+                : null;
+            const title = `${g.value}: ${fmt(g.avgScore)} average, ${g.itemCount} items${
+              g.avgLatency ? `, ${formatLatency(g.avgLatency)}` : ''
+            }`;
+            return (
+              <button
+                key={g.value}
+                type="button"
+                className={styles.row}
+                aria-pressed={on}
+                data-testid="category-row"
+                data-value={g.value}
+                data-selected={on ? '' : undefined}
+                title={title}
+                onClick={() => toggle(g)}
+              >
+                <span className={styles.name} data-part="name" dir="auto">
+                  {g.value}
                 </span>
-                <span className={styles.pct} data-band={band ?? undefined}>
-                  {fmt(g.avgScore)}
-                </span>
-              </span>
-              <span className={styles.num}>{g.itemCount}</span>
-              <span className={styles.num}>{g.passRate === null ? '—' : formatPercent(g.passRate, 1)}</span>
-              <span className={styles.num}>{g.avgLatency ? formatLatency(g.avgLatency) : '—'}</span>
-            </button>
-          );
-        })}
+                <CategoryBar
+                  fraction={barFraction(g.avgScore, max)}
+                  tick={tick}
+                  band={band}
+                  text={fmt(g.avgScore)}
+                  label={`average ${fmt(g.avgScore)}, overall average ${fmt(b.overallAverage)}`}
+                />
+                <span className={styles.num}>{g.itemCount}</span>
+                <span className={styles.num}>{g.passRate === null ? '—' : formatPercent(g.passRate, 1)}</span>
+                <span className={styles.num}>{g.avgLatency ? formatLatency(g.avgLatency) : '—'}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
       {ordered.length > DEFAULT_VISIBLE_VALUES ? (
         <div className={styles.more}>
@@ -388,6 +380,6 @@ function KeyCard({
           </Button>
         </div>
       ) : null}
-    </Card>
+    </section>
   );
 }

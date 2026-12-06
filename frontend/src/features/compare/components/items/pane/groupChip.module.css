@@ -1,0 +1,91 @@
+/* The switch of a band of outputs: the on/off chip of ToggleChips (size sm, plain: no edge; on = the accent wash and
+   the primary label, off = the well and the muted label), with the check box of the check variant at its start, which
+   also shows the mixed state (a bar). Tokens only. */
+.chip {
+  display: inline-flex;
+  gap: var(--space-xs);
+  align-items: center;
+  min-block-size: var(--control-height-sm);
+  padding: 0 var(--space-sm) 0 6px;
+  border: 1px solid transparent;
+  border-radius: var(--control-radius);
+  background: var(--control-fill);
+  font-family: var(--font-sans);
+  font-size: var(--font-sm);
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--text-muted);
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.chip:hover {
+  background: var(--control-fill-hover);
+  color: var(--text-primary);
+}
+
+.chip[aria-pressed='true'],
+.chip[aria-pressed='mixed'] {
+  color: var(--text-primary);
+}
+
+.chip[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--accent-primary) var(--tint-soft), transparent);
+}
+
+.chip[aria-pressed='true']:not([aria-disabled='true']):hover {
+  background: color-mix(in srgb, var(--accent-primary) var(--tint-strong), transparent);
+}
+
+.chip[aria-disabled='true'] {
+  cursor: default;
+}
+
+.chip:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+/* the Checkbox box: empty (none in view), the check (all), the bar (some) */
+.box {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: 12px;
+  block-size: 12px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  color: var(--bg-void);
+}
+
+.box > svg {
+  inline-size: 10px;
+  block-size: 10px;
+}
+
+.chip:hover .box {
+  box-shadow: inset 0 0 0 1px var(--text-muted);
+}
+
+.chip:is([aria-pressed='true'], [aria-pressed='mixed']) .box {
+  background: var(--accent-primary);
+  box-shadow: none;
+}
+
+.label {
+  display: inline-flex;
+  gap: var(--space-xs);
+  align-items: center;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chip {
+    transition: none;
+  }
+}

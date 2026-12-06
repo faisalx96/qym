@@ -1,0 +1,215 @@
+/* r19 (note 5): the run page's Categories Compare card (run-detail panels/Categories.module.css .root, .control, .cols,
+   .row, the bar cell, .more) with a column group per compared run. Only what the compare adds lives here: the run
+   group heads, the Change cell, centred numbers, the sideways scroll and the pinned Value column. */
+.keyCard {
+  min-inline-size: 0;
+}
+
+/* many runs: the table scrolls on its own, the page never does. r23: the visible way to the columns past the
+   edge is the DataTable's (DataTable.module.css .rail): a thin decorative thumb on the section ground, and the freeze shade
+   on the pinned cell (below); the far edge fades while columns remain past it (the ScrollCue recipe, ui/ScrollCue). */
+.scroller {
+  min-inline-size: 0;
+  overflow-x: auto;
+  /* r26 ("floaty"): no frame of its own; the rows sit on the section ground, as on the run page (.table) */
+  scrollbar-width: thin;
+  scrollbar-color: var(--text-dim) transparent; /* decorative scroll thumb */
+}
+
+.scroller[data-cue-start],
+.scroller[data-cue-end] {
+  padding-block-end: var(--space-xs);
+}
+
+.scroller[data-cue-end] {
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+}
+
+[dir='rtl'] .scroller[data-cue-end] {
+  mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent);
+}
+
+.grid {
+  /* the Baseline tag's width (72px, measured), for its twin before the run letter */
+  --baseline-tag-w: calc(var(--space-xl) * 2 + var(--space-sm));
+
+  inline-size: 100%;
+}
+
+/* the run heads: the top of the head band over the column labels, a head centred over its group. r26 ("lot of faint
+   lines"): no hairline under the heads; the run names and the column labels are one rounded band (the .cols under it
+   takes the lower corners), and the space between the groups sets them apart. */
+.groupRow {
+  --row-fill: var(--bg-elevated);
+
+  display: grid;
+  align-items: end;
+  gap: var(--space-md);
+  padding-inline: var(--space-sm);
+  padding-block-start: var(--space-xs);
+  border-start-start-radius: var(--radius-md);
+  border-start-end-radius: var(--radius-md);
+  background: var(--row-fill); /* round 25: part of the head (the DataTable's column band row) */
+}
+
+.groupRow + * {
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+
+.groupHead {
+  display: flex;
+  justify-content: center;
+  min-inline-size: 0;
+  padding-block: var(--space-xs) 0;
+}
+
+/* r26 (owner: baseline tag placement, names not centred): the letter and the name sit on the group's centre and the
+   Baseline tag follows them: an empty twin as wide as the tag balances it before the letter. When the group is
+   narrow the twin gives its room back first, then the name shortens; the tag never shrinks. */
+.tagTwin {
+  flex: 0 1000 auto;
+  /* the tag and the gap before it; the gap after the twin is taken back, so a collapsed twin costs nothing */
+  inline-size: calc(var(--baseline-tag-w) + var(--space-sm));
+  min-inline-size: 0;
+  margin-inline-end: calc(-1 * var(--space-sm));
+}
+
+.runHead > [data-part='baseline-tag'] {
+  flex: none;
+}
+
+/* r23: while its columns scroll under the pinned cell, a run's name stays in view at the pinned edge, inside its own
+   group (sticky within the group head), so it never leaves its three columns. */
+.runHead {
+  position: sticky;
+  inset-inline: calc(var(--pin-w, 0px) + var(--space-sm)) var(--space-sm);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  font-size: var(--font-base);
+  line-height: 20px;
+  color: var(--text-primary);
+}
+
+/* a run name stays on one line; the full label is the head's title */
+.runName {
+  min-inline-size: 0;
+  overflow: hidden;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.runName[data-id] {
+  font-family: var(--font-mono);
+  font-weight: 500;
+}
+
+/* a run group starts a step further from the one before it, so the groups read apart (r26: --space-xl, not a line) */
+.grid [data-group-start] {
+  margin-inline-start: var(--space-xl);
+}
+
+/* numbers and their heads on one centre axis (the run page ends them; a compare reads them down the column) */
+.grid .mid {
+  text-align: center;
+}
+
+.cell {
+  display: grid;
+  min-inline-size: 0;
+}
+
+/* r23: Value stays in view while the runs scroll under it (r26, S3: Items is a column of each run group, the run
+   page's order): one opaque cell that covers the row padding before it and the gap after it, in every row:
+   the band, the head and each value row in its state fill (rest, stripe, hover, selected, selected and hovered: the
+   row's --row-fill, run page Categories.module.css). */
+.pin {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  align-self: stretch;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  margin-inline: calc(-1 * var(--space-sm)) calc(-1 * var(--space-md));
+  padding-inline: var(--space-sm) var(--space-md);
+  /* round 25: the fill of its row, opaque in every state (the head, the band row, rest, stripe, hover, selected) */
+  background: var(--row-fill, var(--bg-base));
+  /* r26: the row's rounded start corners, also while it is pinned over scrolled content */
+  border-start-start-radius: var(--radius-md);
+  border-end-start-radius: var(--radius-md);
+}
+
+/* r27 (S10): every run counts the same items, so the one Items column (ITEMS_TRACK) is pinned with Value: the cell
+   spans both tracks and repeats their gap inside */
+.pinItems {
+  grid-column: span 2;
+  grid-template-columns: minmax(0, 1fr) 64px;
+  column-gap: var(--space-md);
+}
+
+.groupRow > .pin {
+  border-end-start-radius: 0;
+}
+
+.groupRow + * > .pin {
+  border-start-start-radius: 0;
+}
+
+.row[data-selected] > .pin {
+  box-shadow: inset 2px 0 0 var(--accent-primary);
+}
+
+/* The freeze edge (the DataTable's, DataTable.module.css [data-pin-edge]): once content is under the pinned cell, its
+   edge darkens softly over the gap it covers (--space-sm of --pin-shade), so nothing is painted over a glyph. */
+.pin::after {
+  content: '';
+  position: absolute;
+  inset-block: 0 -1px;
+  inset-inline-end: 0;
+  inline-size: var(--space-sm);
+  background: linear-gradient(to right, transparent, var(--pin-shade));
+  opacity: 0;
+  pointer-events: none;
+}
+
+.pin:dir(rtl)::after {
+  background: linear-gradient(to left, transparent, var(--pin-shade));
+}
+
+.scroller[data-cue-start] .pin::after {
+  opacity: 1;
+}
+
+/* the change against the baseline: a verdict colour and ▲ / ▼ beyond the 95% noise band, muted within it */
+.change {
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.change[data-tone='up'] {
+  color: var(--success);
+}
+
+.change[data-tone='down'] {
+  color: var(--error-text);
+}
+
+/* beyond the noise band on a metric with no direction: the glyph, no verdict colour */
+.change[data-tone='beyond'] {
+  color: var(--text-secondary);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

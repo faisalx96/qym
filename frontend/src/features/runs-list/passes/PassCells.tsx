@@ -8,7 +8,7 @@ import { AnalysisSpark, AnalyzeAction, analyzeState } from '../AnalyzeAction';
 import { LiveProgress, Mono, passSignalItems, SignalMarkers } from '../cells';
 import { useRunsCtx } from '../context';
 import { passHref } from './links';
-import { queuedText, type QueuedView } from './model';
+import { passProgress, queuedText, type QueuedView } from './model';
 import styles from './PassCells.module.css';
 
 const runName = (run: RunRow) => run.external_run_id || run.run_name || run.run_id.slice(0, 8);
@@ -45,21 +45,25 @@ export function QueuedStatus({ queued }: { queued: QueuedView }) {
 
 /**
  * The pass status, then its signals, drawn as a run's and linking to the pass's Errors section (C028, C115). A running
- * pass shows its bar and "items done/total" as a running single-pass run does (17 Nov R3; the run row counts passes).
+ * or scoring pass shows its bar and counts as a running single-pass run does (17 Nov R3; the run row counts passes):
+ * "items 10/24", or "run 37/148 · scored 0/148" while its tasks run ahead of its scores (`passProgress`).
  */
 export function PassStatus({ run, pass, status }: { run: RunRow; pass: RunPass; status: string }) {
   const { slug, listContext } = useRunsCtx();
   const items = passSignalItems(pass);
+  const progress = passProgress(pass, status);
   return (
     <span className={styles.statusRow} data-status-fit="">
-      <span className={styles.status}>
+      <span className={styles.status} title={progress?.title || undefined}>
         <RunStatusBadge status={status.toUpperCase() as 'COMPLETED'} />
-        {status === 'running' && pass.items_total > 0 ? (
+        {progress ? (
           <LiveProgress
-            done={pass.completed_count}
-            total={pass.items_total}
-            unit="items"
-            label={`Pass ${pass.pass_number}, items ${pass.completed_count} of ${pass.items_total}`}
+            done={progress.done}
+            total={progress.total}
+            unit={progress.unit}
+            ahead={progress.ahead}
+            aheadUnit={progress.aheadUnit}
+            label={progress.label}
           />
         ) : null}
       </span>
@@ -86,7 +90,7 @@ export function PassDate({ pass }: { pass: RunPass }) {
 /** 'N causes' or 'Analyzing' only, as on the run row (C133); starting one is in the pass's row menu. */
 export function PassAnalysis({ run, pass, status }: { run: RunRow; pass: RunPass; status: string }) {
   const { slug, listContext, analyzing } = useRunsCtx();
-  if (status === 'running' || status === 'pending') return null;
+  if (status === 'running' || status === 'scoring' || status === 'pending') return null;
   if (analyzeState(pass.analysis_cause_count ?? 0, analyzing?.has(run.run_id) ?? false) === 'idle')
     return null;
   return (
@@ -165,7 +169,7 @@ export function PassActions({
   const navigate = useNavigate();
   const n = pass.pass_number;
   const items: MenuItemSpec[] = [];
-  if (status !== 'running' && status !== 'pending')
+  if (status !== 'running' && status !== 'scoring' && status !== 'pending')
     items.push({
       id: 'analyze',
       label: 'Open auto-analysis',

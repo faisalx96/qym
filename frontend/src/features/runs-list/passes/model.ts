@@ -18,7 +18,12 @@ export function passRowsView(
   for (const p of passes) {
     const raw = String(p.status || 'unknown').toLowerCase();
     if (raw === 'pending') queued.push(p.pass_number);
-    else rows.push({ kind: 'pass', pass: p, status: raw === 'running' && terminal ? terminal : raw });
+    else
+      rows.push({
+        kind: 'pass',
+        pass: p,
+        status: (raw === 'running' || raw === 'scoring') && terminal ? terminal : raw,
+      });
   }
   for (let n = 1; n <= samples; n++) if (!have.has(n)) queued.push(n);
   if (queued.length) {
@@ -32,6 +37,69 @@ export function passRowsView(
     });
   }
   return { rows };
+}
+
+/** What a live pass row's progress shows: the bar, its text, its accessible label and its tooltip. */
+export interface PassProgressView {
+  /** items done (scored, or failed) */
+  done: number;
+  total: number;
+  /** items whose task ran (the bar's lighter fill), when more than are done */
+  ahead: number | null;
+  unit: string;
+  /** names the `ahead` count in the text ("run 37/148 · scored 0/148"); null: the text has one count */
+  aheadUnit: string | null;
+  label: string;
+  title: string;
+}
+
+/**
+ * The progress of a running or scoring pass. The SDK runs pass n+1's tasks once every task of pass n has run, while
+ * pass n's outputs still wait for their metrics (scored first in, first out, across passes). An item is done once
+ * scored, so a pass can have run many tasks and scored none: it shows both counts ("run 37/148 · scored 0/148", a
+ * lighter fill for the run tasks under the solid scored fill) instead of a stuck "items 0/148". A Scoring pass has
+ * run every task: its text is the scored count ("items 90/148"). When nothing waits for a metric, "items 10/24".
+ */
+export function passProgress(
+  pass: Pick<RunPass, 'pass_number' | 'items_started' | 'completed_count' | 'items_total'>,
+  status: string,
+): PassProgressView | null {
+  const total = pass.items_total;
+  if ((status !== 'running' && status !== 'scoring') || !total) return null;
+  const n = pass.pass_number;
+  const done = pass.completed_count ?? 0;
+  const ran = Math.max(done, pass.items_started ?? done);
+  if (status === 'scoring')
+    return {
+      done,
+      total,
+      ahead: ran > done ? ran : null,
+      unit: 'items',
+      aheadUnit: null,
+      label: `Pass ${n}, every task ran, items ${done} of ${total} scored`,
+      title: `Pass ${n}: every task has run; ${done} of ${total} items scored, the others wait for their metrics`,
+    };
+  if (ran > done)
+    return {
+      done,
+      total,
+      ahead: ran,
+      unit: 'scored',
+      aheadUnit: 'run',
+      label: `Pass ${n}, run ${ran} of ${total}, scored ${done} of ${total}`,
+      title:
+        `Pass ${n}: ${ran} of ${total} tasks started, ${done} items done (scored or failed). ` +
+        'Metrics score outputs in the order the tasks ran, so the scores of this pass come after the earlier passes',
+    };
+  return {
+    done,
+    total,
+    ahead: null,
+    unit: 'items',
+    aheadUnit: null,
+    label: `Pass ${n}, items ${done} of ${total}`,
+    title: '',
+  };
 }
 
 /** "Passes 4–5 waiting to start" / "Pass 3 not run". */

@@ -1,6 +1,6 @@
 # November 2026 — Platform 2.2.0 (unreleased) / SDK 2.1.0
 
-Projects gain a **Live** tab for real user turns reported by the evaluation worker, with daily health, searchable turns and evaluation evidence. SDK 2.1.0 is unchanged.
+Projects gain a **Live** tab for real user turns reported by the evaluation worker, with daily health, searchable turns and evaluation evidence. The next SDK release makes repeat passes strictly sequential (below).
 
 ## Before you update
 
@@ -11,6 +11,10 @@ Projects gain a **Live** tab for real user turns reported by the evaluation work
 - **Optional compose `live` profile.** Both compose files provide `live-worker`. Configure the separate worker image with `QYM_LIVE_WORKER_IMAGE` and its credentials in `QYM_LIVE_WORKER_ENV_FILE` (default `./live-worker.env`), then run `docker compose -f docker/docker-compose.yml --profile live up -d` (or use `docker/docker-compose.split.yml`). The default image `qym-live-worker:unset` is a placeholder; the profile needs a supplied worker image. The worker sends reports to qym's ingest API; see [operations](internal/OPERATIONS.md) for deployment details.
 - **Performance runner routing.** The runner routes `/v1/projects/{project_id}/performance/*` are ingest routes with a project API key, served like the Live ingest routes (main serves them while `QYM_MAIN_INCLUDE_INGEST` is on, and under `QYM_INGESTION_PREFIX`). Split deployments add the rule from `docker/nginx.split.conf`: `location ~ ^/v1/projects/[^/]+/performance/ { proxy_pass http://qym_ingestion; }`. The pages' routes under `/api/projects/{slug}/performance` stay on main.
 - **Optional compose `performance` profile.** Both compose files provide `performance-runner`. Set the runner image in `QYM_PERFORMANCE_RUNNER_IMAGE` (the default `qym-performance-runner:unset` is a placeholder) and its four settings (qym address, project, API key, CA bundle) in `QYM_PERFORMANCE_RUNNER_ENV_FILE` (default `./performance-runner.env`, from `docker/performance-runner.env.example`), then run `docker compose --profile performance up -d`; see "Performance runner" in [operations](internal/OPERATIONS.md).
+
+## SDK (next release)
+
+- **Repeat passes are strictly sequential.** With `samples=k`, pass n+1 starts no task until every item of pass n is scored and recorded (its `pass_completed` has been sent). Before, the next pass started as soon as the previous pass's tasks had run, so with slow metrics several passes ran tasks while an earlier pass was still being scored. Inside a pass nothing changes: task workers never wait on metrics. A run with slow metrics now takes longer (each pass waits for its own scoring tail); single-pass runs are unchanged. On the run page a pass in its scoring tail shows as running until it completes.
 
 ## What changed
 

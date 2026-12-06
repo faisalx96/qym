@@ -29,7 +29,7 @@ test('C-run-5: one run is one colour in every section, and the four runs are fou
 }) => {
   await openCompare(page, s.four, 1440);
   // open an item so the run names of the item pane (outputs, metrics, execution, root cause) exist as well
-  await page.locator('[data-part="item-head"]').first().click();
+  await page.locator('[data-part="item-title"]').first().click();
   await expect(paneOutputs(itemPane(page))).toHaveCount(4);
   const rows = await page.evaluate(() => {
     const out: Array<{ where: string; letter: string; colour: string }> = [];
@@ -126,7 +126,9 @@ test('D2: two different runs with the same name carry their start time and a num
   );
   expect(new Set(clean).size).toBe(2);
   for (const n of clean) expect(n).toMatch(/^nightly · .+ #\d$/);
-  // the same labels in the Averages heads
-  const heads = await part(page, 'averages-colhead').allInnerTexts();
+  // the same labels in the Averages run column (r19: one row per run; a long name ends in an ellipsis, so its title)
+  const heads = await part(page, 'averages-run')
+    .locator('[title]')
+    .evaluateAll((es) => es.map((e) => e.getAttribute('title') ?? ''));
   for (const n of clean) expect(heads.join('|')).toContain(n);
 });

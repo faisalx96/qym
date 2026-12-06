@@ -19,7 +19,7 @@ import styles from './ItemsSection.module.css';
 
 const WIDE_QUERY = '(min-width: 1200px)';
 
-/** The run key above the list: colour (and letter) -> name, once; the rows carry colour only (C-row-5). */
+/** The run key above the table: letter tile -> name, once; the table heads carry the tile only (r18). */
 function RunKey() {
   const { model, columns, baseline } = useCompare();
   return (

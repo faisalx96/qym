@@ -2,7 +2,8 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { BoolSegment, ScoreBucket } from '../../lib/overviewModel';
-import { BoolBars, Histogram, PassCountBars } from './Charts';
+import { BoolBars, Histogram } from './Charts';
+import { PassCountBars } from './PassCountCard';
 
 const bucket = (index: number, count: number, extra: Partial<ScoreBucket> = {}): ScoreBucket => ({
   index,
@@ -113,7 +114,7 @@ describe('BoolBars', () => {
 describe('PassCountBars', () => {
   it('prints every count including zeros and labels the bars 0..k', () => {
     const { container } = render(
-      <PassCountBars counts={[0, 2, 5]} total={2} selected={null} onPick={() => {}} />,
+      <PassCountBars counts={[0, 2, 5]} noun="passes" selected={null} onPick={() => {}} />,
     );
     const texts = [...container.querySelectorAll('[data-text]')].map((n) => n.getAttribute('data-text'));
     expect(texts).toEqual(['0', '0', '2', '1', '5', '2']);

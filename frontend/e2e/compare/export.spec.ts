@@ -53,7 +53,7 @@ test('CSV export with a filter active: column dialog, group toggle, header and r
   await page.getByRole('button', { name: 'CSV' }).click();
   const dialog = page.getByRole('dialog', { name: 'Export CSV' });
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText('14 filtered items across 4 runs');
+  await expect(dialog).toContainText('14 of 40 items (filtered) across 4 runs');
   const exportBtn = dialog.getByRole('button', { name: /^Export/ });
   await expect(exportBtn).toBeEnabled(); // bodies loaded
   const countOf = async () => Number(/Export (\d+) columns/.exec(await exportBtn.innerText())![1]);

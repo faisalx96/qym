@@ -398,15 +398,7 @@ describe('primitive module contracts', () => {
     // the rest are specialised matrices, prose, a dialog key list or tiny form tables.
     const ALLOWED = new Set([
       'features/analyzer/guidance/ExamplePicker.tsx', // selectable example list in a popover
-      'features/compare/components/panel/CategoriesTab.tsx', // compare panels: second pass
-      'features/compare/components/panel/MetricsTab.tsx',
-      'features/compare/components/panel/RootCauseTab.tsx',
-      'features/compare/components/panel/StepsTab.tsx',
-      // Round 8 (compare.md 3.4): legacy-parity recipes with `<table>` semantics (aligned columns, pinned metric column).
-      'features/compare/components/panel/AveragesMatrix.tsx',
-      'features/compare/components/panel/ErrorsTab.tsx',
       'features/compare/components/RunCards.tsx', // the "What differs" popover table
-      'features/compare/components/sweep/SweepView.tsx',
       'features/datasets/wizard/UploadWizard.tsx', // preview grid of an uploaded file
       'features/docs/DocsArticle.tsx', // docs prose tables
       'features/experiments/detail/ChartCard.tsx', // chart legend table
@@ -537,8 +529,6 @@ describe('visual language (redesign round 2)', () => {
       // Round 8 (compare.md 3.4): the compare page's legacy-parity cards carry a 3 px run / value rail and are one
       // button each; Card's rails and padding do not reproduce the measured recipes.
       'features/compare/components/RunCards.module.css',
-      'features/compare/components/panel/CategoryCards.module.css',
-      'features/compare/components/panel/Errors.module.css',
     ]);
     const found = cssFiles
       .filter((f) => /^\.card(?![\w-])/m.test(read(f)))
@@ -558,11 +548,9 @@ describe('visual language (redesign round 2)', () => {
     const tokens = read(join(SRC, 'styles/tokens.css'));
     expect(tokens).toMatch(/--bar-nav-h:\s*44px/);
     expect(tokens).toMatch(/--bar-action-h:\s*56px/);
-    // Round 8 (owner decision H5): the compare page's links-only jump nav is --bar-link-h (36 px).
-    expect(tokens).toMatch(/--bar-link-h:\s*36px/);
-    expect(read(join(SRC, 'features/compare/components/CompareBar.module.css'))).toContain(
-      'var(--bar-link-h)',
-    );
+    // Round 19 (owner: "the navbar is not like how it is there"): the compare nav is the run page's bar
+    // (SectionNavBar), so it is --bar-nav-h too; the round 8 links-only --bar-link-h exception is retired.
+    expect(read(join(SRC, 'features/compare/components/CompareBar.tsx'))).toContain('<SectionNavBar');
     const nav = ['features/run-detail/components/SectionNav.module.css'];
     const action = [
       'features/experiments/launch/entry/entry.module.css',

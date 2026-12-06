@@ -80,19 +80,25 @@ let installed = false;
 export function installReasonPlacement(): void {
   if (installed || typeof document === 'undefined') return;
   installed = true;
-  document.addEventListener(
-    'pointerover',
-    (e) => {
-      const t = e.target;
-      if (!(t instanceof Element)) return;
-      const wrap = t.closest<HTMLElement>('[data-reason][data-disabled-reason]');
-      if (!wrap) return;
-      placeReason(wrap);
-      // The box takes its hover size on the next style pass; place it again with the real size.
-      requestAnimationFrame(() => placeReason(wrap));
-    },
-    { capture: true, passive: true },
-  );
+  const place = (e: Event) => {
+    const t = e.target;
+    if (!(t instanceof Element)) return;
+    const own = t.closest<HTMLElement>('[data-reason][data-disabled-reason]');
+    // r26 (D8): focus inside a segmented control places the reasons of its disabled options (they take no focus)
+    const group = e.type === 'focusin' && !own ? t.closest('[data-reason-group]') : null;
+    const wraps = own
+      ? [own]
+      : group
+        ? [...group.querySelectorAll<HTMLElement>('[data-reason][data-disabled-reason]')]
+        : [];
+    if (!wraps.length) return;
+    wraps.forEach(placeReason);
+    // The box takes its hover size on the next style pass; place it again with the real size.
+    requestAnimationFrame(() => wraps.forEach(placeReason));
+  };
+  document.addEventListener('pointerover', place, { capture: true, passive: true });
+  // the box also shows on keyboard focus (Button.module.css `:has(:focus-visible)`)
+  document.addEventListener('focusin', place, { capture: true, passive: true });
 }
 
 installReasonPlacement();

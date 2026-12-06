@@ -4,51 +4,35 @@
  * analytics live in a side panel that follows the filter. `/compare` and
  * `/projects/:slug/compare` share this page; the URL is the whole state.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo } from 'react';
 import { restoreScroll } from '@/lib/scrollToElement';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { projectPath } from '@/app/routes';
 import { useDocumentTitle, useOptionalProject } from '@/features/shell';
 import { fullWidth } from '@/features/shell/layout';
 import { useDelayedPending } from '@/lib/pending';
-import { platformUrl } from '@/lib/runtime';
 import { KEYS, readLocal } from '@/lib/storage';
-import {
-  DatasetTag,
-  EmptyState,
-  ErrorState,
-  Icon,
-  LinkButton,
-  PageHeader,
-  SegmentedControl,
-  SeriesHighlightRoot,
-  useToast,
-} from '@/ui';
-import { CompareCtx, runLetters, type CompareValue } from './CompareContext';
+import { EmptyState, ErrorState, Icon, LinkButton, PageHeader, SeriesHighlightRoot, useToast } from '@/ui';
+import { CompareCtx, displayLetters, type CompareValue } from './CompareContext';
 import { CompareBar } from './components/CompareBar';
 import { CompareBody } from './components/CompareBody';
 import { CompareSkeleton } from './components/CompareSkeleton';
 import { ItemsUiHost } from './components/items/ItemsUi';
-import { Notices } from './components/Notices';
-import { BaselineSelect, CohortBanner } from './components/SelectionBar';
+import { CompareHero } from './components/CompareHero';
 import { SweepView } from './components/sweep/SweepView';
 import { DetailsProvider, useNewDetailsStore } from './hooks/useDetails';
 import { useCompareController, type CompareController } from './hooks/useCompareController';
 import { useColumns } from './hooks/useColumnStats';
 import { useCompareSearch } from './hooks/useCompareSearch';
-import { applyFilters } from './lib/filters';
-import { MAX_COMPARE_RUNS } from './lib/refs';
+import { applyFilters, defsInDisplayOrder } from './lib/filters';
+import { displayRank } from './lib/order';
+import { scopedOrAll, sectionScope } from './lib/sectionScope';
+import { homeCompareUrl } from './lib/homeProject';
+import { MAX_COMPARE_RUNS, passRefBase } from './lib/refs';
 import type { CompareModel } from './lib/model';
 import { computeComparisonStats } from './lib/stats';
 import { compareTitle } from './lib/title';
 import styles from './ComparePage.module.css';
-
-/** `GET /api/compare/export-html`: a summary of the runs plus each run's offline report, in one file. */
-const MAX_EXPORT_RUNS = 8;
-function compareExportUrl(bases: string[]): string {
-  const query = bases.map((id) => `files=${encodeURIComponent(id)}`).join('&');
-  return platformUrl(`/api/compare/export-html?${query}`);
-}
 
 function BackLink({ slug }: { slug: string | undefined }) {
   return (
@@ -73,6 +57,20 @@ export function ComparePage() {
     if (c.model) restoreScroll();
   }, [c.model]);
   const pending = useDelayedPending(c.query.isPending && c.selectionState === 'ok' && !c.tooMany);
+  // Round 19: runs of one project compare inside it ("<project> › Runs › Compare" and its sidebar, as a run page)
+  const navigate = useNavigate();
+  const location = useLocation();
+  const home = c.model
+    ? homeCompareUrl(
+        c.model.runs.map((r) => r.run.project?.slug),
+        project?.slug,
+        location.search,
+        location.hash,
+      )
+    : null;
+  useEffect(() => {
+    if (home) navigate(home, { replace: true });
+  }, [home, navigate]);
 
   const [searchParams] = useSearchParams();
   const sideA = searchParams.getAll('cohortA').length;
@@ -116,7 +114,10 @@ export function ComparePage() {
     );
   else if (c.query.error)
     body = <ErrorState error={c.query.error} title="Couldn’t load this comparison" onRetry={c.retry} />;
-  else if (c.query.isPending) body = pending ? <CompareSkeleton runs={c.refs.length} /> : null;
+  else if (c.query.isPending)
+    body = pending ? (
+      <CompareSkeleton runs={c.refs.length} passes={new Set(c.refs.map(passRefBase)).size === 1} />
+    ) : null;
   else if (!c.model || c.model.runs.length < 2)
     body = (
       <EmptyState
@@ -136,14 +137,12 @@ export function ComparePage() {
       </DetailsProvider>
     );
 
+  // Round 18: the page fills the content area as the run page does (fullWidth, no reading-width cap)
   return (
     <div className={`${fullWidth} ${styles.page}`} data-testid="compare-page">
-      {/* C245: every state but the loaded report keeps the page header */}
-      {c.model &&
-      c.selectionState === 'ok' &&
-      !c.tooMany &&
-      !c.query.error &&
-      c.model.runs.length >= 2 ? null : (
+      {/* C245: every state but the report keeps the page header; round 19: the loading frame has the hero instead */}
+      {(c.model && c.selectionState === 'ok' && !c.tooMany && !c.query.error && c.model.runs.length >= 2) ||
+      (c.query.isPending && c.selectionState === 'ok' && !c.tooMany) ? null : (
         <PageHeader title="Compare runs" />
       )}
       {body}
@@ -175,7 +174,7 @@ function CompareLoaded({
   model: CompareModel;
   slug: string | undefined;
 }) {
-  const info = useColumns(model, c.view);
+  const info = useColumns(model, c.view, c.cohorts);
   const metric = c.metric;
   const search = useCompareSearch(model, c.view.q, c.view.filters.rules);
   const result = useMemo(
@@ -193,41 +192,47 @@ function CompareLoaded({
     [model, c.view, metric, c.thresholds, c.cohorts, search.matcher],
   );
   const itemIds = useMemo(() => (result ? result.items.map((i) => i.itemId) : []), [result]);
-  // C011: the Overview strip is over every aligned item; a score-derived filter selects rows for reading and must not
-  // feed the statistics that defined it
-  const stats = useMemo(
-    () => (c.ctx ? computeComparisonStats(model, c.ctx, model.itemIds) : null),
-    [model, c.ctx],
+  // D13-A (round 26, replaces C011): every section follows the Items filter. A section with its own filter control
+  // reads the items every other filter keeps (the run page's latency rule), so its control stays usable.
+  const sectionIds = useMemo(
+    () =>
+      metric
+        ? sectionScope(
+            {
+              model,
+              view: c.view,
+              metric,
+              thresholds: c.thresholds,
+              groups: c.cohorts,
+              match: search.matcher,
+            },
+            itemIds,
+          )
+        : { averages: itemIds, overview: itemIds },
+    [model, c.view, metric, c.thresholds, c.cohorts, search.matcher, itemIds],
   );
-  const barRef = useRef<HTMLDivElement>(null);
+  const stats = useMemo(
+    () =>
+      c.ctx ? computeComparisonStats(model, c.ctx, scopedOrAll(sectionIds.overview, model.itemIds)) : null,
+    [model, c.ctx, sectionIds.overview],
+  );
+  // the filter fields per run and the Winner choices in display order (the baseline first)
+  const defs = useMemo(
+    () => (result && info ? defsInDisplayOrder(result.defs, info.order) : []),
+    [result, info],
+  );
+  // r26 (D9): letters and colours follow the display order, so the baseline is A and takes the first colour
+  const order = info?.order;
   const letters = useMemo(
     () =>
-      runLetters(
+      displayLetters(
         model.runs.map((r) => r.ref),
+        order,
         c.cohorts,
       ),
-    [model, c.cohorts],
+    [model, order, c.cohorts],
   );
-  // Sections and the sticky toolbar offset themselves by the real height of the sticky bar.
-  const stuck =
-    !!info && !!metric && !!c.ctx && !!result && !!stats && !(c.view.tab === 'sweep' && !!c.cohorts);
-  useEffect(() => {
-    const el = barRef.current?.querySelector<HTMLElement>('[data-compare-sticky]');
-    const host = barRef.current;
-    if (!el || !host || typeof ResizeObserver === 'undefined') return undefined;
-    const set = () => {
-      host.style.setProperty('--report-nav-h', `${el.offsetHeight}px`);
-      host.style.setProperty('--compare-chrome-h', `${el.offsetHeight}px`);
-    };
-    set();
-    const ro = new ResizeObserver(set);
-    ro.observe(el);
-    return () => {
-      ro.disconnect();
-      host.style.removeProperty('--report-nav-h');
-      host.style.removeProperty('--compare-chrome-h');
-    };
-  }, [stuck]);
+  const slots = useMemo(() => displayRank(order ?? []), [order]);
   if (!info || !metric || !c.ctx || !result || !stats)
     return (
       <ErrorState
@@ -243,86 +248,32 @@ function CompareLoaded({
     ctx: c.ctx,
     columns: info.columns,
     baseline: info.baseline,
+    order: info.order,
     items: result.items,
     itemIds,
     stats,
-    defs: result.defs,
+    sectionIds,
+    defs,
     cohorts: c.cohorts,
     slug,
     searchPending: search.pending,
     letter: (i: number) => letters[i] ?? String(i + 1),
+    slot: (i: number) => slots.get(i) ?? i,
   };
   const sweep = c.view.tab === 'sweep' && !!c.cohorts;
-  const first = model.runs[0]?.run;
-  const title = compareTitle(model, info.baseline);
   return (
     <CompareCtx.Provider value={value}>
       <MissingToast missing={c.missing} />
-      <header className={styles.titleBlock} data-part="title-block">
-        <div>
-          <div className={styles.titleRow}>
-            <h1 className={styles.title} data-testid="compare-title">
-              {title}
-            </h1>
-            <LinkButton
-              href={compareExportUrl(model.bases)}
-              download
-              variant="accent"
-              icon={<Icon name="download" size={12} />}
-              isDisabled={model.bases.length < 2 || model.bases.length > MAX_EXPORT_RUNS}
-              title={
-                model.bases.length > MAX_EXPORT_RUNS
-                  ? `Export at most ${MAX_EXPORT_RUNS} runs at once`
-                  : 'Download this comparison as one self-contained HTML file'
-              }
-            >
-              Export HTML
-            </LinkButton>
-          </div>
-          <p className={styles.meta}>
-            <span>
-              {info.columns.length} column{info.columns.length === 1 ? '' : 's'}
-            </span>
-            {first?.dataset_name ? (
-              <>
-                <span aria-hidden="true">·</span>
-                <DatasetTag name={first.dataset_name} />
-              </>
-            ) : null}
-            {model.unpaired ? null : (
-              <>
-                <span aria-hidden="true">·</span>
-                <span>{model.itemIds.length} aligned items</span>
-              </>
-            )}
-          </p>
-          <div className={styles.controls}>
-            {c.cohorts ? (
-              <SegmentedControl<'compare' | 'sweep'>
-                label="View"
-                value={sweep ? 'sweep' : 'compare'}
-                onChange={(v) => c.setView({ tab: v })}
-                options={[
-                  { value: 'compare', label: 'Compare' },
-                  { value: 'sweep', label: 'Sweep' },
-                ]}
-              />
-            ) : null}
-            <BaselineSelect />
-          </div>
-        </div>
-      </header>
-      <Notices />
-      {c.cohorts ? <CohortBanner /> : null}
-      <div ref={barRef} className={styles.focusRoot}>
-        <SeriesHighlightRoot className={styles.focusRoot}>
-          {/* CompareBar reads the Items UI state (Filters open), so it sits inside the host too (K6). */}
-          <ItemsUiHost>
-            {sweep ? null : <CompareBar />}
-            {sweep ? <SweepView /> : <CompareBody />}
-          </ItemsUiHost>
-        </SeriesHighlightRoot>
-      </div>
+      <SeriesHighlightRoot className={styles.focusRoot}>
+        {/* Round 19: the run page's hero card (title, controls, Export HTML, notices, facts, cohort sides) */}
+        <CompareHero />
+        {/* CompareBar reads the Items UI state (Filters open), so it sits inside the host too (K6). It is the run
+            page's SectionNavBar; it sets --report-nav-h on this root, which the sections and the item pane read. */}
+        <ItemsUiHost>
+          {sweep ? null : <CompareBar />}
+          {sweep ? <SweepView /> : <CompareBody />}
+        </ItemsUiHost>
+      </SeriesHighlightRoot>
     </CompareCtx.Provider>
   );
 }

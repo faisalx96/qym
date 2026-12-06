@@ -216,6 +216,13 @@ export interface DataTableProps<R> {
    * spare width. A width the user set by dragging always wins.
    */
   fit?: 'content' | 'declared';
+  /**
+   * Names the row set the content fit belongs to (for example the filters of the rows on screen). When it changes,
+   * the table measures the content widths afresh from the new rows, so a column can also become narrower. Sort, page
+   * and poll keep the key, so they keep the widths. Give the key of the rows that are shown, not of a request in
+   * flight.
+   */
+  refitKey?: string;
 
   /**
    * Window the rows (spacer rows above and below). `true` or an object turns it on; by default it is on
@@ -507,6 +514,7 @@ function DataTableInner<R>({
   groupBy,
   responsive = 'cards',
   fit = 'content',
+  refitKey,
   virtualize,
   scrollToKey,
   onScrolledToKey,
@@ -761,15 +769,22 @@ function DataTableInner<R>({
   // Measured once per column set and density, from the first FIT_SAMPLE_ROWS rows, and kept: search, sort, page and
   // poll change the rows but never toggle `data-measure` (a full-table layout) or move a column (C020). A new column
   // set or density measures afresh; the same set measured again (fonts loaded, first rows after an empty list) only
-  // widens.
+  // widens. A new `refitKey` (the caller's row set changed: a filter) also measures afresh, with the widths of the
+  // row set before it kept while the new one has no rows to read.
   const fitKey = `${colSig}\u0002${model.density}`;
-  const fitCache = useRef<{ key: string; fonts: number; widths: Record<string, number> } | null>(null);
+  const fitCache = useRef<{
+    key: string;
+    refit: string | undefined;
+    fonts: number;
+    widths: Record<string, number>;
+  } | null>(null);
   const hasRows = rows.length > 0;
   useLayoutEffect(() => {
     const table = tableRef.current;
     if (!fitAllowed) return;
     const cached = fitCache.current?.key === fitKey ? fitCache.current : null;
-    if (cached && cached.fonts === fontsTick) {
+    const sameRows = cached?.refit === refitKey;
+    if (cached && sameRows && cached.fonts === fontsTick) {
       setNatural((p) => (p === cached.widths ? p : cached.widths));
       return;
     }
@@ -778,7 +793,7 @@ function DataTableInner<R>({
       return;
     }
     table.setAttribute('data-measure', '');
-    const next: Record<string, number> = { ...(cached?.widths ?? {}) };
+    const next: Record<string, number> = { ...(sameRows ? cached?.widths : undefined) };
     table
       .querySelectorAll<HTMLElement>(
         `tbody tr:nth-child(-n+${FIT_SAMPLE_ROWS}) td[data-col] > [data-cell], thead th[data-col] [data-th-label]:not([data-hidden])`,
@@ -788,9 +803,9 @@ function DataTableInner<R>({
         if (id) next[id] = Math.max(next[id] ?? 0, Math.ceil(el.scrollWidth));
       });
     table.removeAttribute('data-measure');
-    fitCache.current = { key: fitKey, fonts: fontsTick, widths: next };
+    fitCache.current = { key: fitKey, refit: refitKey, fonts: fontsTick, widths: next };
     setNatural(next);
-  }, [fitAllowed, loading, shown, fitKey, fontsTick, hasRows]);
+  }, [fitAllowed, loading, shown, fitKey, refitKey, fontsTick, hasRows]);
   // Freeze cap: trailing frozen columns that would take more than `maxPinShare` of the scroller scroll instead.
   // Computed from the measured widths in the same render as the pin change (no second pass).
   const suspended = useMemo(() => {

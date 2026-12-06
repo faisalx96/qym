@@ -3,7 +3,8 @@
  * `?item=` deep link landing, pagination that keeps the `page` param. A row opens its item in the pane at the side
  * (ItemPane): a click, Enter or Space on the row; the item in the pane is the table's current row (`activeKey`, cv4 X7).
  * Review group R2: no Reason column (C017); scores are centred numbers with no bar in 120px columns, plain green or
- * red where the metric has a pass threshold (C149, C220); Status is a StateTag (an item result); the open-trace
+ * red where the metric has a pass threshold (C149, C220); Status is a StateTag (an item result), or for a repeat
+ * item in the all-passes view the strip of its passes with no word (r27, D7b: PassStrip); the open-trace
  * action is a green tile with the trace glyph in a normal last column (C230); one header line, no group band (C253).
  */
 import { useMemo, useRef, useState } from 'react';
@@ -22,11 +23,13 @@ import {
 } from '@/ui';
 import { readLocal, writeLocal } from '@/lib/storage';
 import { textDirAttrs } from '@/lib/text';
-import { metricPassesFor, type FilteredItem, type SortBy } from '../../lib/filterRules';
+import { metricPassesFor, rowPassesFor, type FilteredItem, type SortBy } from '../../lib/filterRules';
 import { metricHasPassThreshold } from '../../lib/runModel';
 import { latencyLabel, metricCell, rowStatus } from '../../lib/rowDisplay';
 import { useRunPage } from '../../RunContext';
 import { verdictTone } from '../../lib/verdictMark';
+import { showsPassStrip } from '../../lib/passStrip';
+import { PassStrip } from './PassStrip';
 import type { Row } from '../../types';
 import { defaultPageSize } from '../../lib/itemsPaging';
 import { isUnionRun } from '../../lib/heroModel';
@@ -91,6 +94,7 @@ export function ItemsTable({ items, page, onPage, onSort, sort, sectionRef }: It
   // the item opened last is the one the pane shows
   const openId = [...ui.expanded].pop() ?? null;
   const union = isUnionRun(payload.run);
+  const strip = showsPassStrip(ctx);
   const columns: Column<FilteredItem>[] = [
     {
       id: 'index',
@@ -134,11 +138,14 @@ export function ItemsTable({ items, page, onPage, onSort, sort, sectionRef }: It
       header: 'Status',
       width: 110,
       priority: 1,
+      // r27 (D7b): a repeat run's all-passes view shows the strip of the item's passes and no word; one pass (a
+      // single-pass run, or ?pass=N) keeps its status tag. Both start at the cell's start edge.
       cell: ({ row }) => {
+        if (strip) return <PassStrip ctx={ctx} row={row} metric={selectedMetric} />;
         const status = rowStatus(ctx, row, selectedMetric);
         return (
           <StateTag tone={verdictTone(status.kind)} title={status.title || undefined}>
-            {status.kind === 'error' ? 'Error' : status.label}
+            {status.label}
           </StateTag>
         );
       },
@@ -175,9 +182,12 @@ export function ItemsTable({ items, page, onPage, onSort, sort, sectionRef }: It
           sort: m === selectedMetric ? { key: 'score', first: 'desc' as const } : undefined,
           cell: ({ row }: FilteredItem) => {
             const cell = metricCell(ctx, row, m);
+            // a value with partial pass errors is judged as its status is (lower is better: an error fails it)
             const passes =
               metricHasPassThreshold(model, m) && cell.value !== null && !cell.error
-                ? metricPassesFor(ctx, m, cell.value)
+                ? cell.marker
+                  ? rowPassesFor(ctx, m, { score: cell.value, isError: true })
+                  : metricPassesFor(ctx, m, cell.value)
                 : null;
             return (
               <ScoreValue
@@ -186,6 +196,7 @@ export function ItemsTable({ items, page, onPage, onSort, sort, sectionRef }: It
                 type={cell.type}
                 direction={cell.direction}
                 error={cell.error}
+                marker={cell.marker}
                 text={cell.text}
                 verdict={passes === null ? null : passes ? 'pass' : 'fail'}
               />
@@ -307,6 +318,12 @@ export function ItemsTable({ items, page, onPage, onSort, sort, sectionRef }: It
         onScrolledToKey={ui.clearScroll}
       >
         <DataTable.Footer
+          // D11 B: the list count is the footer's (no count in the toolbar, DESIGN_LANGUAGE list toolbars)
+          filterNote={
+            items.length < payload.snapshot.rows.length
+              ? `Filtered from ${payload.snapshot.rows.length.toLocaleString('en-US')} items`
+              : undefined
+          }
           pagination={{
             total: items.length,
             page: current,

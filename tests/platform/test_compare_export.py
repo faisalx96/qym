@@ -75,7 +75,7 @@ def test_comparison_has_averages_deltas_strip_and_item_diff():
     assert [r["moves"][1] for r in cmp["items"]] == ["improved"] * 5
 
     html = render_comparison_html(cmp)
-    assert "Per-run averages" in html and "Winner strip" in html
+    assert "<h2>Scores</h2>" in html and "Winner strip" in html
     assert 'data-verdict="improved"' in html
     assert "+36.0 pts" in html
     assert html.count("<tr data-item=") == 5
@@ -112,4 +112,4 @@ def test_runs_without_a_shared_item_still_render():
     a = _payload("a", [0.5])
     b = _payload("b", [])
     html = html_export.build_compare_export_html([a, b])
-    assert "Per-run averages" in html
+    assert "<h2>Scores</h2>" in html

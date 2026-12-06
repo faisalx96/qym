@@ -26,11 +26,11 @@ test('without a direction Compare is neutral and says why', async ({ page }) => 
   const b = await seedCustomRun(s, { name: 'neutral-b', specs: { accuracy: spec }, items: items(0.9) });
   await page.goto(compareUrl([a, b]));
   await waitLoaded(page);
-  await goSection(page, 'Overview');
+  await goSection(page, 'Consistency');
   await expect(
     page.getByText('Winners, passes and Max@K need a declared direction on this metric.'),
   ).toBeVisible();
-  await page.locator('[data-part="item-head"]').first().click();
+  await page.locator('[data-part="item-title"]').first().click();
   // the item pane: without a direction no output has a verdict (no Pass or Fail tag, the neutral tone)
   const pane = itemPane(page);
   await expect(paneOutputs(pane)).toHaveCount(2);

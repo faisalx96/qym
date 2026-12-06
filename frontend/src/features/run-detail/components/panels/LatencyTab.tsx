@@ -9,7 +9,7 @@ import { EmptyState } from '@/ui';
 import { isNotReceivedRow, isTaskErrorRow } from '@/lib/metrics';
 import { applyItemFilters, rowScoreFor } from '../../lib/filterRules';
 import type { LatencyItem } from '../../lib/latencyModel';
-import { useItemSearch } from '../../hooks/useItemSearch';
+import { useDebounced, useItemSearch } from '../../hooks/useItemSearch';
 import { useRunPage } from '../../RunContext';
 import { InsideTraces } from '../latency/InsideTraces';
 import { ResponseTime } from '../latency/ResponseTime';
@@ -19,7 +19,22 @@ export function LatencyTab() {
   const { items, api, runId, model, payload } = useRunPage();
   const metric = api.selectedMetric;
   const hasSpans = payload.run.trace_stats?.has_spans === true;
-  const query = useStepLatencyQuery(runId, model.viewPass, hasSpans);
+  // Under a filter (the latency selection included), "Inside the traces" reads only the kept items' traces.
+  // The id list settles for a moment first, so a burst of filter edits sends one request; a cleared filter
+  // and the first filter apply at once.
+  const keptSig = useMemo(() => {
+    if (items.length >= model.rows.length) return null;
+    const ids = new Set<string>();
+    for (const { row } of items) if (row.item_id != null) ids.add(String(row.item_id));
+    return JSON.stringify([...ids].sort());
+  }, [items, model.rows.length]);
+  const settledSig = useDebounced(keptSig, 300);
+  const filterSig = keptSig === null ? null : (settledSig ?? keptSig);
+  const keptIds = useMemo(
+    () => (filterSig === null ? null : (JSON.parse(filterSig) as string[])),
+    [filterSig],
+  );
+  const query = useStepLatencyQuery(runId, model.viewPass, hasSpans, keptIds);
   // The histogram shows every item the page keeps except by latency, so its own filter stays a selection on it.
   const latencyFilter = api.view.filters.latency;
   const lazy = payload.snapshot.detail_mode === 'lazy';
@@ -62,7 +77,7 @@ export function LatencyTab() {
   return (
     <div className={styles.root} data-testid="latency-panel">
       {latencyItems.length ? <ResponseTime items={latencyItems} metric={metric} /> : null}
-      {hasSpans ? <InsideTraces query={query} /> : null}
+      {hasSpans ? <InsideTraces query={query} itemIds={keptIds} /> : null}
     </div>
   );
 }

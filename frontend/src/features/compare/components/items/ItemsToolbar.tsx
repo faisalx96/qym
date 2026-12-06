@@ -1,23 +1,38 @@
-/** Search, Quick filters, the item count, Sort, Display and CSV (K6: Metric, Filters and Clear live in the sticky nav). */
+/**
+ * The compare Items bar: the run page's ItemsToolbar (D11 B) with the compare state: search · outcome (All / Changed /
+ * Fail / Errors, the `filter=` param; lib/itemOutcome) · Quick filters | Sort · Metrics · Display · CSV. The list count
+ * is the table footer's (DESIGN_LANGUAGE, list toolbars). Metric, Filters and Clear live in the sticky nav (K6, C154).
+ */
 import { useEffect, useState } from 'react';
-import { Button, Icon, Popover, SearchField, SegmentedControl, Select, Switch, Text } from '@/ui';
-import { setTextMode, type TextMode } from '@/lib/text';
+import { Button, Icon } from '@/ui';
+import {
+  ItemsToolbar as SharedToolbar,
+  type ToolbarOption,
+} from '@/features/run-detail/components/items/ItemsToolbar';
+import { DisplayMenu } from '@/features/run-detail/components/items/DisplayMenu';
 import { useCompare } from '../../CompareContext';
 import { SORT_VALUES, type SortBy } from '../../lib/filters';
 import { useItemsUi } from './ItemsUi';
 import { CsvDialog } from './CsvDialog';
-import styles from './ItemsToolbar.module.css';
+import { MetricsPicker } from './MetricsPicker';
 
+// the run page's short labels (Index, Score ↑ …), plus the compare-only change sort (K3, C029)
 const SORT_LABEL: Record<SortBy, string> = {
-  index: 'Item order',
-  score_asc: 'Score, low to high',
-  score_desc: 'Score, high to low',
-  latency_asc: 'Latency, fast to slow',
-  latency_desc: 'Latency, slow to fast',
-  change_desc: 'Biggest change vs baseline',
+  index: 'Index',
+  score_asc: 'Score ↑',
+  score_desc: 'Score ↓',
+  latency_asc: 'Latency ↑',
+  latency_desc: 'Latency ↓',
+  change_desc: 'Change vs baseline ↓',
 };
 
-/** Search, Quick filters, the count, Sort, Display and CSV. Metric, Filters and Clear are in the sticky nav (K6, C154). */
+type Outcome = 'all' | 'changed' | 'failed' | 'errors';
+const OUTCOMES: ToolbarOption<Outcome>[] = [
+  { value: 'all', label: 'All' },
+  { value: 'changed', label: 'Changed' },
+  { value: 'failed', label: 'Fail' },
+  { value: 'errors', label: 'Errors' },
+];
 export function ItemsToolbar({
   metaKeys,
   facetsOpen,
@@ -44,96 +59,53 @@ export function ItemsToolbar({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q]);
   return (
-    <div className={styles.toolbar} data-part="items-toolbar" data-testid="items-toolbar">
-      <div className={styles.query}>
-        <SearchField
-          label="Search items"
-          hideLabel
-          placeholder="Search inputs / outputs / expected"
-          value={q}
-          onChange={setQ}
-          onClear={() => setQ('')}
-          width="var(--search-width)"
-          className={styles.search}
-        />
-        <Button
-          size="sm"
-          variant="neutral"
-          icon={<Icon name="sidebar" size={12} />}
-          aria-expanded={facetsOpen}
-          data-part="items-facets-btn"
-          onPress={() => onFacetsOpen(!facetsOpen)}
-        >
-          Quick filters
-        </Button>
-      </div>
-      <div className={styles.actions}>
-        <Text variant="sm" tone="muted" className={styles.count} role="status" data-part="items-count">
-          {items.length} of {model.itemIds.length} items{searchPending ? ' · searching…' : ''}
-        </Text>
-        {/* K3 (C029): one Sort, in the toolbar; it lists 'Biggest change vs baseline' */}
-        <Select
-          label="Sort"
-          hideLabel
-          value={c.view.sort}
-          onChange={(k) => k && c.setView({ sort: String(k) as SortBy })}
-          items={(['index', ...SORT_VALUES] as SortBy[]).map((s) => ({ key: s, label: SORT_LABEL[s] }))}
-          width="15rem"
-        />
-        <Popover
-          label="Display options"
-          trigger={
-            <Button
-              size="sm"
-              variant="neutral"
-              icon={<Icon name="menu" size={12} />}
-              data-part="items-display-btn"
-            >
-              Display
-            </Button>
-          }
-        >
-          <div className={styles.display} data-part="display-popover">
-            <SegmentedControl<TextMode>
-              label="Text mode"
-              value={textMode}
-              onChange={(m) => {
-                setTextMode(m);
-                onTextMode(m);
-              }}
-              options={[
-                { value: 'raw', label: 'Raw' },
-                { value: 'rendered', label: 'Rendered' },
-              ]}
-            />
-            {metaKeys.length ? (
-              <fieldset className={styles.fields}>
-                <legend>
-                  <Text variant="sm" tone="muted">
-                    Metadata shown on items
-                  </Text>
-                </legend>
-                {metaKeys.map((k) => (
-                  <Switch key={k} isSelected={!hidden.has(k)} onChange={(on) => onHidden(k, !on)}>
-                    {k}
-                  </Switch>
-                ))}
-              </fieldset>
-            ) : null}
-          </div>
-        </Popover>
-        <Button
-          size="sm"
-          variant="accent"
-          icon={<Icon name="download" size={12} />}
-          data-part="items-csv-btn"
-          onPress={() => setCsv(true)}
-          isDisabled={!items.length}
-        >
-          CSV
-        </Button>
-      </div>
+    <>
+      <SharedToolbar<Outcome, SortBy>
+        search={{
+          label: 'Search items',
+          placeholder: 'Search inputs / outputs / expected',
+          value: q,
+          onChange: setQ,
+        }}
+        outcome={{ options: OUTCOMES, value: c.view.show, onChange: (show) => c.setView({ show }) }}
+        quickFilters={{ open: facetsOpen, onToggle: () => onFacetsOpen(!facetsOpen) }}
+        sort={{
+          options: (['index', ...SORT_VALUES] as SortBy[]).map((s) => ({ value: s, label: SORT_LABEL[s] })),
+          value: c.view.sort,
+          onChange: (sort) => c.setView({ sort }),
+        }}
+        // Round 18 (owner note 8): hide metrics from the item table
+        metrics={<MetricsPicker />}
+        status={`${items.length} of ${model.itemIds.length} items${searchPending ? ' · searching…' : ''}`}
+        statusPart="items-count"
+        csv={
+          <Button
+            size="sm"
+            variant="accent"
+            icon={<Icon name="download" size={12} />}
+            data-part="items-csv-btn"
+            onPress={() => setCsv(true)}
+            isDisabled={!items.length}
+          >
+            CSV
+          </Button>
+        }
+        display={
+          // S13: the run page's Display list (DisplayMenu): Text, Item fields; the run-only entries are not here
+          <DisplayMenu
+            text={{ value: textMode, onChange: onTextMode }}
+            itemFields={{
+              keys: metaKeys,
+              hidden,
+              onHiddenChange: (next) =>
+                metaKeys.forEach((k) => {
+                  if (next.includes(k) !== hidden.has(k)) onHidden(k, next.includes(k));
+                }),
+            }}
+          />
+        }
+      />
       {csv ? <CsvDialog open onOpenChange={setCsv} /> : null}
-    </div>
+    </>
   );
 }

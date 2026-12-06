@@ -278,6 +278,31 @@ const floatOpen = () => shown('[role="menu"], [role="listbox"], [data-trigger]')
 const modalOpen = () =>
   Array.from(document.querySelectorAll('[aria-modal="true"]')).some((n) => n.getClientRects().length);
 
+/**
+ * r24 QA: a row opened with the keyboard (Enter, or Space on the run page) hands the focus to the pane's heading. The
+ * key press is noted here, before the row's own handler opens the item; the pane that mounts (or changes item) right
+ * after takes it. A pointer open and a deep link on page load note nothing, so the focus and the scroll stay put.
+ */
+const ROW_KEY_TTL_MS = 800;
+let rowKeyAt = -Infinity;
+if (typeof window !== 'undefined')
+  window.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      const el = event.target instanceof Element ? event.target : null;
+      if (el?.closest('tr[data-item-id]') && !el.closest('[data-testid="item-pane"]'))
+        rowKeyAt = performance.now();
+    },
+    true,
+  );
+/** True once per keyboard open: the press is used up. */
+function takeRowKey(): boolean {
+  const fresh = performance.now() - rowKeyAt < ROW_KEY_TTL_MS;
+  rowKeyAt = -Infinity;
+  return fresh;
+}
+
 export interface PaneShellProps {
   /** Design id (a data attribute for tests and styles). */
   design: string;
@@ -434,6 +459,31 @@ export function PaneShell({
     if (bodyRef.current) bodyRef.current.scrollTop = 0;
   }, [itemId]);
 
+  // ---- r24 QA: a keyboard open moves the focus to the pane's heading (the prompt, else the identity), without
+  // scrolling the page; J / K and Previous / Next leave the focus where it is.
+  const headingRef = useRef<HTMLDivElement & HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (takeRowKey()) headingRef.current?.focus({ preventScroll: true });
+  }, [itemId]);
+  // When the pane closes with the focus inside it (Escape, Close), the focus goes back to the item's row, as it was
+  // before the pane took it. A click outside moved the focus already and keeps it there.
+  const shownId = useRef(itemId);
+  useLayoutEffect(() => {
+    shownId.current = itemId;
+  }, [itemId]);
+  useLayoutEffect(() => {
+    const paneEl = paneRef.current;
+    return () => {
+      if (!paneEl?.contains(document.activeElement)) return;
+      const id = shownId.current;
+      requestAnimationFrame(() => {
+        const active = document.activeElement;
+        if (active && active !== document.body && document.contains(active)) return;
+        document.querySelector<HTMLElement>(`tr[data-item-id="${CSS.escape(id)}"]`)?.focus();
+      });
+    };
+  }, []);
+
   // ---- width: as wide as the content needs. The default leaves the start of the list in view; the header button
   // takes the whole page width and gives it back; drag, arrow keys and double click (reset) do the fine work.
   // A growing pane (I16) also widens by itself to what its content asks for, up to 75% of the page area (width.ts).
@@ -494,6 +544,8 @@ export function PaneShell({
       data-full={full ? '' : undefined}
       data-testid="item-pane"
       data-item-id={itemId}
+      // r24 QA: a named landmark beside the list (non-modal: the list stays in reach, J / K step it)
+      role="region"
       aria-label={label}
       style={{ top: box.top, width }}
     >
@@ -507,7 +559,14 @@ export function PaneShell({
       />
       <header className={s.head}>
         <div className={s.headRow}>
-          <div className={s.ident}>{ident}</div>
+          <div
+            ref={title ? undefined : headingRef}
+            className={s.ident}
+            tabIndex={title ? undefined : -1}
+            data-part={title ? undefined : 'pane-heading'}
+          >
+            {ident}
+          </div>
           <div className={s.headActions}>
             {actions}
             <WidthAct full={full} onPress={() => setWidth(full ? null : maxWidth, true)} />
@@ -528,7 +587,13 @@ export function PaneShell({
           </div>
         </div>
         {title ? (
-          <h3 className={s.title} {...textDirAttrs(title)}>
+          <h3
+            ref={headingRef}
+            className={s.title}
+            tabIndex={-1}
+            data-part="pane-heading"
+            {...textDirAttrs(title)}
+          >
             {title}
           </h3>
         ) : null}

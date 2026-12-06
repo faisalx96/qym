@@ -4,14 +4,9 @@
  * every column against the baseline (mean difference over the items both
  * scored, 95% Student-t band, p-value, verdict) and improved/regressed counts.
  */
-import {
-  formatNumericValue,
-  metricDeltaVerdict,
-  type DeltaVerdict,
-  type MetricDirection,
-} from '@/lib/metrics';
+import { formatNumericValue, type DeltaVerdict, type MetricDirection } from '@/lib/metrics';
 import type { CompareModel } from './model';
-import { tCritical, tTwoSidedP } from './tdist';
+import { pairedChange } from './noise';
 import { runOutcome, type MetricCtx } from './scoring';
 import { passRefBase } from './refs';
 
@@ -158,11 +153,16 @@ export interface BaselineStats {
   halfWidth: number | null;
   pValue: number | null;
   verdict: DeltaVerdict | null;
+  /**
+   * r27: the spread (max − min) of the item values the change compares, both columns; the scale of a numeric metric
+   * in the "too few items" rule (lib/noise `bandOverScale`). Absent on a stat built elsewhere.
+   */
+  span?: number | null;
 }
 
 /**
- * Paired comparison on the items both columns scored, optionally limited to
- * some items. Band and p-value use Student's t with n-1 degrees of freedom.
+ * Paired comparison on the items both columns scored, optionally limited to some items: the one noise method of the
+ * compare page (r27, owner S6; lib/noise `pairedChange`, the Sweep's too).
  */
 export function compareWithBaseline(
   scores: Map<string, number>,
@@ -172,56 +172,61 @@ export function compareWithBaseline(
 ): BaselineStats {
   const diffs: number[] = [];
   const counts: Record<DeltaKind, number> = { improved: 0, regressed: 0, same: 0 };
+  let lo = Infinity;
+  let hi = -Infinity;
   scores.forEach((score, id) => {
     const b = base.get(id);
     if (b === undefined || (itemIds && !itemIds.has(id))) return;
     const delta = score - b;
     diffs.push(delta);
     counts[deltaKind(delta, ctx.direction)] += 1;
+    lo = Math.min(lo, score, b);
+    hi = Math.max(hi, score, b);
   });
-  const n = diffs.length;
-  const mean = n ? diffs.reduce((s, v) => s + v, 0) / n : null;
-  let halfWidth: number | null = null;
-  let pValue: number | null = null;
-  if (n >= 2 && mean !== null) {
-    const variance = diffs.reduce((s, v) => s + (v - mean) ** 2, 0) / (n - 1);
-    const se = Math.sqrt(variance / n);
-    halfWidth = tCritical(n - 1) * se;
-    pValue = se > 0 ? tTwoSidedP(mean / se, n - 1) : mean === 0 ? 1 : 0;
-  }
-  const verdict =
-    mean !== null && halfWidth !== null ? metricDeltaVerdict(mean, halfWidth, ctx.direction) : null;
-  return { paired: n, counts, mean, halfWidth, pValue, verdict };
+  const c = pairedChange(diffs, ctx.direction);
+  return {
+    paired: c.items,
+    counts,
+    mean: c.mean,
+    halfWidth: c.halfWidth,
+    pValue: c.pValue,
+    verdict: c.verdict,
+    span: diffs.length ? hi - lo : null,
+  };
 }
 
+/** A signed change: '+17.5 pts', '−0.120'. A change that rounds to zero has no sign ('0.0 pts', never '−0.0 pts'). */
 export function formatDelta(delta: number, type: string): string {
-  const sign = delta > 0 ? '+' : delta < 0 ? '−' : '';
   const abs = Math.abs(delta);
-  if (type === 'numeric') return sign + formatNumericValue(abs, abs < 1 ? 3 : 1);
-  return `${sign}${(abs * 100).toFixed(1)} pts`;
+  const digits = type === 'numeric' ? formatNumericValue(abs, abs < 1 ? 3 : 1) : (abs * 100).toFixed(1);
+  const sign = !/[1-9]/.test(digits) ? '' : delta > 0 ? '+' : '−';
+  return type === 'numeric' ? sign + digits : `${sign}${digits} pts`;
 }
 
 /**
- * The change on an item chip (K3, C029): '▲ +8.4' (points for a score), '▼ −0.120' for a numeric metric, '≈ 0.0' for no
- * change. A boolean metric shows the glyph only.
+ * The change on an item chip (K3, C029): '▲ +8.4' (points for a score), '▼ −0.120' for a numeric metric. A boolean
+ * metric shows the glyph only. No change has no mark at all (r7: the '≈' read as cryptic): ''; the chip says "same as
+ * the baseline" in its tooltip and to a screen reader.
  */
 export function chipDelta(delta: number, type: string): string {
-  const same = Math.abs(delta) <= DELTA_EPSILON;
-  const glyph = same ? '≈' : delta > 0 ? '▲' : '▼';
+  if (Math.abs(delta) <= DELTA_EPSILON) return '';
+  const glyph = delta > 0 ? '▲' : '▼';
   if (type === 'boolean') return glyph;
-  if (same) return type === 'numeric' ? '≈ 0' : '≈ 0.0';
   const sign = delta > 0 ? '+' : '−';
   const abs = Math.abs(delta);
   return `${glyph} ${sign}${type === 'numeric' ? formatNumericValue(abs, abs < 1 ? 3 : 1) : (abs * 100).toFixed(1)}`;
 }
 
-/** A relative latency change: '+12% slower', '−8% faster' (Q18 A); |change| of 2% or less is noise. */
+/**
+ * A relative latency change: '12% slower', '8% faster' (Q18 A). The word carries the direction, so the number has no
+ * sign (r7: '−93% faster' read as a double negative). |change| of 2% or less is noise.
+ */
 export function latencyChange(rel: number): { text: string; verdict: 'slower' | 'faster' | 'flat' } {
   const n = Math.round(Math.abs(rel) * 100);
   if (n === 0) return { text: '0%', verdict: 'flat' };
   const slower = rel > 0;
   return {
-    text: `${slower ? '+' : '−'}${n}% ${slower ? 'slower' : 'faster'}`,
+    text: `${n}% ${slower ? 'slower' : 'faster'}`,
     verdict: n <= 2 ? 'flat' : slower ? 'slower' : 'faster',
   };
 }

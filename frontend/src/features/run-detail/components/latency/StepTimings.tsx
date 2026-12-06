@@ -6,7 +6,10 @@
  * merge into one tree shows its step sites instead, one call each.
  */
 import { forwardRef, useMemo, type Dispatch, type SetStateAction } from 'react';
-import { stepLatencyUrl } from '@/api/runs';
+import { stepLatencyFilterBody, stepLatencyUrl } from '@/api/runs';
+import { projectPath } from '@/app/routes';
+import { useOptionalProject } from '@/features/shell/ProjectContext';
+import { api } from '@/lib/http';
 import { platformUrl } from '@/lib/runtime';
 import {
   ActionTile,
@@ -17,48 +20,50 @@ import {
   CountTile,
   DropdownMenu,
   Icon,
+  LinkButton,
   SearchField,
   SegmentedControl,
-  useMarkTip,
+  useToast,
   Tag,
 } from '@/ui';
 import {
   allStepRows,
-  durText,
   flattenSteps,
-  fmtK,
   fmtMs,
-  pct,
   stepIcon,
   stepsAxis,
   stepsCsv,
   stepsModel,
   stepsSvg,
   stepTone,
-  tickLabel,
-  walkSteps,
   type LatencyData,
-  type StepNode,
   type StepSortKey,
-  type StepsAxis,
 } from '../../lib/latencyModel';
+import { filteredTracesNote } from '../../lib/filterNote';
 import { useRunPage } from '../../RunContext';
 import { Glyph } from './kinds';
-import { TipBody, cssVars } from './Tip';
+import {
+  AxisTicks,
+  Highlight,
+  StepsLegendKeys,
+  StepTrack,
+  download,
+  downloadText,
+  tokenColor,
+} from './stepParts';
+import { cssVars } from './Tip';
 import styles from './Steps.module.css';
 
 export interface StepsView {
   group: 'step' | 'kind';
   scale: 'linear' | 'log';
   query: string;
-  /** Groups the reader opened (By kind starts with every kind folded). */
+  /** Groups the reader opened. Both views start folded: By step shows the top row of the trace, By kind the kinds. */
   opened: ReadonlySet<string>;
-  /** Groups the reader folded (By step starts with the trace open, as the trace drawer). */
-  folded: ReadonlySet<string>;
   sort: { key: StepSortKey; dir: 1 | -1 };
 }
 
-const DEFAULT_SORT: Record<StepsView['group'], StepsView['sort']> = {
+export const DEFAULT_SORT: Record<StepsView['group'], StepsView['sort']> = {
   step: { key: 'order', dir: -1 },
   kind: { key: 'time', dir: -1 },
 };
@@ -69,126 +74,29 @@ export const STEPS_VIEW: StepsView = {
   scale: 'log',
   query: '',
   opened: new Set(),
-  folded: new Set(),
   sort: DEFAULT_SORT.step,
 };
-
-/** A run with more rows than this opens only the top two levels of its average trace at first. */
-const OPEN_ALL_MAX = 300;
 
 /** The By step view with these groups open (a kind card's "Open in Step timings"). */
 export function openInSteps(v: StepsView, open: readonly string[]): StepsView {
   const fromKind = v.group !== 'step';
-  const folded = new Set(fromKind ? [] : v.folded);
   const opened = new Set(fromKind ? [] : v.opened);
-  open.forEach((id) => {
-    folded.delete(id);
-    opened.add(id);
-  });
-  return { ...v, group: 'step', query: '', folded, opened, sort: fromKind ? DEFAULT_SORT.step : v.sort };
+  open.forEach((id) => opened.add(id));
+  return { ...v, group: 'step', query: '', opened, sort: fromKind ? DEFAULT_SORT.step : v.sort };
+}
+
+/** The compare page with one column per pass of this run (`<run>::pass<N>`). */
+export function comparePassesHref(slug: string, runId: string, samples: number): string {
+  const p = new URLSearchParams();
+  for (let n = 1; n <= samples; n++) p.append('runs', `${runId}::pass${n}`);
+  return `${projectPath(slug, 'compare')}?${p.toString()}`;
 }
 
 const fmtInt = (n: number) => Math.round(n).toLocaleString('en-US');
 
-function Highlight({ text, query }: { text: string; query: string }) {
-  const q = query.trim();
-  const i = q ? text.toLowerCase().indexOf(q.toLowerCase()) : -1;
-  if (i < 0) return <>{text}</>;
-  return (
-    <>
-      {text.slice(0, i)}
-      <mark>{text.slice(i, i + q.length)}</mark>
-      {text.slice(i + q.length)}
-    </>
-  );
-}
-
-function trackTip(node: StepNode, traces: number, perTrace: boolean, byKind: boolean) {
-  const st = node.stats;
-  const title = node.name + (node.models.length ? ` · ${node.models.join(' · ')}` : '');
-  const rows: Array<[string, string]> = [
-    ['p5 · p25', `${fmtMs(st.p5)} · ${fmtMs(st.p25)}`],
-    ['Median', fmtMs(st.med)],
-    ['Mean', fmtMs(st.mean)],
-    ['p75 · p95', `${fmtMs(st.p75)} · ${fmtMs(st.p95)}`],
-  ];
-  if (node.inTraces != null) rows.push(['Runs in', `${fmtInt(node.inTraces)} of ${fmtInt(traces)} traces`]);
-  rows.push(['Calls / trace', (traces ? node.calls / traces : 0).toFixed(1)]);
-  if (byKind && node.children) rows.push(['Steps', fmtInt(node.children.length)]);
-  rows.push(['Errors', st.err ? `${fmtInt(st.err)} (${pct(st.err, st.n + st.err).toFixed(1)}%)` : '—']);
-  if (st.tok && traces) rows.push(['Tokens / trace', fmtK(st.tok / traces)]);
-  const hint =
-    perTrace && node.inTraces != null
-      ? byKind && node.children
-        ? 'The kind’s time in one trace (all its calls).'
-        : 'The time in one trace, over the traces it runs in.'
-      : 'One call.';
-  return <TipBody title={title} rows={rows} hint={hint} />;
-}
-
-function Track({
-  node,
-  axis,
-  traces,
-  perTrace,
-  byKind,
-}: {
-  node: StepNode;
-  axis: StepsAxis;
-  traces: number;
-  perTrace: boolean;
-  byKind: boolean;
-}) {
-  const st = node.stats;
-  const { handlers, describedBy } = useMarkTip(trackTip(node, traces, perTrace, byKind));
-  const timed = Number.isFinite(st.med);
-  const unit = perTrace && node.inTraces != null ? 'time in one trace' : 'one call';
-  return (
-    <div
-      className={styles.track}
-      role="img"
-      aria-label={
-        timed
-          ? `p5 ${durText(st.p5)}, median ${durText(st.med)}, p95 ${durText(st.p95)} (${unit})`
-          : 'no timing'
-      }
-      aria-describedby={describedBy}
-      onPointerEnter={handlers.onPointerEnter}
-      onPointerLeave={handlers.onPointerLeave}
-    >
-      <div className={styles.gridLines} aria-hidden="true">
-        {axis.ticks.map((t) => (
-          <i key={t} style={cssVars({ '--x': axis.x(t) })} />
-        ))}
-      </div>
-      {timed ? (
-        <div className={styles.iv} style={cssVars({ '--tone': stepTone(node) })} aria-hidden="true">
-          <span className={styles.whisker} style={cssVars({ '--a': axis.x(st.p5), '--b': axis.x(st.p95) })} />
-          <span className={styles.ivBox} style={cssVars({ '--a': axis.x(st.p25), '--b': axis.x(st.p75) })} />
-          {Number.isFinite(st.mean) ? (
-            <span className={styles.ivMean} style={cssVars({ '--a': axis.x(st.mean) })} />
-          ) : null}
-          <span className={styles.ivMed} style={cssVars({ '--a': axis.x(st.med) })} />
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-function download(href: string, name: string) {
-  const a = document.createElement('a');
-  a.href = href;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-}
-
-function downloadText(text: string, type: string, name: string) {
-  const url = URL.createObjectURL(new Blob([text], { type }));
-  download(url, name);
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
+// r24 QA: the Step timings note under a page filter, one text on the run page and the compare page ("Only the traces
+// of the 4 filtered items."); r26 (D13-A) keeps it beside the sections' note ("Only the 4 filtered items.").
+export { filteredTracesNote };
 
 export const StepTimings = forwardRef<
   HTMLElement,
@@ -198,23 +106,28 @@ export const StepTimings = forwardRef<
     setView: Dispatch<SetStateAction<StepsView>>;
     /** Rows a kind card pointed at, flashed once (`n` restarts the flash). */
     flash: { ids: ReadonlySet<string>; n: number } | null;
+    /** The page filter's kept items (null: no filter): the server CSVs then cover only their traces. */
+    itemIds?: readonly string[] | null;
   }
->(function StepTimings({ D, view, setView, flash }, ref) {
-  const { runId, model: page } = useRunPage();
+>(function StepTimings({ D, view, setView, flash, itemIds = null }, ref) {
+  const { runId, slug, model: page } = useRunPage();
+  const snapshot = !!useOptionalProject()?.snapshot;
+  // A repeat run on its all-passes page: its passes side by side are the compare page's step timings.
+  const comparePasses =
+    !snapshot && !page.viewPass && page.samples > 1 ? comparePassesHref(slug, runId, page.samples) : null;
+  const toast = useToast();
   const model = useMemo(() => stepsModel(D), [D]);
   const byKind = view.group === 'kind';
   const roots = byKind ? model.kinds : model.roots;
-  const big = useMemo(() => walkSteps(model.roots).length > OPEN_ALL_MAX, [model]);
   const rows = useMemo(
     () =>
       flattenSteps(roots, {
         query: view.query,
         sort: view.sort,
         traces: model.traces,
-        isOpen: (node, depth) =>
-          view.opened.has(node.id) || (!byKind && !view.folded.has(node.id) && (!big || depth < 2)),
+        isOpen: (node) => view.opened.has(node.id),
       }),
-    [roots, view.query, view.sort, view.opened, view.folded, model.traces, byKind, big],
+    [roots, view.query, view.sort, view.opened, model.traces],
   );
   const axis = useMemo(
     () =>
@@ -228,15 +141,9 @@ export const StepTimings = forwardRef<
   const toggle = (id: string, open: boolean) =>
     setView((v) => {
       const opened = new Set(v.opened);
-      const folded = new Set(v.folded);
-      if (open) {
-        opened.delete(id);
-        folded.add(id);
-      } else {
-        folded.delete(id);
-        opened.add(id);
-      }
-      return { ...v, opened, folded };
+      if (open) opened.delete(id);
+      else opened.add(id);
+      return { ...v, opened };
     });
   const sortBy = (key: StepSortKey) =>
     setView((v) => ({ ...v, sort: { key, dir: v.sort.key === key ? (-v.sort.dir as 1 | -1) : -1 } }));
@@ -252,6 +159,22 @@ export const StepTimings = forwardRef<
       ? 'Each plot is the kind’s time in one trace (all its calls), not one call.'
       : 'Each plot is the step’s time in one trace, over the traces it runs in. Errors are counted, not timed.';
   const csv = (extra: string) => platformUrl(stepLatencyUrl(runId, page.viewPass, `&format=csv${extra}`));
+  // Under a filter the kept ids do not fit a link: the CSV comes from the filtered POST and saves as a file.
+  const filteredCsv = (name: string, level?: 'spans') => {
+    if (!itemIds) return false;
+    const body = stepLatencyFilterBody(runId, page.viewPass, itemIds, {
+      format: 'csv',
+      ...(level ? { level } : {}),
+    });
+    void api.post<unknown>('/api/runs/step-latency', body).then(
+      (text) => downloadText(typeof text === 'string' ? text : '', 'text/csv', name),
+      (error: unknown) =>
+        toast.show(`${name} did not download: ${error instanceof Error ? error.message : 'request failed'}`, {
+          tone: 'error',
+        }),
+    );
+    return true;
+  };
   const onExport = (id: string) => {
     if (id === 'csv-summary') {
       const all = allStepRows(roots, { query: view.query, sort: view.sort, traces: model.traces });
@@ -260,16 +183,14 @@ export const StepTimings = forwardRef<
         'text/csv',
         byKind ? 'step_timings_by_kind.csv' : 'step_timings.csv',
       );
-    } else if (id === 'csv-sites') download(csv(''), 'step_timings_by_model.csv');
-    else if (id === 'csv-spans') download(csv('&level=spans'), 'step_timings_spans.csv');
-    else if (id === 'svg') {
+    } else if (id === 'csv-sites') {
+      if (!filteredCsv('step_timings_by_model.csv')) download(csv(''), 'step_timings_by_model.csv');
+    } else if (id === 'csv-spans') {
+      if (!filteredCsv('step_timings_spans.csv', 'spans'))
+        download(csv('&level=spans'), 'step_timings_spans.csv');
+    } else if (id === 'svg') {
       const host = document.querySelector('[data-testid="latency-panel"]') ?? document.documentElement;
-      const cs = getComputedStyle(host);
-      const color = (token: string) => {
-        const m = /^var\((--[\w-]+)\)$/.exec(token.trim());
-        return (m ? cs.getPropertyValue(m[1]!).trim() : token) || 'gray';
-      };
-      downloadText(stepsSvg(rows, axis, color, caption), 'image/svg+xml', 'step_timings.svg');
+      downloadText(stepsSvg(rows, axis, tokenColor(host), caption), 'image/svg+xml', 'step_timings.svg');
     }
   };
   const head = (key: StepSortKey, label: string, className: string | undefined) => (
@@ -284,11 +205,16 @@ export const StepTimings = forwardRef<
       </button>
     </div>
   );
-  const description = !model.perTrace
-    ? 'How long one call of each step takes. This run’s traces do not merge into one average trace.'
-    : byKind
-      ? 'How much time each kind of work takes inside one trace. Open a kind to see its steps.'
-      : 'The average trace, step by step, in trace order. Each plot is the time a step takes in one trace.';
+  const description = [
+    !model.perTrace
+      ? 'How long one call of each step takes. This run’s traces do not merge into one average trace.'
+      : byKind
+        ? 'How much time each kind of work takes inside one trace. Open a kind to see its steps.'
+        : 'The average trace, step by step, in trace order. Each plot is the time a step takes in one trace.',
+    filteredTracesNote(itemIds?.length),
+  ]
+    .filter(Boolean)
+    .join(' ');
   const tableLabel = byKind
     ? 'Time per trace by kind'
     : model.perTrace
@@ -317,9 +243,7 @@ export const StepTimings = forwardRef<
                 { value: 'kind', label: 'By kind' },
               ]}
               value={view.group}
-              onChange={(group) =>
-                patch({ group, opened: new Set(), folded: new Set(), sort: DEFAULT_SORT[group] })
-              }
+              onChange={(group) => patch({ group, opened: new Set(), sort: DEFAULT_SORT[group] })}
             />
             <SegmentedControl
               label="Time axis scale"
@@ -331,6 +255,15 @@ export const StepTimings = forwardRef<
               onChange={(scale) => patch({ scale })}
             />
             <span className={styles.toolsEnd}>
+              {comparePasses ? (
+                <LinkButton
+                  to={comparePasses}
+                  icon={<Icon name="split" size={12} />}
+                  title="Step timings of every pass, one line per pass, on the compare page"
+                >
+                  Compare passes
+                </LinkButton>
+              ) : null}
               <DropdownMenu
                 label="Export step timings"
                 trigger={
@@ -378,13 +311,7 @@ export const StepTimings = forwardRef<
                     className={styles.cell}
                     aria-label={model.perTrace ? 'Time in one trace' : 'Time of one call'}
                   >
-                    <div className={styles.ticks}>
-                      {axis.ticks.map((t) => (
-                        <span key={t} style={cssVars({ '--x': axis.x(t) })}>
-                          {tickLabel(t)}
-                        </span>
-                      ))}
-                    </div>
+                    <AxisTicks axis={axis} />
                   </div>
                   {head('med', 'Median', styles.num)}
                   {head('calls', 'Calls / trace', styles.num)}
@@ -448,7 +375,7 @@ export const StepTimings = forwardRef<
                         )}
                       </div>
                       <div role="cell" className={styles.cell}>
-                        <Track
+                        <StepTrack
                           node={node}
                           axis={axis}
                           traces={model.traces}
@@ -485,22 +412,7 @@ export const StepTimings = forwardRef<
           <div className={styles.empty}>No step matches “{view.query}”.</div>
         )}
         <div className={styles.foot}>
-          <span className={styles.legendKey}>
-            <i className={styles.kWhisker} aria-hidden="true" />
-            p5–p95
-          </span>
-          <span className={styles.legendKey}>
-            <i className={styles.kBox} aria-hidden="true" />
-            middle 50%
-          </span>
-          <span className={styles.legendKey}>
-            <i className={styles.kMed} aria-hidden="true" />
-            median
-          </span>
-          <span className={styles.legendKey}>
-            <i className={styles.kMean} aria-hidden="true" />
-            mean
-          </span>
+          <StepsLegendKeys />
           <span className={styles.note}>{caption}</span>
         </div>
       </div>

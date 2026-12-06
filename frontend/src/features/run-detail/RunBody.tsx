@@ -22,6 +22,7 @@ import { ErrorState, ReportLayout, ScopeBar, Stack } from '@/ui';
 import { ExperimentPanel, RunNotices } from './components/RunPanels';
 import { RunHero } from './components/RunHero';
 import { QuickFilters } from './components/QuickFilters';
+import { QuickFiltersToggleContext } from './components/quickFiltersToggle';
 import { ReportSections, isSectionKey, sectionDomId } from './components/ReportSections';
 import { SectionNav, type SectionId } from './components/SectionNav';
 import { ItemsSkeleton } from './components/StageSkeletons';
@@ -34,6 +35,7 @@ import { useSidebarHidden } from '@/lib/useSidebarHidden';
 import { useScope } from './hooks/useScope';
 import { readPassParam, useRunView } from './hooks/useRunView';
 import { applyItemFilters, isFilterGroup, type FilterNode } from './lib/filterRules';
+import { filteredItemsNote } from './lib/filterNote';
 import { inferPassSummary } from './lib/passScope';
 import { buildRunModel } from './lib/runModel';
 import { scoresLocked } from './lib/heroModel';
@@ -96,9 +98,30 @@ function RunReport({ pageRef }: { pageRef: React.RefObject<HTMLDivElement | null
   const [drawerOpen, setDrawerOpen] = useState(false);
   // A search alone does not open the sidebar (C154): only its scope-bar button does, until the scope changes.
   const [searchSidebar, setSearchSidebar] = useState(false);
-  if (!scope.active && drawerOpen) setDrawerOpen(false);
+  // D11 B: the Items toolbar's Quick filters button holds the sidebar open with no scope too, until it is hidden
+  const [quickOpen, setQuickOpen] = useState(false);
+  const hasSidebar = scope.active || quickOpen;
+  if (!hasSidebar && drawerOpen) setDrawerOpen(false);
   if (!scope.searchOnly && searchSidebar) setSearchSidebar(false);
-  const sidebarShown = scope.active && (scope.searchOnly ? searchSidebar : !sidebarHidden);
+  const sidebarShown = quickOpen || (scope.active && (scope.searchOnly ? searchSidebar : !sidebarHidden));
+  const hideSidebar = () => {
+    setQuickOpen(false);
+    if (scope.searchOnly) setSearchSidebar(false);
+    else if (scope.active) setSidebarHidden(true);
+  };
+  const toggleSidebar = () => {
+    if (!wide) {
+      if (drawerOpen) setDrawerOpen(false);
+      else {
+        if (!scope.active) setQuickOpen(true);
+        setDrawerOpen(true);
+      }
+    } else if (sidebarShown) hideSidebar();
+    else if (!scope.active) setQuickOpen(true);
+    else if (scope.searchOnly) setSearchSidebar(true);
+    else setSidebarHidden(false);
+  };
+  const quickToggle = { open: wide ? sidebarShown : drawerOpen, toggle: toggleSidebar };
   const onSection = useCallback(
     (id: SectionId) => scrollToSection(id, pageRef.current, { focus: true, smooth: true }),
     [pageRef],
@@ -116,11 +139,12 @@ function RunReport({ pageRef }: { pageRef: React.RefObject<HTMLDivElement | null
 
   const jumpToItems = () => {
     setDrawerOpen(false);
+    if (!wide) setQuickOpen(false);
     void onSection('items');
   };
-  const scopeNote = scope.active
-    ? `over ${scope.shown.toLocaleString('en-US')} of ${scope.total.toLocaleString('en-US')} items`
-    : undefined;
+  // D13-A (r26): a section that follows the filter ends its description with the compare view's note
+  // ("Only the 4 filtered items."), in place of the "over 4 of 12 items" aside
+  const filterNote = scope.active ? filteredItemsNote(scope.shown, scope.total) : '';
   if (rowsError)
     // R9 (C019): the hero and the nav stay; one error panel stands in place of the sections and Items, which all
     // read the rows, so none of them shows a skeleton forever
@@ -135,16 +159,19 @@ function RunReport({ pageRef }: { pageRef: React.RefObject<HTMLDivElement | null
       </>
     );
   return (
-    <>
+    <QuickFiltersToggleContext.Provider value={quickToggle}>
       <SectionNav onSection={onSection} />
       <ReportLayout
         wide={wide}
         sidebarOpen={sidebarShown}
-        drawerOpen={drawerOpen && scope.active}
-        onDrawerOpenChange={setDrawerOpen}
+        drawerOpen={drawerOpen && hasSidebar}
+        onDrawerOpenChange={(open) => {
+          setDrawerOpen(open);
+          if (!open) setQuickOpen(false);
+        }}
         sidebar={
-          scope.active ? (
-            <QuickFilters onHide={wide ? () => setSidebarHidden(true) : undefined} onJump={jumpToItems} />
+          hasSidebar ? (
+            <QuickFilters onHide={wide ? hideSidebar : undefined} onJump={jumpToItems} />
           ) : undefined
         }
       >
@@ -153,17 +180,15 @@ function RunReport({ pageRef }: { pageRef: React.RefObject<HTMLDivElement | null
             shown={scope.shown}
             total={scope.total}
             chips={scope.chips}
+            // S11: the active filters show here only (not again above the Items table), so each keeps its ×
+            removable
             onJumpToItems={jumpToItems}
             narrow={!wide}
             sidebarOpen={wide ? sidebarShown : drawerOpen}
-            onToggleSidebar={() => {
-              if (!wide) setDrawerOpen(true);
-              else if (scope.searchOnly) setSearchSidebar(!searchSidebar);
-              else setSidebarHidden(!sidebarHidden);
-            }}
+            onToggleSidebar={() => (wide ? toggleSidebar() : setDrawerOpen(true))}
           />
         ) : null}
-        <ReportSections scopeNote={scopeNote} />
+        <ReportSections filterNote={filterNote} />
         {rowsPending ? (
           <ItemsSkeleton />
         ) : (
@@ -172,7 +197,7 @@ function RunReport({ pageRef }: { pageRef: React.RefObject<HTMLDivElement | null
           </Suspense>
         )}
       </ReportLayout>
-    </>
+    </QuickFiltersToggleContext.Provider>
   );
 }
 

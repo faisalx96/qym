@@ -1,13 +1,10 @@
 /* Stat tiles (owner 2026-11-18: the first qym's tiles): separate framed tiles, label over a large value, centred;
    a banded value draws its band colour as a rail along the tile's bottom edge. */
+/* One row of N equal tiles; StatTiles.tsx sets --tiles (N) and the balanced-row grid (--tiles-cols, the spans). */
 .tiles {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--tiles), minmax(0, 1fr));
   gap: var(--space-sm);
-}
-
-.tiles[data-count='3'] {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .tile {
@@ -68,29 +65,54 @@
   white-space: nowrap;
 }
 
-/* Narrow (480 to 899): a 12-column grid, tiles 1 to 4 span 3 and tiles 5 to 7 span 4. */
-@container (max-width: 899px) {
-  .tiles:not([data-count='3']) {
-    grid-template-columns: repeat(12, minmax(0, 1fr));
+/*
+ * Below `oneRowFrom` (480 to 899, or to 1599 for oneRowFrom 1600): balanced rows of at most four (7 → 4 + 3 on a
+ * 12-column grid, 8 → 4 + 4, 11 → 4 + 4 + 3); the tiles of the last row share it equally.
+ */
+@container (max-width: 1599px) {
+  .tiles[data-one-row='1600'] {
+    grid-template-columns: repeat(var(--tiles-cols), minmax(0, 1fr));
   }
 
-  .tiles:not([data-count='3']) > :nth-child(-n + 4) {
-    grid-column: span 3;
+  .tiles[data-one-row='1600'] > .tile {
+    grid-column: span var(--tiles-span);
   }
 
-  .tiles:not([data-count='3']) > :nth-child(n + 5) {
-    grid-column: span 4;
+  .tiles[data-one-row='1600'] > .tile[data-row='last'] {
+    grid-column: span var(--tiles-last-span);
   }
 }
 
-/* Compact (under 480): rows of two and a full-width last tile; three tiles stack. */
-@container (max-width: 479px) {
-  .tiles:not([data-count='3']) > :nth-child(-n + 6) {
-    grid-column: span 6;
+@container (max-width: 899px) {
+  .tiles {
+    grid-template-columns: repeat(var(--tiles-cols), minmax(0, 1fr));
   }
 
-  .tiles:not([data-count='3']) > :nth-child(7) {
-    grid-column: span 12;
+  .tiles > .tile {
+    grid-column: span var(--tiles-span);
+  }
+
+  .tiles > .tile[data-row='last'] {
+    grid-column: span var(--tiles-last-span);
+  }
+}
+
+/* Compact (under 480): rows of two and a full-width odd last tile; three tiles stack. */
+@container (max-width: 479px) {
+  .tiles,
+  .tiles[data-one-row='1600'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tiles > .tile,
+  .tiles > .tile[data-row='last'],
+  .tiles[data-one-row='1600'] > .tile,
+  .tiles[data-one-row='1600'] > .tile[data-row='last'] {
+    grid-column: auto;
+  }
+
+  .tiles > .tile:nth-child(odd):last-child {
+    grid-column: 1 / -1;
   }
 
   .tiles[data-count='3'] {

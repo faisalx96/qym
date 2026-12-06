@@ -16,7 +16,8 @@ export function ItemsBanner() {
   const { c, model, columns, baseline } = useCompare();
   const label = (key: string) => {
     const col = columns.find((x) => x.key === key);
-    return col ? columnName(model, col) : key;
+    const side = /^side:([AB])$/.exec(key)?.[1];
+    return col ? columnName(model, col) : side ? `side ${side}` : key;
   };
   const chips = activeChips(c.view, model, label).filter((chip) => UPSTREAM(chip.key));
   if (!chips.length) return null;
@@ -26,7 +27,22 @@ export function ItemsBanner() {
     <>
       Showing items where <b>{label(only.columnKey)}</b>{' '}
       {only.kind === 'improved' ? 'improved' : only.kind === 'regressed' ? 'regressed' : 'did not change'} on{' '}
-      <b>{only.metric}</b> against the baseline <b>{columnName(model, baseline)}</b>.
+      <b>{only.metric}</b> against{' '}
+      {/* r27 (S8): a cohort count compares with side A (its average, for a run) */}
+      {only.baselineKey === 'side:A' ? (
+        only.columnKey === 'side:B' ? (
+          <b>side A</b>
+        ) : (
+          <>
+            the <b>side A</b> average
+          </>
+        )
+      ) : (
+        <>
+          the baseline <b>{columnName(model, baseline)}</b>
+        </>
+      )}
+      .
     </>
   ) : (
     <>

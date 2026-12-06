@@ -38,4 +38,10 @@ describe('Breadcrumbs', () => {
     expect(label).not.toHaveAttribute('data-mono');
     expect(within(before).getByRole('link')).toHaveAttribute('href', '/projects/p/datasets/d');
   });
+
+  it('round 19: a project comparison reads Runs › Compare, as a run reads Runs › <run>', () => {
+    const [runs, compare] = crumbs('compare', '/projects/p/compare?runs=a&runs=b');
+    expect(within(runs!).getByRole('link', { name: 'Runs' })).toHaveAttribute('href', '/projects/p');
+    expect(within(compare!).getByText('compare')).toHaveAttribute('aria-current', 'page');
+  });
 });
