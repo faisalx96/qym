@@ -73,6 +73,7 @@ sure one process runs a given job.
 | `QYM_DASHBOARD_LIVE_REFRESH_SECONDS` | `2` | How often the summary worker rebuilds a live run's dashboard numbers after its events committed. A rebuild never waits for a row held by another transaction (`NOWAIT`): it is skipped and retried after this interval, counted in the worker's `live_refresh_busy`. Raise it under heavy ingest |
 | `QYM_FACTORY_LLM_CONCURRENCY` / `QYM_FACTORY_LLM_TIMEOUT_SECONDS` / `QYM_FACTORY_ANALYSIS_BATCH_ITEMS` | `4` / `180` / `25` | Data factory jobs: model calls in flight per job; seconds one model call may take before the client gives up (one retry follows; a job has no overall deadline, and its lease is renewed by a heartbeat while calls run); items one rule-analysis call reads (the prompt size). A slow model wants a smaller batch and lower concurrency before a longer timeout |
 | `QYM_RUN_LIVE_REFRESH_SECONDS` | `15` | How often an open run page probes a live run (`/live-status`) and the floor of its row reloads. The page reads it from the run payload and every probe answer, so a change applies to every viewer on their next load. Each reload of a large repeat run costs the API a few hundred ms; raise this when many people watch long runs |
+| `QYM_GC_THRESHOLD` | `20000,20,10` | Garbage-collector thresholds of each API process (Python's own are `700,10,10`). A heavy run's page allocates millions of short-lived objects; with Python's thresholds the collector took about a third of such a request. Set `700,10,10` to go back if memory grows |
 | `QYM_REQUEST_TIMING` | `false` | `Server-Timing` header + per-request log line (logger `qym_platform.middleware.timing`, was `qym.timing`) |
 | `QYM_LOG_LEVEL` | `INFO` | Platform log level (`DEBUG`, `INFO`, `WARNING`, `ERROR`). See "Logging" |
 | `QYM_LOG_FORMAT` | `text` | `text` or `json` (one JSON object per line). See "Logging" |
@@ -943,6 +944,7 @@ workers:
 | `QYM_DASHBOARD_LIVE_REFRESH_SECONDS` | no | `2` | Live dashboard rebuild interval (see the single-server table) |
 | `QYM_DASHBOARD_WORKER_INTERVAL_SECONDS`, `QYM_DASHBOARD_WORKER_MAX_PARTITIONS`, `QYM_DASHBOARD_WORKER_MAX_EVENTS`, `QYM_DASHBOARD_WORKER_BACKFILL_CHUNK`, `QYM_DASHBOARD_EVENT_PRUNE_INTERVAL_SECONDS` | no | `1`, `20`, `500`, `200`, `60` | Summary worker batch sizes (see the single-server table) |
 | `QYM_RUN_LIVE_REFRESH_SECONDS` | no | `15` | Run page probe interval for live runs (see the single-server table) |
+| `QYM_GC_THRESHOLD` | no | `20000,20,10` | API garbage-collector thresholds (see the single-server table) |
 | `QYM_EVAL_JOB_TIMEOUT_SECONDS`, `QYM_EVAL_*` | no | `8100` | Evaluation Service dispatcher |
 | `QYM_SPAN_RETENTION_DAYS`, `QYM_DELETED_RUN_GRACE_DAYS`, `QYM_SPAN_PARTITION_DAYS_AHEAD` | no | `60`, `30`, `14` | Retention runs here |
 | `QYM_ALLOW_PRIVATE_LLM_BASE_URLS` | no | `false` | Analyses call the LLM from here |
