@@ -16,6 +16,7 @@ from sqlalchemy import Text, case, cast, func, null, or_, select, type_coerce
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm import Session, load_only
 
+from qym_platform.fastjson import FastJSONRoute, fast_json
 from qym_platform.api.paging import PAGE_FORMAT, decode_cursor, page_body
 from qym_platform.services.html_export import (
     build_compare_export_html,
@@ -119,6 +120,7 @@ from qym_platform.services.run_payloads import (
     lean_finished_index_rows,
     compact_attempt,
     compact_row,
+    compact_texts,
     detail_item_ids,
     meta_key_schema,
     new_meta_key_index,
@@ -217,7 +219,7 @@ from qym_platform.services.span_scope import span_run_clause
 
 logger = get_logger(__name__)
 
-router = APIRouter()
+router = APIRouter(route_class=FastJSONRoute)
 
 _LANGFUSE_URL_RE = re.compile(r"(https?://[^/]+)/project/([^/]+)")
 # Attempt outputs read per query when a run page is built.
@@ -3187,6 +3189,7 @@ def models_runs_data(
 
 
 @router.get("/api/compare")
+@fast_json
 def legacy_compare(
     files: List[str] = Query(default=[]),
     db: Session = Depends(get_db),
@@ -4041,9 +4044,24 @@ def _append_ui_row(state: _RunRows, it: RunItem, compact: bool) -> None:
         metadata=item_metadata,
         duplicate_counts=state.duplicate_counts,
     )
-    input_text = _stringify(it.input)
-    output_text = _stringify(it.output) if not is_error else f"ERROR: {it.error}"
-    expected_text = _stringify(it.expected)
+    if compact:
+        # The index carries only a preview, flags and (live runs) an output
+        # digest: the full pretty-JSON texts are not built for it.
+        live = state.run.status in _LIVE_RUN_STATUSES
+        compact_text = compact_texts(
+            input_value=it.input,
+            output_text=(
+                f"ERROR: {it.error}"
+                if is_error
+                else _stringify(it.output) if live else None
+            ),
+            is_error=is_error,
+        )
+    else:
+        compact_text = None
+        input_text = _stringify(it.input)
+        output_text = _stringify(it.output) if not is_error else f"ERROR: {it.error}"
+        expected_text = _stringify(it.expected)
     # item_completed always carries latency_ms: an item without output
     # or latency never had its completion stored (still running, or the
     # platform rejected the event; the page tells which by the run's
@@ -4064,13 +4082,22 @@ def _append_ui_row(state: _RunRows, it: RunItem, compact: bool) -> None:
         # separate execution. This count lets filtered detail views
         # total every errored task/metric execution for this item.
         "execution_error_count": state.execution_errors_by_item.get(str(it.item_id), 0),
-        "input": input_text,
-        "input_full": input_text,
-        "output": output_text,
-        "output_full": output_text,
+        **(
+            {}
+            if compact
+            else {
+                "input": input_text,
+                "input_full": input_text,
+                "output": output_text,
+                "output_full": output_text,
+            }
+        ),
         **({} if output_received else {"output_received": False}),
-        "expected": expected_text,
-        "expected_full": expected_text,
+        **(
+            {}
+            if compact
+            else {"expected": expected_text, "expected_full": expected_text}
+        ),
         "time": ("" if it.latency_ms is None else f"{(it.latency_ms or 0)/1000.0:.3f}"),
         "latency_ms": it.latency_ms or 0,
         "retry_count": retry_count,
@@ -4164,7 +4191,7 @@ def _append_ui_row(state: _RunRows, it: RunItem, compact: bool) -> None:
         ),
     }
     if compact:
-        row = compact_row(row, state.meta_keys)
+        row = compact_row(row, state.meta_keys, compact_text)
     state.rows.append(row)
     if not ts_ms:
         state.rows_without_start.append(row)
@@ -4673,6 +4700,7 @@ def list_deleted_run_projects(
 
 
 @router.get("/api/runs/{run_id}/passes")
+@fast_json
 def run_passes(
     run_id: str,
     db: Session = Depends(get_db),
@@ -5096,6 +5124,7 @@ def delete_run_passes(
 
 
 @router.get("/api/runs/{run_id}/group-metrics")
+@fast_json
 def run_group_metrics(
     run_id: str,
     metric: Optional[str] = Query(None),
@@ -5333,6 +5362,7 @@ def _detail_run(db: Session, principal: Principal, run_id: str) -> Run:
 
 
 @router.post("/api/runs/{run_id}/items/details")
+@fast_json
 def run_item_details(
     run_id: str,
     request: Dict[str, Any],
@@ -5362,6 +5392,7 @@ def run_item_details(
 
 
 @router.post("/api/runs/{run_id}/items/reasons")
+@fast_json
 def run_item_reasons(
     run_id: str,
     request: Dict[str, Any],
@@ -5712,6 +5743,7 @@ def _summary_neighbors(db: Session, principal: Principal, run: Run) -> Optional[
 
 
 @router.get("/api/runs/{run_id}")
+@fast_json
 def legacy_run_data(
     run_id: str,
     db: Session = Depends(get_db),
@@ -7712,6 +7744,7 @@ SPANS_PAGE_MAX = 5000
 
 
 @router.get("/api/runs/{run_id}/spans")
+@fast_json
 def get_run_spans(
     run_id: str,
     db: Session = Depends(get_db),
@@ -7757,6 +7790,7 @@ def get_run_spans(
 
 
 @router.get("/api/runs/{run_id}/items/{item_id}/spans")
+@fast_json
 def get_item_spans(
     run_id: str,
     item_id: str,
@@ -7791,6 +7825,7 @@ def get_item_spans(
 
 
 @router.get("/api/runs/{run_id}/items/{item_id}/trace")
+@fast_json
 def get_item_trace(
     run_id: str,
     item_id: str,

@@ -15,6 +15,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from sqlalchemy import and_, case, false, func, or_, select, true, union
 from sqlalchemy.orm import Session, aliased
 
+from qym_platform.fastjson import FastJSONRoute, fast_json
 from qym_platform.auth import Principal, require_ui_principal
 from qym_platform.db.dashboard_models import (
     DashboardRunDimension as Dimension,
@@ -42,7 +43,9 @@ _catalog_cache = DashboardSnapshotCache(
 )
 _kpi_cache = DashboardSnapshotCache(ttl=_SNAPSHOT_TTL_SECONDS)
 
-router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
+router = APIRouter(
+    prefix="/api/dashboard", tags=["dashboard"], route_class=FastJSONRoute
+)
 _FILTER_COLUMNS = {
     "tasks": Dimension.task,
     "models": Dimension.model,
@@ -1136,6 +1139,7 @@ def _build_page(
 
 
 @router.get("/runs")
+@fast_json
 def dashboard_runs(
     project_slug: Optional[str] = None,
     filters: Optional[str] = None,
@@ -1175,6 +1179,7 @@ def dashboard_runs(
 
 
 @router.get("/overview")
+@fast_json
 def dashboard_overview(
     project_slug: Optional[str] = None,
     filters: Optional[str] = None,
@@ -1436,6 +1441,7 @@ def _body_parameters(payload, allowed):
 
 
 @router.post("/runs")
+@fast_json
 def dashboard_runs_query(
     payload: dict = Body(...),
     db: Session = Depends(get_db),
@@ -1472,6 +1478,7 @@ def dashboard_runs_query(
 
 
 @router.post("/overview")
+@fast_json
 def dashboard_overview_query(
     payload: dict = Body(...),
     db: Session = Depends(get_db),
