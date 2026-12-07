@@ -5,6 +5,7 @@ import re
 import threading
 from typing import Callable, Dict, List, Optional
 
+from qym_platform import fastjson
 from qym_platform.log import get_logger
 from qym_platform.settings import PlatformSettings
 from sqlalchemy import create_engine
@@ -63,7 +64,9 @@ def build_engine(
     """
     settings = settings or PlatformSettings()
     url = settings.database_url
-    kwargs: dict = {"pool_pre_ping": True}
+    # A heavy run's page decodes tens of thousands of numeric score values
+    # (fastjson.loads).
+    kwargs: dict = {"pool_pre_ping": True, "json_deserializer": fastjson.loads}
     if url.startswith("postgresql"):
         # Preserve any libpq options already on the URL (e.g. -csearch_path=...);
         # connect_args would otherwise replace them.

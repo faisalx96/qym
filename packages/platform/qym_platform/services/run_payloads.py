@@ -41,6 +41,33 @@ def text_preview(value: str) -> str:
     return " ".join(value[: INPUT_PREVIEW_CHARS * 4].split())[:INPUT_PREVIEW_CHARS]
 
 
+_DISPLAY_JSON = json.JSONEncoder(indent=2, ensure_ascii=False)
+
+
+def display_text_prefix(value: Any, limit: int = INPUT_PREVIEW_CHARS * 4) -> str:
+    """The first ``limit`` (or more) characters of a value's display text.
+
+    The display text is the pretty JSON the full row carries (``_stringify`` in
+    api/runs.py). The indented encoder is pure Python, so encoding a large
+    nested body only to keep its preview cost most of a heavy run's index
+    build; this stops once the prefix is long enough.
+    """
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return value
+    if not isinstance(value, (dict, list)):
+        return str(value)
+    parts: List[str] = []
+    size = 0
+    for chunk in _DISPLAY_JSON.iterencode(value):
+        parts.append(chunk)
+        size += len(chunk)
+        if size >= limit:
+            break
+    return "".join(parts)
+
+
 _EMPTY_STAT_VALUES = (None, False, 0, "", (), [], {})
 
 
@@ -140,18 +167,48 @@ def _compact_metric_meta(metadata: Any, *key_sets: Set[str]) -> Any:
     }
 
 
-def compact_row(
-    row: Dict[str, Any], meta_keys: Optional[MetaKeyIndex] = None
+def compact_texts(
+    *, input_value: Any, output_text: Optional[str], is_error: bool
 ) -> Dict[str, Any]:
-    """Index form of a UI row; ``meta_keys`` collects the dropped key names."""
+    """The text keys of an index row, built without the full display texts.
+
+    ``output_text`` is the row's output display text, or None when the row
+    does not need an output digest (a finished run's index drops it). The
+    keys and values are those ``compact_row`` derives from a full row.
+    """
+    texts: Dict[str, Any] = {
+        "__has_output": True,
+        "__execution_error": output_text if is_error else "",
+    }
+    if output_text is not None:
+        texts["output_digest"] = text_digest(output_text)
+    texts["input_preview"] = text_preview(display_text_prefix(input_value))
+    return texts
+
+
+def compact_row(
+    row: Dict[str, Any],
+    meta_keys: Optional[MetaKeyIndex] = None,
+    texts: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Index form of a UI row; ``meta_keys`` collects the dropped key names.
+
+    ``texts`` (from ``compact_texts``) stands in for a row built without its
+    input/output/expected display texts.
+    """
     result = dict(row)
-    output = result.get("output_full") or result.get("output")
-    result["__has_output"] = output is not None
-    result["__execution_error"] = output if result.get("status") == "error" else ""
-    result["output_digest"] = text_digest(str(output or ""))
-    result["input_preview"] = text_preview(
-        str(result.get("input_full") or result.get("input") or "")
-    )
+    if texts is not None:
+        result.update(texts)
+    else:
+        output = result.get("output_full") or result.get("output")
+        result["__has_output"] = output is not None
+        result["__execution_error"] = (
+            output if result.get("status") == "error" else ""
+        )
+        result["output_digest"] = text_digest(str(output or ""))
+        result["input_preview"] = text_preview(
+            str(result.get("input_full") or result.get("input") or "")
+        )
     for field in (
         "input",
         "input_full",

@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from qym_platform.app import create_app, create_ingestion_app, create_workers_app
+from qym_platform.gc_tuning import tune_gc
 from qym_platform.service_layout import resolve_layout
 from qym_platform.settings import PlatformSettings
 
@@ -50,4 +51,5 @@ def build_app() -> FastAPI:
     return outer
 
 
+tune_gc()
 app = build_app()

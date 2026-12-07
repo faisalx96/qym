@@ -19,11 +19,15 @@ from __future__ import annotations
 import hashlib
 from typing import Any, Iterable, List, Optional
 
+import anyio
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 MARKER = "x-qym-cacheable"
 CACHE_CONTROL = "private, no-cache"
+# Bodies from this size are hashed in a worker thread: a heavy run's page is
+# tens of megabytes, and hashing it on the event loop stalls every request.
+THREAD_HASH_BYTES = 1024 * 1024
 LIVE_STATUSES = {"RUNNING", "PENDING"}
 
 
@@ -46,6 +50,10 @@ def _etag_matches(header: Optional[str], etag: str) -> bool:
         return False
     tags = [tag.strip() for tag in header.split(",")]
     return "*" in tags or etag in tags or etag.removeprefix("W/") in tags
+
+
+def _hexdigest(body: bytes) -> str:
+    return hashlib.sha256(body).hexdigest()
 
 
 class FinishedRunEtagMiddleware:
@@ -77,7 +85,11 @@ class FinishedRunEtagMiddleware:
             if message.get("more_body"):
                 return
             body = b"".join(chunks)
-            etag = 'W/"' + hashlib.sha256(body).hexdigest()[:32] + '"'
+            if len(body) >= THREAD_HASH_BYTES:
+                digest = await anyio.to_thread.run_sync(_hexdigest, body)
+            else:
+                digest = _hexdigest(body)
+            etag = 'W/"' + digest[:32] + '"'
             headers = MutableHeaders(scope=start)
             del headers[MARKER]
             headers["ETag"] = etag

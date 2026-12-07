@@ -16,15 +16,16 @@ from __future__ import annotations
 import gzip
 import os
 import threading
+import zlib
 from collections import OrderedDict
 from typing import Optional, Tuple
 
 import anyio
-from starlette.datastructures import Headers
-from starlette.middleware.gzip import GZipMiddleware
+from starlette.datastructures import Headers, MutableHeaders
+from starlette.middleware.gzip import GZipResponder, IdentityResponder
 from starlette.responses import FileResponse, Response
 from starlette.staticfiles import StaticFiles
-from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from qym_platform.middleware.cache_control import STATIC_PREFIXES
 
@@ -109,6 +110,47 @@ def _is_static(scope: Scope, prefixes: Tuple[str, ...]) -> bool:
     return path.startswith(prefixes)
 
 
+# A whole response body at least this large is compressed at LARGE_BODY_GZIP_LEVEL,
+# off the event loop. Level 6 took 1.1 s for a heavy run's 62 MB spans page,
+# during which the event loop served no other request; level 1 takes a
+# quarter of that for a body about 40% larger (10.8 MB instead of 7.6 MB).
+LARGE_BODY_BYTES = 1024 * 1024
+LARGE_BODY_GZIP_LEVEL = 1
+
+
+def _gzip(body: bytes, level: int) -> bytes:
+    compressor = zlib.compressobj(level, zlib.DEFLATED, 16 + zlib.MAX_WBITS)
+    return compressor.compress(body) + compressor.flush()
+
+
+class _AdaptiveGZipResponder(GZipResponder):
+    """Starlette's gzip responder, except for a large single-message body:
+    that one is compressed at a fast level in a worker thread."""
+
+    async def send_with_compression(self, message: Message) -> None:
+        if (
+            message["type"] == "http.response.body"
+            and not self.started
+            and not self.content_encoding_set
+            and not self.content_type_is_excluded
+            and not message.get("more_body", False)
+            and len(message.get("body", b"")) >= LARGE_BODY_BYTES
+        ):
+            self.started = True
+            body = await anyio.to_thread.run_sync(
+                _gzip, message["body"], LARGE_BODY_GZIP_LEVEL
+            )
+            headers = MutableHeaders(raw=self.initial_message["headers"])
+            headers.add_vary_header("Accept-Encoding")
+            headers["Content-Encoding"] = self.content_encoding
+            headers["Content-Length"] = str(len(body))
+            message["body"] = body
+            await self.send(self.initial_message)
+            await self.send(message)
+            return
+        await super().send_with_compression(message)
+
+
 class GZipExceptStatic:
     """``GZipMiddleware`` for pages and API responses; static mounts compress
     their own text assets once (``PrecompressedStaticFiles``)."""
@@ -122,11 +164,19 @@ class GZipExceptStatic:
         static_prefixes: Tuple[str, ...] = STATIC_PREFIXES,
     ) -> None:
         self.app = app
-        self.gzip = GZipMiddleware(app, minimum_size=minimum_size, compresslevel=compresslevel)
+        self.minimum_size = minimum_size
+        self.compresslevel = compresslevel
         self.static_prefixes = static_prefixes
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "http" and _is_static(scope, self.static_prefixes):
+        if scope["type"] != "http" or _is_static(scope, self.static_prefixes):
             await self.app(scope, receive, send)
+            return
+        responder: ASGIApp
+        if "gzip" in Headers(scope=scope).get("Accept-Encoding", ""):
+            responder = _AdaptiveGZipResponder(
+                self.app, self.minimum_size, compresslevel=self.compresslevel
+            )
         else:
-            await self.gzip(scope, receive, send)
+            responder = IdentityResponder(self.app, self.minimum_size)
+        await responder(scope, receive, send)
