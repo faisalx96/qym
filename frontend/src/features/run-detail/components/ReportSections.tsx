@@ -1,5 +1,5 @@
 /** The analysis sections of the run report, stacked at full width (legacy order), plus the nav entries that point at them. */
-import { lazy, Suspense, useMemo } from 'react';
+import { lazy, memo, Suspense, useMemo } from 'react';
 import {
   loadCategoriesTab,
   loadDeepTab,
@@ -190,8 +190,9 @@ export function useSectionEntries(): SectionEntry[] {
 /**
  * `filterNote` ("Only the 4 filtered items.", lib/filterNote) ends the description of each section that follows the
  * filters (D13-A, the compare view's recipe); Repeat reads the whole run and has none.
+ * Memo (stress round): a parent render (a new ?item=) with an unchanged run page skips every section.
  */
-export function ReportSections({ filterNote }: { filterNote?: string }) {
+export const ReportSections = memo(function ReportSections({ filterNote }: { filterNote?: string }) {
   const note = (description: string) => withFilterNote(description, filterNote);
   const { model, items, api, rowsPending, payload } = useRunPage();
   const hasRootCause = useHasRootCause();
@@ -363,4 +364,4 @@ export function ReportSections({ filterNote }: { filterNote?: string }) {
       </ReportSection>
     </>
   );
-}
+});

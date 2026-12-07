@@ -7,6 +7,7 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { fetchItemDetails, runKeys } from '@/api/runs';
+import { markDetailsMerge } from '../lib/detailsMerge';
 import { hydrateAttempts } from '../lib/rowSignature';
 import type { Row, RunPayload } from '../types';
 
@@ -107,7 +108,7 @@ class DetailsLoader {
                 __details_loaded: true,
               } as Row;
             });
-            return { ...prev, snapshot: { ...prev.snapshot, rows } };
+            return markDetailsMerge({ ...prev, snapshot: { ...prev.snapshot, rows } }, prev);
           });
           const next = new Map(this.states);
           batch.forEach((id) => {

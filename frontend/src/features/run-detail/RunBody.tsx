@@ -39,7 +39,7 @@ import { filteredItemsNote } from './lib/filterNote';
 import { inferPassSummary } from './lib/passScope';
 import { buildRunModel } from './lib/runModel';
 import { scoresLocked } from './lib/heroModel';
-import { RunContext, useRunPage, type RunPageValue } from './RunContext';
+import { DeferredRunData, RunContext, useRunPage, type RunPageValue } from './RunContext';
 import type { PassSummary, RowGroup, RunPayload, StepLatencyPayload } from './types';
 import styles from './RunBody.module.css';
 
@@ -188,7 +188,9 @@ function RunReport({ pageRef }: { pageRef: React.RefObject<HTMLDivElement | null
             onToggleSidebar={() => (wide ? toggleSidebar() : setDrawerOpen(true))}
           />
         ) : null}
-        <ReportSections filterNote={filterNote} />
+        <DeferredRunData>
+          <ReportSections filterNote={filterNote} />
+        </DeferredRunData>
         {rowsPending ? (
           <ItemsSkeleton />
         ) : (
@@ -263,10 +265,12 @@ export function RunBody({
   const needGroup = useCallback((group: RowGroup) => {
     setWanted((prev) => (prev.has(group) ? prev : new Set(prev).add(group)));
   }, []);
-  const loaded = loadedGroups(rowsPending ? undefined : payload);
+  // keyed on the group names: loadedGroups gives a new array when the payload names none, and a new `hasGroup` on
+  // every render re-rendered every section
+  const loadedKey = loadedGroups(rowsPending ? undefined : payload).join(',');
   const hasGroup = useCallback(
-    (group: RowGroup) => !rowsPending && loaded.includes(group),
-    [rowsPending, loaded],
+    (group: RowGroup) => !rowsPending && loadedKey.split(',').includes(group),
+    [rowsPending, loadedKey],
   );
   // Search and rules read the item texts: a search box or a rule asks for them.
   const wantsText = Boolean(api.view.q) || rulesNeedText(api.view.filters.rules);
@@ -275,7 +279,7 @@ export function RunBody({
     useRowGroupQuery(
       runId,
       group,
-      (wanted.has(group) || (group === 'text' && wantsText)) && !rowsPending && !loaded.includes(group),
+      (wanted.has(group) || (group === 'text' && wantsText)) && !rowsPending && !loadedKey.split(',').includes(group),
     );
 
   // Everything else loads by itself once the core rows have painted, with no scroll or click: the item texts and the
