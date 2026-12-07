@@ -1,7 +1,38 @@
-/* Skeleton bones with shimmer (shell.css 905-1028). */
+/*
+ * Skeleton bones with shimmer (shell.css 905-1028). Stress round: the shimmer is a highlight that a transform moves
+ * across each bone, so the compositor draws it. The old `background-position` sweep repainted every bone on every
+ * frame on the main thread, which is busiest exactly while a page loads: the shimmer stalled with each long task and
+ * its paints delayed the content it stood in for.
+ */
 .skeleton {
   display: block;
-  --bone: linear-gradient(90deg, var(--bg-elevated) 0%, var(--bg-hover) 40%, var(--bg-elevated) 80%);
+}
+
+.skeleton[data-kind='value'],
+.skeleton[data-kind='chart'],
+.blockRow,
+.bone,
+.row,
+.card {
+  position: relative;
+  overflow: hidden;
+  background: var(--bg-elevated);
+  isolation: isolate;
+}
+
+.skeleton[data-kind='value']::after,
+.skeleton[data-kind='chart']::after,
+.blockRow::after,
+.bone::after,
+.row:not([data-head])::after,
+.card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, var(--bg-hover) 50%, transparent 100%);
+  transform: translateX(-100%);
+  animation: shimmer 1.4s linear infinite;
+  will-change: transform;
 }
 
 .skeleton[data-kind='value'] {
@@ -9,17 +40,11 @@
   width: 4em;
   height: 1em;
   border-radius: 3px;
-  background: var(--bone);
-  background-size: 200% 100%;
-  animation: shimmer 1.4s linear infinite;
   vertical-align: middle;
 }
 
 .skeleton[data-kind='chart'] {
   border-radius: var(--radius-md);
-  background: var(--bone);
-  background-size: 200% 100%;
-  animation: shimmer 1.4s linear infinite;
 }
 
 .skeleton[data-kind='rows'] {
@@ -30,9 +55,6 @@
 
 .blockRow {
   border-radius: var(--control-radius);
-  background: var(--bone);
-  background-size: 200% 100%;
-  animation: shimmer 1.4s linear infinite;
 }
 
 .skeleton[data-kind='lines'],
@@ -46,9 +68,6 @@
 .row {
   height: 12px;
   border-radius: 3px;
-  background: var(--bone);
-  background-size: 200% 100%;
-  animation: shimmer 1.4s linear infinite;
 }
 
 .skeleton[data-kind='table'] {
@@ -79,28 +98,26 @@
 .card {
   height: 96px;
   border-radius: var(--radius-md);
-  background: var(--bone);
-  background-size: 200% 100%;
-  animation: shimmer 1.4s linear infinite;
 }
 
 @keyframes shimmer {
   from {
-    background-position: 200% 0;
+    transform: translateX(-100%);
   }
   to {
-    background-position: -200% 0;
+    transform: translateX(100%);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .bone,
-  .row,
-  .blockRow,
-  .card,
-  .skeleton[data-kind='value'],
-  .skeleton[data-kind='chart'] {
+  .skeleton[data-kind='value']::after,
+  .skeleton[data-kind='chart']::after,
+  .blockRow::after,
+  .bone::after,
+  .row::after,
+  .card::after {
     animation: none;
+    opacity: 0;
   }
 }
 

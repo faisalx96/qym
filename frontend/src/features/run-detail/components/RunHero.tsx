@@ -296,7 +296,8 @@ export function RunHero({ run, model, live, passSummary, slug, listParam, basePa
   const modelName = run.model_name ?? (run.config?.model as string | undefined) ?? '';
   const links = runEntityLinks(run, slug);
   const warning = ingestWarning(run);
-  const groups = headerChips(run);
+  // memo: the band measures its chips in a layout effect keyed on the groups; a new array per render forced a layout
+  const groups = useMemo(() => headerChips(run), [run]);
   const runningPass =
     !viewPass && samples > 1 && liveNow
       ? ` • pass ${Math.min((run.last_completed_pass ?? 0) + 1, samples)}/${samples}`

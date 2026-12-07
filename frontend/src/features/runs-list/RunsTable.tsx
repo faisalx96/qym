@@ -515,6 +515,9 @@ export function RunsTable(p: RunsTableProps) {
         singleTabStop
         columns={columns}
         rows={runRows}
+        // Stress round: window the rows past a screenful. 200 runs x 24 metric columns were ~57k DOM nodes: every
+        // sort, poll and hover hit-test laid them all out. The table scrolls in its own container (the default host).
+        virtualize={runRows.length > 30 ? { overscan: 16 } : false}
         rowKey={(r) => r.key}
         loading={p.loading}
         refreshing={p.dimmed}

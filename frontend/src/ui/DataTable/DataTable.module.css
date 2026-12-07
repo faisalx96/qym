@@ -999,22 +999,40 @@
   border-top: 1px solid var(--border-default);
 }
 
+/* A skeleton cell (stress round): the highlight moves by transform on the compositor, never a background repaint. */
 .bone {
   display: inline-block;
+  position: relative;
+  overflow: hidden;
   height: 10px;
   min-width: 24px;
   border-radius: 3px;
-  background: linear-gradient(90deg, var(--bg-elevated) 0%, var(--bg-hover) 40%, var(--bg-elevated) 80%);
-  background-size: 200% 100%;
+  background: var(--bg-elevated);
+  vertical-align: middle;
+}
+.bone::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, var(--bg-hover) 50%, transparent 100%);
+  transform: translateX(-100%);
   animation: shimmer 1.4s linear infinite;
+  will-change: transform;
 }
 
 @keyframes shimmer {
   from {
-    background-position: 200% 0;
+    transform: translateX(-100%);
   }
   to {
-    background-position: -200% 0;
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bone::after {
+    animation: none;
+    opacity: 0;
   }
 }
 
@@ -1441,7 +1459,12 @@
   outline-offset: -2px;
 }
 
-/* Virtualization spacer rows carry the height of the rows that are not mounted. */
+/* Virtualization spacer rows carry the height of the rows that are not mounted. Hidden: they paint nothing, and a
+   spacer that grows or shrinks as the window moves is not a layout shift of the page (stress round). */
+.tbody .spacer {
+  visibility: hidden;
+}
+
 .tbody .spacer td {
   height: auto;
   padding: 0;

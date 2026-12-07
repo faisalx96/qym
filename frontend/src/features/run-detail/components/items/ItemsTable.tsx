@@ -313,7 +313,8 @@ export function ItemsTable({ items, page, onPage, onSort, sort, sectionRef }: It
           'data-status': rowStatus(ctx, it.row, selectedMetric).kind,
         })}
         rowClassName={(it) => (ui.highlight === it.row.item_id ? styles.highlight : undefined)}
-        virtualize={{ estimateRowHeight: 52, scrollParent: scroller, scrollPaddingStart: stickyOffset }}
+        // Stress round: about 1,250 px of rows past each edge, so a fast wheel or a scrollbar drag does not show blank rows
+        virtualize={{ estimateRowHeight: 52, overscan: 24, scrollParent: scroller, scrollPaddingStart: stickyOffset }}
         scrollToKey={ui.scrollTarget}
         onScrolledToKey={ui.clearScroll}
       >

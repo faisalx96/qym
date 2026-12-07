@@ -29,6 +29,8 @@ export interface RunViewApi {
   replaceView: (next: RunView, extra?: QueryUpdates) => void;
   setFilters: (patch: Partial<PageFilters> | ((prev: PageFilters) => Partial<PageFilters>)) => void;
   clearFilters: () => void;
+  /** The query string of the view alone (no item or trace params): equal keys, equal views. */
+  viewKey: string;
   /** Non-view params the page also owns. */
   itemParam: string | null;
   traceParam: string | null;
@@ -44,6 +46,9 @@ export function readPassParam(params: URLSearchParams): number | null {
   return Number.isFinite(n) && n >= 1 ? n : null;
 }
 
+/** Query params that address an item or a trace, not the view. */
+const NOT_VIEW = ['item', 'item_id', 'trace', 'trace_pass'];
+
 export function useRunView(model: RunModel): RunViewApi {
   const [params, setParams] = useSearchParams();
   const repeatAggregate = model.isRepeat && !model.viewPass;
@@ -57,7 +62,15 @@ export function useRunView(model: RunModel): RunViewApi {
     }),
     [model, repeatAggregate],
   );
-  const view = useMemo(() => readRunView(params, decodeCtx), [params, decodeCtx]);
+  // Stress round: ?item / ?trace change on every item open and close. They are not part of the view, so the view (and
+  // the ctx, defs and every tab model keyed on it) keeps its identity: opening an item re-rendered every tab before.
+  const viewKey = useMemo(() => {
+    const p = new URLSearchParams(params);
+    for (const k of NOT_VIEW) p.delete(k);
+    return p.toString();
+  }, [params]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on viewKey: params outside the view do not count
+  const view = useMemo(() => readRunView(params, decodeCtx), [viewKey, decodeCtx]);
   const selectedMetric = view.metric ?? model.defaultMetric;
   const ctx = useMemo<FilterContext>(
     () => ({ model, thresholds: effectiveThresholds(model, view), selectedMetric, repeatAggregate }),
@@ -136,6 +149,7 @@ export function useRunView(model: RunModel): RunViewApi {
       replaceView: write,
       setFilters,
       clearFilters,
+      viewKey,
       itemParam: params.get('item') ?? params.get('item_id'),
       traceParam: params.get('trace'),
       listParam: params.get('list'),
@@ -143,6 +157,6 @@ export function useRunView(model: RunModel): RunViewApi {
       setTraceParam: (id, pass) => setParam('trace', id, pass ?? null),
       tracePassParam: Number(params.get('trace_pass')) || null,
     }),
-    [view, ctx, defs, selectedMetric, setView, write, setFilters, clearFilters, params, setParam],
+    [view, ctx, defs, selectedMetric, setView, write, setFilters, clearFilters, viewKey, params, setParam],
   );
 }

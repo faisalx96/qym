@@ -2044,9 +2044,11 @@ function DataTableInner<R>({
                   </tr>
                 ))
               : [
-                  padTop > 0 ? spacer('top', padTop) : null,
+                  // Stress round: while windowed, both spacers stay mounted (0px when empty). A spacer that unmounted as
+                  // the window reached the top or the end moved its start point, which Chrome counts as a layout shift.
+                  virtual || padTop > 0 ? spacer('top', padTop) : null,
                   ...bodyRows,
-                  padBottom > 0 ? spacer('bottom', padBottom) : null,
+                  virtual || padBottom > 0 ? spacer('bottom', padBottom) : null,
                 ]}
         </tbody>
       </EnterContext.Provider>
