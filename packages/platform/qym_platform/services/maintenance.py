@@ -943,6 +943,108 @@ def _vacuum_analyze(ctx: JobContext) -> bool:
     return True
 
 
+# The tables that purging a deleted run empties (see services.retention).
+_RECLAIM_TABLES = [
+    "spans",
+    "run_events",
+    "run_item_pass_scores",
+    "run_item_scores",
+    "run_item_attempts",
+    "run_items",
+]
+
+
+def _leaf_relations(conn, table: str) -> List[str]:
+    """``table`` itself, or each leaf partition when it is partitioned."""
+    kind = conn.execute(
+        text(
+            "SELECT c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+            "WHERE c.relname = :t AND n.nspname = current_schema()"
+        ),
+        {"t": table},
+    ).scalar()
+    if kind != "p":
+        return [table]
+    return [
+        row[0]
+        for row in conn.execute(
+            text(
+                "SELECT c.relname FROM pg_partition_tree(to_regclass(:t)) t "
+                "JOIN pg_class c ON c.oid = t.relid WHERE t.isleaf ORDER BY c.relname"
+            ),
+            {"t": table},
+        )
+    ]
+
+
+@register(
+    "reclaim_space",
+    description=(
+        "VACUUM (FULL, ANALYZE) the given tables to give free space back to the disk. "
+        "Each table is locked while it is rewritten and needs free disk for a full copy. "
+        "Run in maintenance mode."
+    ),
+    params={
+        "tables": Param(
+            "tables",
+            list(_RECLAIM_TABLES),
+            "Tables to rewrite, one per step. A partitioned table is rewritten one partition per step.",
+        )
+    },
+)
+def _reclaim_space(ctx: JobContext) -> bool:
+    """Rewrite one table (or partition) per step with VACUUM FULL, logging bytes freed."""
+    if not ctx.is_postgres():
+        ctx.log("skipped: not PostgreSQL")
+        return True
+    if not ingest_settings_for_maintenance().maintenance_mode:
+        raise RuntimeError(
+            "Enable QYM_MAINTENANCE_MODE before reclaim_space: VACUUM FULL locks each table while it runs"
+        )
+    plan = ctx.progress.get("plan")
+    if plan is None:
+        tables = list(ctx.params.get("tables") or _RECLAIM_TABLES)
+        with ctx.engine.connect() as conn:
+            plan = [leaf for table in tables for leaf in _leaf_relations(conn, table)]
+        ctx.progress.update(
+            plan=plan,
+            done=[],
+            bytes_freed=0,
+            db_bytes_before=int(ctx.scalar("SELECT pg_database_size(current_database())") or 0),
+        )
+        ctx.log(f"{len(plan)} relations to rewrite: {', '.join(plan)}")
+        return not plan
+    done = list(ctx.progress.get("done") or [])
+    pending = [name for name in plan if name not in done]
+    if not pending:
+        return True
+    name = pending[0]
+    size_sql = "SELECT coalesce(pg_total_relation_size(to_regclass(:t)), 0)"
+    before = int(ctx.scalar(size_sql, t=name) or 0)
+    started = time.perf_counter()
+    with ctx.autocommit() as conn:
+        conn.execute(text(f"VACUUM (FULL, ANALYZE) {_quoted(ctx, name)}"))
+    after = int(ctx.scalar(size_sql, t=name) or 0)
+    freed = max(before - after, 0)
+    done.append(name)
+    ctx.progress["done"] = done
+    ctx.progress["bytes_freed"] = int(ctx.progress.get("bytes_freed") or 0) + freed
+    ctx.log(
+        f"rewrote {name} in {time.perf_counter() - started:.0f}s: "
+        f"{before / 2**20:,.1f} MiB -> {after / 2**20:,.1f} MiB"
+    )
+    ctx.progress["message"] = (
+        f"{len(done)}/{len(plan)} relations, {ctx.progress['bytes_freed'] / 2**20:,.1f} MiB freed"
+    )
+    if len(done) < len(plan):
+        return False
+    db_after = int(ctx.scalar("SELECT pg_database_size(current_database())") or 0)
+    ctx.log(
+        f"database {int(ctx.progress['db_bytes_before']) / 2**20:,.1f} MiB -> {db_after / 2**20:,.1f} MiB"
+    )
+    return True
+
+
 @register(
     "prune_dashboard_events",
     description="Delete already-published dashboard outbox rows older than N days.",

@@ -755,8 +755,6 @@ def test_live_rebuild_skips_a_busy_row_and_retries_without_an_error(
     and succeeds on a later tick. Any other failure is still logged as one."""
     import logging
 
-    from sqlalchemy.exc import OperationalError
-
     with Session(database) as db:
         run(db)
         item(db, "a")
@@ -771,14 +769,11 @@ def test_live_rebuild_skips_a_busy_row_and_retries_without_an_error(
     inner = service.refresh_live_summary
     busy = {"left": 1}
 
-    class Held(Exception):
-        pgcode = "55P03"
-
     def flaky(db, run_id, **kw):
-        assert kw.get("nowait") is True
+        assert kw.get("skip_locked") is True
         if busy["left"]:
             busy["left"] -= 1
-            raise OperationalError("select … for update nowait", {}, Held())
+            raise service.RowBusy("summary row held")
         return inner(db, run_id, **kw)
 
     monkeypatch.setattr(service, "refresh_live_summary", flaky)
@@ -823,19 +818,21 @@ def test_is_lock_busy_classifies_sqlstates():
     assert service.is_lock_busy(OperationalError("s", {}, Pg("55P03")))
     assert service.is_lock_busy(OperationalError("s", {}, Pg("40P01")))
     assert service.is_lock_busy(OperationalError("s", {}, Pg3("55P03")))
+    assert service.is_lock_busy(service.RowBusy("held"))
     assert not service.is_lock_busy(OperationalError("s", {}, Pg("23505")))
     assert not service.is_lock_busy(RuntimeError("55P03"))
 
 
 def test_live_rebuild_does_not_wait_for_a_held_summary_row_on_postgres(database):
     """PostgreSQL: with the summary row locked by another session the rebuild
-    returns at once (NOWAIT) instead of waiting for ``lock_timeout``.
+    returns at once (SKIP LOCKED, so no server ERROR is logged) instead of
+    waiting for ``lock_timeout``.
 
     The row is held only while the deferred rebuild runs: the partition step
     before it increments the same row with a plain UPDATE, which (by design)
     waits for the holder up to ``lock_timeout``."""
     if database.dialect.name != "postgresql":
-        pytest.skip("NOWAIT is a PostgreSQL feature")
+        pytest.skip("SKIP LOCKED is a PostgreSQL feature")
     import time as _time
 
     with Session(database) as db:

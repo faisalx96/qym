@@ -230,6 +230,15 @@ A component that tries to write anywhere else now fails loudly
   grace period resumes where it stopped. Deleted Runs shows "Purge paused while
   the project is archived" instead of a date. An archived project with runs in
   Trash therefore cannot be deleted until it is unarchived and they are purged.
+- Purging runs does not make the database smaller. PostgreSQL keeps the freed
+  rows as free space inside each table, and `VACUUM` (autovacuum or the
+  `vacuum_analyze` job) makes it reusable by new runs. To give the space back to
+  the disk, run the `reclaim_space` job: it runs `VACUUM (FULL, ANALYZE)` on each
+  table it is given (default: the tables a purge empties), one table or span
+  partition per step, and logs the size before and after. Each rewrite locks its
+  table and needs free disk for a full copy of it, so the job refuses to start
+  without `QYM_MAINTENANCE_MODE=1`. Dropping expired span partitions
+  (`run_retention`) frees disk at once and needs no rewrite.
 
 ## Migrations and large tables
 
@@ -460,8 +469,8 @@ WHERE k.revoked_at IS NULL AND (p.is_active IS NOT TRUE OR (m.id IS NULL AND u.r
    `alter_column_types` stays paused until space has been reclaimed. A failed job
    must be investigated and completed before relying on its schema change.
 3. Run `reclaim_run_events` to remove duplicate `span_completed` events in batches.
-   Ordinary VACUUM reuses dead space; a subsequent rewrite may be needed to return
-   that space to the filesystem.
+   Ordinary VACUUM reuses dead space; run `reclaim_space` (in maintenance mode)
+   to return that space to the filesystem.
 4. Start `alter_column_types` when there is enough free space for its largest table
    rewrite. If needed, finish span copy and legacy drop first to free space. Keep
    maintenance mode enabled while any table rewrite runs.

@@ -316,6 +316,56 @@ def test_reclaim_and_index_jobs_on_postgres(postgres_engine):
         assert "ix_run_events_run_type_seq" in names
 
 
+def test_reclaim_space_declares_the_purge_tables_and_skips_on_sqlite(sqlite_engine):
+    spec = maintenance.registry()["reclaim_space"]
+    assert spec["irreversible"] is False
+    assert spec["params"]["tables"]["default"] == [
+        "spans",
+        "run_events",
+        "run_item_pass_scores",
+        "run_item_scores",
+        "run_item_attempts",
+        "run_items",
+    ]
+    factory = _factory(sqlite_engine)
+    with factory() as db:
+        job = maintenance.enqueue(db, "reclaim_space", {"tables": ["run_events"]})
+        db.commit()
+        job_id = job.id
+    assert maintenance.MaintenanceWorker(factory, sqlite_engine).tick() == "succeeded"
+    with factory() as db:
+        assert "skipped: not PostgreSQL" in db.get(MaintenanceJob, job_id).log
+
+
+@pytest.mark.usefixtures("postgres_engine")
+def test_reclaim_space_needs_maintenance_mode_and_rewrites_each_partition(postgres_engine, monkeypatch):
+    factory = _factory(postgres_engine)
+    with factory() as db:
+        job = maintenance.enqueue(db, "reclaim_space", {"tables": ["run_events"]})
+        db.commit()
+        refused_id = job.id
+    monkeypatch.delenv("QYM_MAINTENANCE_MODE", raising=False)
+    worker = maintenance.MaintenanceWorker(factory, postgres_engine)
+    assert worker.tick() == "failed"
+    with factory() as db:
+        assert "QYM_MAINTENANCE_MODE" in (db.get(MaintenanceJob, refused_id).error or "")
+
+    monkeypatch.setenv("QYM_MAINTENANCE_MODE", "1")
+    with postgres_engine.connect() as conn:
+        span_leaves = maintenance._leaf_relations(conn, "spans")
+    with factory() as db:
+        job = maintenance.enqueue(db, "reclaim_space", {"tables": ["spans", "run_events"]})
+        db.commit()
+        job_id = job.id
+    assert worker.tick() == "succeeded"
+    with factory() as db:
+        row = db.get(MaintenanceJob, job_id)
+        assert row.progress["plan"] == span_leaves + ["run_events"]
+        assert row.progress["done"] == row.progress["plan"]
+        assert row.progress["bytes_freed"] >= 0
+        assert "rewrote run_events" in row.log and "database " in row.log
+
+
 def test_admin_overview_does_not_report_loops_stopped_in_an_http_only_process(sqlite_engine, monkeypatch):
     # QYM_WEB_WORKERS>1 runs the HTTP processes with QYM_ROLE=api and the loops
     # in one separate process: an HTTP process must not claim they "stopped".

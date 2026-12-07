@@ -159,9 +159,17 @@ def _bucket_keys(project, hour):
     )
 
 
-# PostgreSQL: a row lock that was not free under ``NOWAIT`` (55P03, also the
-# ``lock_timeout`` cancel) or a deadlock the server resolved against us (40P01).
+# PostgreSQL: a row lock that was not free (55P03, also the ``lock_timeout``
+# cancel) or a deadlock the server resolved against us (40P01).
 _LOCK_BUSY_CODES = frozenset({"55P03", "40P01"})
+
+
+class RowBusy(Exception):
+    """A row the live rebuild needs is held by another transaction.
+
+    Raised when ``FOR UPDATE SKIP LOCKED`` returns no row. Unlike ``NOWAIT``,
+    a skipped row is not a server error, so PostgreSQL writes nothing to its log.
+    """
 
 
 def is_lock_busy(exc: BaseException) -> bool:
@@ -170,6 +178,8 @@ def is_lock_busy(exc: BaseException) -> bool:
     Such a failure is not an error of ours: the work is retried on a later
     tick. psycopg2 exposes the SQLSTATE as ``pgcode``, psycopg 3 as ``sqlstate``.
     """
+    if isinstance(exc, RowBusy):
+        return True
     if not isinstance(exc, OperationalError):
         return False
     orig = getattr(exc, "orig", None)
@@ -177,22 +187,26 @@ def is_lock_busy(exc: BaseException) -> bool:
     return code in _LOCK_BUSY_CODES
 
 
-def _lock_buckets(db, project, hours, *, nowait=False):
+def _lock_buckets(db, project, hours, *, skip_locked=False):
     """Take shared bucket locks in one order, including timestamp corrections.
 
-    ``nowait`` (PostgreSQL) fails at once with 55P03 instead of waiting up to
-    ``lock_timeout`` when another transaction holds a bucket; SQLite ignores it.
+    ``skip_locked`` (PostgreSQL) raises ``RowBusy`` at once instead of waiting
+    up to ``lock_timeout`` when another transaction holds a bucket. It uses
+    ``SKIP LOCKED``, not ``NOWAIT``, so a busy bucket puts no ERROR in the
+    server log. SQLite ignores row locks.
     """
     for key in sorted({key for hour in hours for key in _bucket_keys(project, hour)}):
         identity = dict(
             zip(("project_key", "slice_key", "bucket_key", "granularity"), key)
         )
         _upsert_ignore(db, Bucket, identity, list(identity))
-        db.scalar(
+        locked = db.scalar(
             select(Bucket)
             .where(*(getattr(Bucket, k) == v for k, v in identity.items()))
-            .with_for_update(nowait=nowait)
+            .with_for_update(skip_locked=skip_locked)
         )
+        if skip_locked and locked is None:
+            raise RowBusy(f"dashboard bucket {key} is held by another transaction")
 
 
 def _apply_numbers(db, model, identity, delta, version):
@@ -2172,7 +2186,7 @@ def process_partition(
     return len(accepted)
 
 
-def refresh_live_summary(db, run_id, *, nowait=False):
+def refresh_live_summary(db, run_id, *, skip_locked=False):
     """Rebuild a live run's summary without the partition lock.
 
     Runs in its own short transaction after ``process_partition`` committed
@@ -2183,9 +2197,11 @@ def refresh_live_summary(db, run_id, *, nowait=False):
     deleted run is skipped: its final publication belongs to the partition
     transaction. Returns whether a summary was rebuilt.
 
-    With ``nowait`` (PostgreSQL) a bucket or summary row held by another
-    transaction raises at once (``is_lock_busy``) instead of stalling the
-    worker for ``lock_timeout``; the caller keeps the rebuild pending.
+    With ``skip_locked`` (PostgreSQL) a bucket or summary row held by another
+    transaction raises ``RowBusy`` at once instead of stalling the worker for
+    ``lock_timeout``; the caller keeps the rebuild pending. ``SKIP LOCKED`` is
+    used rather than ``NOWAIT`` because each NOWAIT miss is a server ERROR
+    (55P03) that PostgreSQL logs with its statement, every refresh interval.
     """
     from qym_platform.db.models import Run
 
@@ -2201,13 +2217,17 @@ def refresh_live_summary(db, run_id, *, nowait=False):
     hours = {_hour(run.started_at or run.created_at)}
     if dimension is not None:
         hours.add(_hour(dimension.timestamp))
-    _lock_buckets(db, partition.project_key, hours, nowait=nowait)
-    db.execute(
+    _lock_buckets(db, partition.project_key, hours, skip_locked=skip_locked)
+    summary = db.execute(
         select(Summary)
         .where(Summary.run_key == run_id)
-        .with_for_update(nowait=nowait)
+        .with_for_update(skip_locked=skip_locked)
         .execution_options(populate_existing=True)
     ).scalar_one_or_none()
+    if skip_locked and summary is None:
+        # It existed above, so it is held (or was deleted meanwhile: the next
+        # tick finds no summary and drops the rebuild).
+        raise RowBusy(f"dashboard summary of run {run_id} is held by another transaction")
     run = db.get(Run, run_id, populate_existing=True)
     if (
         run is None
@@ -3164,7 +3184,7 @@ class DashboardSummaryWorker:
             try:
                 with self.session_factory() as db:
                     db.info["dashboard_projection_worker"] = True
-                    rebuilt = refresh_live_summary(db, run_id, nowait=True)
+                    rebuilt = refresh_live_summary(db, run_id, skip_locked=True)
                     db.commit()
                 if rebuilt:
                     self._store_step_latency(run_id)
