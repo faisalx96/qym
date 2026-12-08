@@ -10,6 +10,8 @@ export const KEYS = {
   runsPageSize: 'qym:runs:page-size',
   textMode: 'qym.textMode',
   singleKeyShortcuts: 'qym:single-key-shortcuts',
+  /** 'light' or 'dark' (lib/theme.ts); index.html reads the same key before the first paint. */
+  theme: 'qym:theme',
 } as const;
 
 export function readLocal(key: string): string | null {

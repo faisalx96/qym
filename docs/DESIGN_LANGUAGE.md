@@ -180,11 +180,34 @@ Enforced by `npm run test:design` (vitest), ESLint (TSX rules) and Stylelint.
 7. **No hardcoded colours.** Hex and `white` are rejected for `color` and
    `background` in CSS (Stylelint) and in TSX `style` props (ESLint). Use
    `var(--…)`.
-8. **Surfaces are always themed.** The app is dark only and `:root` declares
-   `color-scheme: dark` (also set in `index.html`), so anything the browser
-   draws itself (form controls, `<dialog>`, scrollbars, native popups) comes up
-   dark even before a stylesheet has loaded. No stylesheet paints a surface in
-   raw `#fff`/`white`; use `var(--bg-*)`.
+8. **Surfaces are always themed.** The app is dark by default: `:root`
+   declares `color-scheme: dark` (also set in `index.html`), so anything the
+   browser draws itself (form controls, `<dialog>`, scrollbars, native popups)
+   comes up dark even before a stylesheet has loaded. No stylesheet paints a
+   surface in raw `#fff`/`white`; use `var(--bg-*)`.
+   **Light theme.** The sun/moon button in the top bar (and "Switch to light
+   theme" in the command palette) sets `data-theme="light"` on `<html>` through
+   `lib/theme.ts`; the choice is kept in `localStorage['qym:theme']` and an
+   inline script in `index.html` applies it before first paint. The light
+   palette is one block in `tokens.css`, `:root[data-theme='light']`, which
+   re-values every colour token and nothing else; no other file may branch on
+   the theme. Roles keep their meaning in both themes: void is the page ground,
+   surface the card, elevated the fill of chips, tags, inputs, table heads and
+   resting buttons and must stay visibly distinct from void and surface. A card
+   inside a panel body paints `--inset-bg` / `--inset-edge` (dark: elevated, no
+   outline; light: near-white with a hairline) and a small number box inside a
+   card paints `--stat-bg`, so light pages never stack grey blocks. Every hue
+   read as text clears 4.5:1 on `--bg-surface`; a mark (bar, dot, line, legend
+   key) paints the `--score-N-fill` / `--chart-N-fill` twin, or `--tone-fill`
+   under a band or series, which light makes brighter (about 3:1, as a mark
+   needs). `tones.css` derives the light `--tone-text` by lowering the tone's
+   OKLCH lightness with its chroma kept, so a tinted pill stays AA on its own
+   wash without greying. Accent text on an accent wash (a selected segment,
+   an active filter, the accent button) uses `--accent-ink`, and text printed
+   on a solid score fill uses `--text-on-fill`; both equal the dark values in
+   dark and keep 4.5:1 in light. `contrast.spec.ts` runs axe in both themes.
+   Check new UI in both themes.
+   The SDK viewer and the exported HTML report stay dark.
 9. **The shared scale is defined once.** Only `tokens.css` declares
    `--font-*`, `--text-*`, `--bg-*` and `--control-height`.
 10. **Features compose primitives.** Feature CSS does not restyle a primitive

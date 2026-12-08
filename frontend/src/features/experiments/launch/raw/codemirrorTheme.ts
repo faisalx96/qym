@@ -1,18 +1,13 @@
 /**
- * CodeMirror theme built from the app's CSS variables, so it follows the tokens (and any future
- * light palette) instead of carrying colours of its own. Lines choose their own direction
- * (`perLineTextDirection`) because documents mix Arabic and English text.
+ * CodeMirror theme built from the app's CSS variables, so it follows the tokens (dark or light
+ * palette) instead of carrying colours of its own; `dark` is CodeMirror's own flag for its
+ * defaults. Lines choose their own direction (`perLineTextDirection`) because documents mix
+ * Arabic and English text.
  */
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import type { Extension } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { tags as t } from '@lezer/highlight';
-
-export function isDarkScheme(): boolean {
-  if (typeof document === 'undefined') return true;
-  const scheme = getComputedStyle(document.documentElement).colorScheme || '';
-  return !scheme.includes('light') || scheme.includes('dark');
-}
 
 export function qymTheme(dark: boolean): Extension {
   const theme = EditorView.theme(

@@ -318,7 +318,7 @@
 
 .rateLine polyline {
   fill: none;
-  stroke: var(--chart-1);
+  stroke: var(--chart-1-fill);
   stroke-width: 2;
   stroke-linejoin: round;
   stroke-linecap: round;
@@ -340,7 +340,7 @@
   block-size: var(--space-sm);
   border: 2px solid var(--bg-surface);
   border-radius: 50%;
-  background: var(--chart-1);
+  background: var(--chart-1-fill);
   transform: translate(-50%, -50%);
 }
 

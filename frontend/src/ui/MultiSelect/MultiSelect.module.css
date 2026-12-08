@@ -291,7 +291,7 @@
   color: var(--text-primary);
 }
 .trigger[data-variant='bar'][data-active] .triggerLabel {
-  color: var(--accent-primary);
+  color: var(--accent-ink);
   font-weight: 600;
 }
 .trigger[data-variant='bar'][data-hovered] {

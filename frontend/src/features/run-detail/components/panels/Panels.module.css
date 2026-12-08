@@ -260,7 +260,7 @@
 
 .ringFill {
   fill: none;
-  stroke: var(--tone, var(--text-muted));
+  stroke: var(--tone-fill, var(--tone, var(--text-muted)));
   stroke-width: 4;
   stroke-linecap: round;
 }

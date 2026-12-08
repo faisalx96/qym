@@ -7,7 +7,8 @@ import { json, jsonParseLinter } from '@codemirror/lang-json';
 import { linter, lintGutter } from '@codemirror/lint';
 import { EditorView } from '@codemirror/view';
 import CodeMirror, { type ReactCodeMirrorRef } from '@uiw/react-codemirror';
-import { isDarkScheme, qymTheme } from './codemirrorTheme';
+import { useTheme } from '@/lib/theme';
+import { qymTheme } from './codemirrorTheme';
 
 export interface EditorHandle {
   focus: () => void;
@@ -33,6 +34,8 @@ const CodeMirrorEditor = forwardRef<EditorHandle, CodeMirrorEditorProps>(functio
     onReady?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on mount
   }, []);
+  // The editor's own dark/light flag (selection and cursor defaults) follows the app theme.
+  const theme = useTheme();
   const extensions = useMemo(
     () => [
       json(),
@@ -40,9 +43,9 @@ const CodeMirrorEditor = forwardRef<EditorHandle, CodeMirrorEditorProps>(functio
       EditorView.lineWrapping,
       EditorView.perLineTextDirection.of(true),
       EditorView.contentAttributes.of({ 'aria-label': label, spellcheck: 'false' }),
-      qymTheme(isDarkScheme()),
+      qymTheme(theme === 'dark'),
     ],
-    [label, lint],
+    [label, lint, theme],
   );
   return (
     <CodeMirror
