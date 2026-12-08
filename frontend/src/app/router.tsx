@@ -14,6 +14,7 @@ import { AdminGuard } from '@/features/admin/AdminGuard';
 import { DocsRedirect } from '@/features/docs/DocsRedirect';
 import { RunsPage } from '@/features/runs-list';
 import { RunAnalyzerRedirect } from '@/features/analyzer/RunAnalyzerRedirect';
+import { RunSkeleton } from '@/features/run-detail/components/RunSkeleton';
 import { lazyPage } from './lazyPage';
 import { loadRunDetailPage, runRouteLoader } from './prefetch';
 
@@ -27,7 +28,7 @@ const ProjectSettingsPage = lazyPage(
 );
 const OverviewPage = lazyPage(() => import('@/features/runs-list/OverviewPage'), 'OverviewPage');
 const ChartsPage = lazyPage(() => import('@/features/runs-list/ChartsPage'), 'ChartsPage');
-const RunDetailPage = lazyPage(loadRunDetailPage, 'RunDetailPage');
+const RunDetailPage = lazyPage(loadRunDetailPage, 'RunDetailPage', <RunSkeleton />);
 const ComparePage = lazyPage(() => import('@/features/compare/ComparePage'), 'ComparePage');
 const AnalyzerPage = lazyPage(() => import('@/features/analyzer/AnalyzerPage'), 'AnalyzerPage');
 const DatasetsRoutes = lazyPage(() => import('@/features/datasets/DatasetsRoutes'), 'DatasetsRoutes');

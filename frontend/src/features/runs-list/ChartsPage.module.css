@@ -153,3 +153,20 @@
   align-items: center;
   gap: var(--space-xs);
 }
+
+/* The dataset tab row of a task card while the overview loads (same height as the dense Tabs list). */
+.tabsBone {
+  display: flex;
+  align-items: center;
+  gap: var(--space-lg);
+  min-height: 30px;
+  padding: 0 var(--space-md);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+/* The scatter plot while its runs load: the plot's own size, `clamp(220px, width / 1.78, 320px)` plus the x-axis label. */
+.scatterBone {
+  aspect-ratio: 1.78;
+  min-height: 220px;
+  max-height: 320px;
+}

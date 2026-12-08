@@ -135,3 +135,67 @@
     opacity: 1;
   }
 }
+
+/*
+ * Bone (skeleton redesign): a placeholder inside the real layout. Inline bones sit in the line box of the text they
+ * stand in for (a title bone is as tall as the title line); block bones take an explicit height. A bone is invisible for
+ * the first 300 ms of a loading episode (--bone-delay, shared by every bone on screen, so a hand-off from the route
+ * skeleton to the page's own skeleton never blinks) and then fades in.
+ */
+.b {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--bg-elevated);
+  border-radius: 3px;
+  animation: skeletonReveal 120ms ease-out var(--bone-delay, 300ms) both;
+}
+
+.b::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, var(--bg-hover) 50%, transparent 100%);
+  transform: translateX(-100%);
+  animation: shimmer 1.4s linear infinite;
+  will-change: transform;
+}
+
+.b[data-inline] {
+  display: inline-block;
+  height: 0.72em;
+  max-width: 100%;
+  vertical-align: -0.06em;
+}
+
+.b[data-block] {
+  display: block;
+  max-width: 100%;
+}
+
+.b[data-round] {
+  border-radius: var(--radius-pill);
+}
+
+.b[data-card] {
+  border-radius: var(--radius-md);
+}
+
+/* A bone that stands in for a control (select, button, search) keeps the control's box. */
+.b[data-control] {
+  display: inline-block;
+  height: var(--control-height);
+  border-radius: var(--control-radius);
+  vertical-align: middle;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .b::after {
+    animation: none;
+    opacity: 0;
+  }
+}
+
+.frame {
+  display: contents;
+}

@@ -3,18 +3,8 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTestEnvironment } from '@/api/evalEnvironments';
 import { errorMessage, useEvalEnvironments, type EvalEnvironment } from '@/api/evalCommon';
-import { useDelayedPending } from '@/lib/pending';
-import {
-  DataTable,
-  EmptyState,
-  ErrorState,
-  Icon,
-  Skeleton,
-  Tag,
-  useToast,
-  type Column,
-  type RowAction,
-} from '@/ui';
+import { EnvironmentsTableSkeleton } from '@/features/shell/skeletons/pages';
+import { DataTable, EmptyState, ErrorState, Icon, Tag, useToast, type Column, type RowAction } from '@/ui';
 import { titleCase } from '@/features/experiments/lib/format';
 import { DefaultPresetTag, HealthCell, SchemaCell, SlotsStatusTag } from './cells';
 import styles from './EnvironmentsTable.module.css';
@@ -39,7 +29,6 @@ export function EnvironmentsList({
   storageKey,
 }: EnvironmentsListProps) {
   const list = useEvalEnvironments(projectId);
-  const showSkeleton = useDelayedPending(list.isPending);
   const test = useTestEnvironment(projectId);
   const toast = useToast();
   const [testingId, setTestingId] = useState<string | null>(null);
@@ -63,8 +52,7 @@ export function EnvironmentsList({
     return (
       <ErrorState error={list.error} title="Couldn’t load environments" onRetry={() => void list.refetch()} />
     );
-  if (list.isPending)
-    return showSkeleton ? <Skeleton kind="table" rows={4} label="Loading environments" /> : null;
+  if (list.isPending) return <EnvironmentsTableSkeleton />;
 
   const envs = list.data;
   if (!envs.length) {

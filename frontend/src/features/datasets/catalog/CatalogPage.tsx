@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDatasetCatalog, type Dataset } from '@/api/datasets';
-import { useDelayedPending } from '@/lib/pending';
+import { DatasetGridSkeleton } from '@/features/shell/skeletons/pages';
 import { useSearchParamsState } from '@/lib/url-state';
 import { useDocumentTitle, useProjectContext } from '@/features/shell';
 import { constrained } from '@/features/shell/layout';
@@ -24,7 +24,6 @@ import {
   RelativeTime,
   SearchField,
   Select,
-  Skeleton,
   Text,
   Card,
   Flag,
@@ -54,7 +53,6 @@ export function CatalogPage() {
   const { params, replaceUrlQuery } = useSearchParamsState();
   useDocumentTitle(`${project.name} · Datasets`);
   const query = useDatasetCatalog(slug);
-  const showSkeleton = useDelayedPending(query.isPending);
   const [search, setSearch] = useState(params.get('q') ?? '');
   const sortRaw = params.get('sort') ?? 'updated_desc';
   const sort = (CATALOG_SORTS.some((s) => s.key === sortRaw) ? sortRaw : 'updated_desc') as CatalogSort;
@@ -84,8 +82,9 @@ export function CatalogPage() {
       }
       actions={
         <>
-          {/* A card grid: sort and search sit in the header row, just before the primary action (cv4 F15, D6). */}
-          {datasets.length ? (
+          {/* A card grid: sort and search sit in the header row, just before the primary action (cv4 F15, D6).
+              Shown while the list loads too, so the header does not change width when the cards arrive. */}
+          {datasets.length || query.isPending ? (
             <>
               <Select
                 label="Sort"
@@ -142,8 +141,8 @@ export function CatalogPage() {
   return (
     <div className={constrained} data-datasets-catalog>
       {header}
-      {showSkeleton ? (
-        <Skeleton kind="cards" count={6} label="Loading datasets" />
+      {query.isPending ? (
+        <DatasetGridSkeleton />
       ) : query.isError ? (
         <ErrorState error={query.error} title="Couldn’t load datasets" onRetry={() => void query.refetch()} />
       ) : query.data && datasets.length === 0 ? (

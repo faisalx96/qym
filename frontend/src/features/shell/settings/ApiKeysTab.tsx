@@ -11,7 +11,7 @@ import {
 } from '@/api/projectSettings';
 import type { ApiKey, DatasetReadToken } from '@/api/types';
 import { ApiError } from '@/lib/http';
-import { useDelayedPending, useSubmitLock } from '@/lib/pending';
+import { useSubmitLock } from '@/lib/pending';
 import {
   Button,
   Card,
@@ -22,7 +22,6 @@ import {
   ErrorState,
   Flag,
   RelativeTime,
-  Skeleton,
   Stack,
   Tag,
   Text,
@@ -86,7 +85,6 @@ function KeysCard({
 }) {
   const { me } = useAuth();
   const keys = useApiKeys(projectId);
-  const showSkeleton = useDelayedPending(keys.isPending);
   const create = useCreateApiKey(projectId);
   const lock = useSubmitLock();
   const revoke = useRevokeApiKey(projectId);
@@ -229,13 +227,6 @@ function KeysCard({
             onRetry={() => keys.refetch()}
             compact
           />
-        ) : keys.isPending ? (
-          showSkeleton ? (
-            <>
-              <Skeleton kind="table" rows={2} />
-              <Skeleton kind="rows" rows={1} rowHeight={34} />
-            </>
-          ) : null
         ) : (
           <>
             <DataTable<ApiKey>
@@ -244,6 +235,8 @@ function KeysCard({
               aria-label="API keys"
               columns={columns}
               rows={own}
+              loading={keys.isPending}
+              skeletonRows={2}
               rowKey={(k) => k.id}
               storageKey="settings-api-keys"
               empty="No API keys yet"
@@ -450,7 +443,7 @@ function ReadTokensCard({ projectId, readOnly }: { projectId: string; readOnly: 
             onRetry={() => tokens.refetch()}
             compact
           />
-        ) : tokens.isPending ? null : (
+        ) : (
           <>
             <DataTable<DatasetReadToken>
               density="regular"
@@ -458,6 +451,8 @@ function ReadTokensCard({ projectId, readOnly }: { projectId: string; readOnly: 
               aria-label="Dataset read tokens"
               columns={columns}
               rows={own}
+              loading={tokens.isPending}
+              skeletonRows={2}
               rowKey={(t) => t.id}
               empty="No read tokens"
             />

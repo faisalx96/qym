@@ -10,7 +10,7 @@ import {
 } from '@/api/projectSettings';
 import type { Member, MemberCandidate, RemovalPreview } from '@/api/types';
 import { ApiError, actionErrorMessage } from '@/lib/http';
-import { useDelayedPending, useSubmitLock } from '@/lib/pending';
+import { useSubmitLock } from '@/lib/pending';
 import {
   Button,
   Icon,
@@ -19,7 +19,6 @@ import {
   ErrorState,
   SearchField,
   Select,
-  Skeleton,
   Stack,
   Tag,
   Text,
@@ -50,7 +49,6 @@ export function MembersTab() {
   const { project, readOnly, canManage } = useProjectContext();
   const { me } = useAuth();
   const members = useMembers(project.id);
-  const showSkeleton = useDelayedPending(members.isPending);
   const toast = useToast();
   const updateRole = useUpdateMemberRole(project.id);
   const removeMember = useRemoveMember(project.id);
@@ -196,17 +194,15 @@ export function MembersTab() {
           onRetry={() => members.refetch()}
           compact
         />
-      ) : members.isPending ? (
-        showSkeleton ? (
-          <Skeleton kind="table" rows={3} />
-        ) : null
       ) : (
         <DataTable<Member>
           density="regular"
           rowActions={rowActions}
           aria-label="Members"
           columns={columns}
-          rows={members.data}
+          rows={members.data ?? []}
+          loading={members.isPending}
+          skeletonRows={3}
           rowKey={(m) => m.user_id}
           storageKey="settings-members"
           empty="No members yet"

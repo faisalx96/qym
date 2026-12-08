@@ -1,14 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useProject } from '@/api/projects';
+import type { Me } from '@/api/types';
 import { Icon, IconButton, Kbd } from '@/ui';
 import { toggleTheme, useTheme } from '@/lib/theme';
 import { useAuth } from './AuthContext';
 import { useContentScrollRestoration, useSidebarCollapsed } from './hooks';
 import { Breadcrumbs } from './chrome/Breadcrumbs';
-import { UserMenu } from './chrome/UserMenu';
+import { UserMenu, UserMenuSkeleton } from './chrome/UserMenu';
 import { CommandPalette } from './chrome/CommandPalette';
-import { ProjectSwitcher } from './chrome/ProjectSwitcher';
+import { ProjectSwitcher, ProjectSwitcherSkeleton } from './chrome/ProjectSwitcher';
 import {
   GLOBAL_NAV,
   HELP_NAV,
@@ -38,11 +39,26 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
  */
 export function AppShell() {
   const { me } = useAuth();
+  return <ShellView me={me} />;
+}
+
+/**
+ * The shell while the user loads (skeleton redesign): the same sidebar, topbar and content box as the loaded shell, with
+ * the nav it already knows from the URL, bones for the user and the project name, and the page skeleton inside.
+ */
+export function ShellSkeleton({ children }: { children: ReactNode }) {
+  return <ShellView me={null}>{children}</ShellView>;
+}
+
+function ShellView({ me, children }: { me: Me | null; children?: ReactNode }) {
   const location = useLocation();
   const route = parseRoute(location.pathname);
   // C044: the shell names a project only when the URL has one (a legacy /run/:id link redirects into its project).
   const contextSlug = route.projectSlug;
-  const project = useProject(contextSlug ?? undefined, me).data ?? null;
+  const projectQ = useProject(me ? (contextSlug ?? undefined) : undefined, me ?? undefined);
+  const project = projectQ.data ?? null;
+  // The URL names a project that has not arrived: its nav and switcher render from the slug, so nothing moves later.
+  const projectPending = Boolean(contextSlug) && !project && (!me || projectQ.isPending);
   const [collapsed, toggleCollapsed, narrow] = useSidebarCollapsed();
   const [overlayOpen, setOverlayOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -103,13 +119,18 @@ export function AppShell() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  // The URL's project, loaded or pending: its nav renders from the slug, so nothing moves when it arrives.
+  const navSlug = project?.slug ?? (projectPending ? contextSlug : null);
   // An archived project hides the pages that exist to change things; a group left empty goes too.
-  const projectGroups: NavGroup[] = project
-    ? projectNavGroups(project.slug)
-        .map((g) => ({ ...g, items: g.items.filter((i) => project.is_active || !i.hiddenWhenArchived) }))
+  const projectGroups: NavGroup[] = navSlug
+    ? projectNavGroups(navSlug)
+        .map((g) => ({
+          ...g,
+          items: g.items.filter((i) => !project || project.is_active || !i.hiddenWhenArchived),
+        }))
         .filter((g) => g.items.length > 0)
     : [];
-  const bottomItems: NavItem[] = project ? [projectSettingsNav(project.slug), ...HELP_NAV] : HELP_NAV;
+  const bottomItems: NavItem[] = navSlug ? [projectSettingsNav(navSlug), ...HELP_NAV] : HELP_NAV;
 
   return (
     <div
@@ -137,7 +158,7 @@ export function AppShell() {
         className={styles.sidebar}
         aria-label="Sidebar"
         data-sidebar
-        data-user-role={me.role}
+        data-user-role={me?.role}
       >
         <div className={styles.sidebarTop}>
           <Link to="/" className={styles.brand} title="Projects">
@@ -146,7 +167,7 @@ export function AppShell() {
           </Link>
         </div>
         <div className={styles.sidebarScroll}>
-          {project ? (
+          {navSlug ? (
             <>
               <div className={styles.projectHead}>
                 {!sidebarCollapsed ? (
@@ -155,7 +176,11 @@ export function AppShell() {
                     <span>All projects</span>
                   </Link>
                 ) : null}
-                <ProjectSwitcher current={project} variant={sidebarCollapsed ? 'rail' : 'sidebar'} />
+                {project ? (
+                  <ProjectSwitcher current={project} variant={sidebarCollapsed ? 'rail' : 'sidebar'} />
+                ) : (
+                  <ProjectSwitcherSkeleton slug={navSlug} variant={sidebarCollapsed ? 'rail' : 'sidebar'} />
+                )}
               </div>
               {projectGroups.map((g) => (
                 <NavSection
@@ -179,7 +204,7 @@ export function AppShell() {
           )}
           <div className={styles.sidebarBottom}>
             <NavSection
-              label={project ? 'Project settings and help' : 'Help'}
+              label={navSlug ? 'Project settings and help' : 'Help'}
               items={bottomItems}
               page={route.page}
               collapsed={sidebarCollapsed}
@@ -187,7 +212,11 @@ export function AppShell() {
           </div>
         </div>
         <div className={styles.sidebarFooter}>
-          <UserMenu compact={sidebarCollapsed} placement="top start" />
+          {me ? (
+            <UserMenu compact={sidebarCollapsed} placement="top start" />
+          ) : (
+            <UserMenuSkeleton compact={sidebarCollapsed} />
+          )}
         </div>
       </aside>
 
@@ -202,7 +231,7 @@ export function AppShell() {
             onPress={() => (narrow ? setOverlayOpen((o) => !o) : toggleCollapsed())}
             data-sidebar-toggle
           />
-          <Breadcrumbs route={route} project={project} />
+          <Breadcrumbs route={route} project={project} projectPending={projectPending} />
           <div className={styles.topbarEnd}>
             <IconButton
               label={theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'}
@@ -224,13 +253,18 @@ export function AppShell() {
           </div>
         </header>
         <div ref={setSubbar} className={styles.subbar} data-shell-subbar />
-        <main ref={contentRef} id="shell-content" className={styles.content} tabIndex={-1} data-shell-content>
-          <ShellSubbarContext.Provider value={subbar}>
-            <Outlet />
-          </ShellSubbarContext.Provider>
+        <main
+          ref={contentRef}
+          id="shell-content"
+          className={styles.content}
+          tabIndex={-1}
+          data-shell-content
+          data-shell-pending={me ? undefined : ''}
+        >
+          <ShellSubbarContext.Provider value={subbar}>{children ?? <Outlet />}</ShellSubbarContext.Provider>
         </main>
       </div>
-      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} project={project} />
+      {me ? <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} project={project} /> : null}
     </div>
   );
 }

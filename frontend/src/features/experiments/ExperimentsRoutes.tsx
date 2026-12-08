@@ -6,7 +6,7 @@
 import { lazy, Suspense } from 'react';
 import { Navigate, useLocation, useParams } from 'react-router-dom';
 import { useProjectContext } from '@/features/shell';
-import { Skeleton } from '@/ui';
+import { RouteSkeleton } from '@/features/shell/skeletons/RouteSkeleton';
 import { loadExperimentDetailPage, loadLaunchPage } from './lazy';
 import { environmentPath, environmentsPath, experimentPath, launchPath } from './paths';
 import { ExperimentsPage } from './list/ExperimentsPage';
@@ -16,7 +16,8 @@ const LaunchPage = lazy(() => loadLaunchPage().then((m) => ({ default: m.LaunchP
 const ExperimentDetailPage = lazy(() =>
   loadExperimentDetailPage().then((m) => ({ default: m.ExperimentDetailPage })),
 );
-const loading = <Skeleton kind="lines" rows={6} label="Loading page" />;
+// The chunk loads behind the page's own frame (skeleton redesign), not generic lines.
+const loading = <RouteSkeleton />;
 
 export function ExperimentsIndexRoute() {
   const { slug } = useProjectContext();

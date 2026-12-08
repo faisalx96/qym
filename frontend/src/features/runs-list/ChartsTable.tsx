@@ -81,6 +81,10 @@ export interface ChartsTableProps {
   statsBusy: boolean;
   /** False when the card has no metric with a declared direction (pass rates unavailable). */
   statsAvailable: boolean;
+  /** The rows are still loading: the real header and toolbar render, with bone rows in the body. */
+  loading?: boolean;
+  /** How many bone rows to show while loading (the run count the overview already knows). */
+  skeletonRows?: number;
 }
 
 function Series({ modelKey, muted, children }: { modelKey: string; muted?: boolean; children: ReactNode }) {
@@ -398,10 +402,14 @@ export function ChartsTable(p: ChartsTableProps) {
         groupBand={false}
         columns={columns}
         rows={rows}
+        loading={p.loading}
+        skeletonRows={p.skeletonRows}
         rowKey={(row) => row.id}
         sort={{ key: p.sort.key, direction: p.sort.dir }}
         onSortChange={(s) => s && p.onSort(s.key, s.direction)}
-        onRowOpen={(row) => (row.kind === 'group' ? toggle(row.g.id) : navigate(runPath(slug, row.run.run_id)))}
+        onRowOpen={(row) =>
+          row.kind === 'group' ? toggle(row.g.id) : navigate(runPath(slug, row.run.run_id))
+        }
         empty={`No runs for ${p.dataset} match the current filters`}
         rowProps={(row) =>
           row.kind === 'group'

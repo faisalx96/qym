@@ -15,7 +15,7 @@ import {
   type DatasetVersion,
 } from '@/api/datasets';
 import { ApiError } from '@/lib/http';
-import { useDelayedPending } from '@/lib/pending';
+import { DatasetItemSkeleton } from '@/features/shell/skeletons/pages';
 import { useItemCrumbLabel } from '@/lib/crumb-label';
 import { fullWidth } from '@/features/shell/layout';
 import {
@@ -26,7 +26,6 @@ import {
   Icon,
   LinkButton,
   PageHeader,
-  Skeleton,
   TabPanel,
   Tabs,
   Tag,
@@ -85,7 +84,6 @@ export function ItemPage({ slug, dataset, versions, version, itemId, readOnly }:
     visible && Boolean(itemQuery.data),
   );
   const del = useDeleteItem(slug, dataset.slug, version.version);
-  const showSkeleton = useDelayedPending(itemQuery.isPending && visible);
   const [draftOpen, setDraftOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [disableOpen, setDisableOpen] = useState(false);
@@ -171,12 +169,7 @@ export function ItemPage({ slug, dataset, versions, version, itemId, readOnly }:
       </div>
     );
   }
-  if (showSkeleton && !item)
-    return (
-      <div className={fullWidth}>
-        <Skeleton kind="lines" rows={6} label="Loading item" />
-      </div>
-    );
+  if (itemQuery.isPending && visible && !item) return <DatasetItemSkeleton />;
   if (itemQuery.isError) {
     return (
       <div className={fullWidth}>

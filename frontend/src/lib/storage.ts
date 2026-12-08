@@ -2,12 +2,18 @@
 export const KEYS = {
   sidebarCollapsed: 'qym:sidebar-collapsed',
   lastProjectSlug: 'qym:last-project-slug',
+  /** The signed-in user's id, so a reload's skeleton can read that user's saved table layouts before /me answers. */
+  lastUserId: 'qym:last-user-id',
+  /** What the last /me looked like ({projects, admin}): the cold-load skeleton draws that many cards and tabs. */
+  lastShape: 'qym:last-shape',
   me: 'qym:me',
   dataTableWidths: (storageKey: string) => `qym:data-table:widths:${storageKey}`,
   /** DataTable v2: widths, hidden, pins, order, density, collapsed groups; `scope` (the user id) separates layouts. */
   dataTableState: (storageKey: string, scope?: string) =>
     scope ? `qym:data-table:v2:${storageKey}:${scope}` : `qym:data-table:v2:${storageKey}`,
   runsPageSize: 'qym:runs:page-size',
+  /** The score and context columns the runs table last loaded with, per project: its skeleton draws the same columns. */
+  runsLastColumns: (slug: string) => `qym:runs:last-columns:${slug}`,
   textMode: 'qym.textMode',
   singleKeyShortcuts: 'qym:single-key-shortcuts',
   /** 'light' or 'dark' (lib/theme.ts); index.html reads the same key before the first paint. */

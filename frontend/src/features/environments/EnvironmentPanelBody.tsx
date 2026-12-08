@@ -5,7 +5,6 @@
  */
 import { useState } from 'react';
 import { useEvalEnvironment } from '@/api/evalEnvironments';
-import { useDelayedPending } from '@/lib/pending';
 import { useProjectContext } from '@/features/shell';
 import { environmentsPath } from '@/features/experiments/paths';
 import { ErrorState, Skeleton } from '@/ui';
@@ -22,7 +21,6 @@ export interface EnvironmentPanelBodyProps {
 export function EnvironmentPanelBody({ environmentId, onDeleted }: EnvironmentPanelBodyProps) {
   const { project, slug, canManage, readOnly } = useProjectContext();
   const query = useEvalEnvironment(project.id, environmentId);
-  const showSkeleton = useDelayedPending(query.isPending);
   const [slotsOpen, setSlotsOpen] = useState(false);
   const canEdit = canManage && !readOnly;
 
@@ -38,8 +36,7 @@ export function EnvironmentPanelBody({ environmentId, onDeleted }: EnvironmentPa
       />
     );
   }
-  if (query.isPending)
-    return showSkeleton ? <Skeleton kind="cards" count={3} label="Loading environment" /> : null;
+  if (query.isPending) return <Skeleton kind="cards" count={3} label="Loading environment" reserve />;
 
   const env = query.data;
   return (

@@ -16,6 +16,7 @@ import {
   type ConnectionErrors,
 } from '@/features/shell/settings/ConnectionFields';
 import { SaveFooter } from '@/features/shell/settings/SettingsCard';
+import { FeedbackAgentSkeleton } from '@/features/shell/skeletons/pages';
 import { formatDuration } from '@/lib/format';
 import { ApiError } from '@/lib/http';
 import { keyHostChanged } from '@/lib/keyHost';
@@ -27,7 +28,6 @@ import {
   Icon,
   NumberField,
   Section,
-  Skeleton,
   StateTag,
   Text,
   useToast,
@@ -257,7 +257,7 @@ export function FeedbackAgentTab() {
         onRetry={() => void q.refetch()}
       />
     );
-  if (!q.data) return <Skeleton kind="rows" rows={3} rowHeight={80} label="Loading the feedback assistant" />;
+  if (!q.data) return <FeedbackAgentSkeleton />;
   const key = String(q.data.configured);
   const d = q.data;
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;

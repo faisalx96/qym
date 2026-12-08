@@ -9,12 +9,22 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ToggleButton } from 'react-aria-components';
 import { useModelsStats, useOverview, usePoints, useRunsPage } from '@/api/dashboard';
 import type { Combo, GroupStats, MetricType, RunRow } from '@/api/dashboardTypes';
-import { Button, Card, EmptyState, ErrorState, SegmentedControl, Skeleton, Tabs, TabPanel, Text } from '@/ui';
+import {
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  SegmentedControl,
+  SkeletonFrame,
+  Tabs,
+  TabPanel,
+  Text,
+} from '@/ui';
 import { useAuth, useDocumentTitle, useProjectContext } from '@/features/shell';
 import { formatAgo } from '@/lib/dates';
-import { useDelayedPending } from '@/lib/pending';
 import { Mono, ModelMark } from './cells';
 import { ChartsTable } from './ChartsTable';
+import { ChartsIntro, TaskCardSkeleton } from './chartsSkeleton';
 import { ColumnsMenu } from './ColumnsMenu';
 import { RunsCtx, type RunsCtxValue } from './context';
 import { buildColumns, GROUP_DISPLAY_COLUMNS, type ColumnSet } from './columns';
@@ -102,7 +112,6 @@ export function ChartsPage() {
   const [visibleKeys, setVisibleKeys] = useState<Set<string> | null>(() => readChartColumns(me.id));
   const d = useRunsDataLite(slug, view, visibleKeys);
   const overview = d.overview;
-  const showSkeleton = useDelayedPending(d.overviewQ.isPending);
   const owners = useMemo(
     () =>
       Object.fromEntries(
@@ -163,16 +172,7 @@ export function ChartsPage() {
           }
         />
         <div className={styles.head}>
-          <div>
-            <Text variant="xl" as="h2">
-              Metrics by task and dataset
-            </Text>
-            <Text variant="sm" tone="muted" as="p">
-              {countActiveFilters(view) && overview ? `Filtered: ${overview.total_runs} runs · ` : ''}Average
-              metric scores across all items in matching runs. The best score in each column is bold; latency
-              bars are relative to the best run in the card.
-            </Text>
-          </div>
+          <ChartsIntro filtered={countActiveFilters(view) && overview ? overview.total_runs : null} />
           {models.length ? (
             <div
               className={styles.legend}
@@ -211,11 +211,11 @@ export function ChartsPage() {
             onRetry={() => d.overviewQ.refetch()}
           />
         ) : !overview ? (
-          showSkeleton ? (
-            <Skeleton kind="chart" height={240} label="Loading charts" />
-          ) : (
-            <div style={{ minHeight: 240 }} aria-busy="true" />
-          )
+          <SkeletonFrame label="Loading charts">
+            <RunScatterCard slug={slug} filters={d.filters} metricTypes={{}} />
+            <TaskCardSkeleton />
+            <TaskCardSkeleton />
+          </SkeletonFrame>
         ) : overview.chart_data.tasks.length === 0 ? (
           <EmptyState
             title={countActiveFilters(view) ? 'No runs match these filters' : 'No data available for charts'}
@@ -557,16 +557,17 @@ function TaskCard({
                 title={`Couldn’t load ${activeDataset} runs`}
                 onRetry={() => q.refetch()}
               />
-            ) : !seen || !loaded ? (
-              <div
-                style={{ minHeight: minH ? minH - 140 : 120, padding: 'var(--space-md)' }}
-                aria-busy="true"
-              >
-                <Skeleton kind="lines" rows={5} label={`Loading ${activeDataset} runs`} />
-              </div>
             ) : (
               <ChartsTable
                 key={`${epoch}:${groupMode}`}
+                loading={!seen || !loaded}
+                skeletonRows={Math.max(
+                  1,
+                  Math.min(
+                    20,
+                    isGrouped ? Object.keys(active?.models ?? {}).length : (active?.totalRuns ?? 5),
+                  ),
+                )}
                 slug={slug}
                 task={task}
                 dataset={activeDataset}

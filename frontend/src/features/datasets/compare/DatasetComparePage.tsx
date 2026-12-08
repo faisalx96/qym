@@ -15,7 +15,7 @@ import {
   type CompareKind,
   type DatasetVersion,
 } from '@/api/datasets';
-import { useDelayedPending } from '@/lib/pending';
+import { SkeletonHeader, TableSkeleton } from '@/features/shell/skeletons/parts';
 import { useCrumbLabel } from '@/lib/crumb-label';
 import { useDocumentTitle, useProjectContext } from '@/features/shell';
 import { fullWidth } from '@/features/shell/layout';
@@ -91,13 +91,16 @@ export function DatasetComparePage({ datasetRef }: { datasetRef: string }) {
       );
   }, [versions.length, head, base, route.head, route.base, route.compareTab, navigate, slug, datasetRef]);
 
-  const showSkeleton = useDelayedPending(
-    dsQuery.isPending || (Boolean(dsQuery.data) && versionsQuery.isPending),
-  );
-  if (showSkeleton && !dataset)
+  if (dsQuery.isPending || (Boolean(dsQuery.data) && versionsQuery.isPending))
     return (
       <div className={fullWidth}>
-        <Skeleton kind="lines" rows={4} label="Loading" />
+        <SkeletonHeader title="Compare versions" description={20} />
+        <TableSkeleton
+          label="Comparing versions"
+          columns={['#', 'Input', 'Expected', 'Metadata']}
+          rows={6}
+          density="compact"
+        />
       </div>
     );
   if (dsQuery.isError)
@@ -306,10 +309,9 @@ function CompareBody({
   onKind: (k: CompareKind) => void;
 }) {
   const query = useCompare(slug, datasetRef, head.version, base.version, kind);
-  const showSkeleton = useDelayedPending(query.isPending);
   const first = query.data?.pages[0];
   const summary = first?.summary;
-  if (showSkeleton) return <Skeleton kind="table" rows={6} label="Comparing versions" />;
+  if (query.isPending) return <Skeleton kind="table" rows={6} label="Comparing versions" reserve />;
   if (query.isError)
     return (
       <ErrorState

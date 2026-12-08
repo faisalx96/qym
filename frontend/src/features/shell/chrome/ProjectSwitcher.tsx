@@ -5,7 +5,7 @@ import type { Project } from '@/api/types';
 import { canCreateProject } from '@/api/me';
 import { projectPath } from '@/app/routes';
 import { KEYS, writeLocal } from '@/lib/storage';
-import { Flag, Icon, Identicon, SearchField, Text } from '@/ui';
+import { Bone, Flag, Icon, Identicon, SearchField, Text } from '@/ui';
 import { useAuth } from '../AuthContext';
 import { CreateProjectDialog } from '../dialogs';
 import styles from './ProjectSwitcher.module.css';
@@ -163,5 +163,35 @@ export function ProjectSwitcher({ current, variant = 'crumb', className }: Proje
       </DialogTrigger>
       <CreateProjectDialog open={creating} onOpenChange={setCreating} />
     </>
+  );
+}
+
+/**
+ * The switcher while the URL's project loads (skeleton redesign): the same trigger box with the project's identicon (it
+ * comes from the slug) and a bone for the name, so the sidebar and the breadcrumb do not move when the project arrives.
+ */
+export function ProjectSwitcherSkeleton({
+  slug,
+  variant = 'crumb',
+}: {
+  slug: string;
+  variant?: ProjectSwitcherVariant;
+}) {
+  return (
+    <span
+      className={styles.trigger}
+      data-variant={variant}
+      data-project-switcher-pending=""
+      aria-hidden="true"
+      style={{ cursor: 'default' }}
+    >
+      {variant !== 'crumb' ? <Identicon seed={slug} cell={variant === 'rail' ? 4 : 3} gap={1} chip /> : null}
+      {variant !== 'rail' ? (
+        <span className={styles.triggerName}>
+          <Bone w="11ch" />
+        </span>
+      ) : null}
+      {variant !== 'rail' ? <Icon name="chevron-down" size={12} className={styles.chevron} /> : null}
+    </span>
   );
 }

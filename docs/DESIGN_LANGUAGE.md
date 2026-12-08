@@ -1578,9 +1578,38 @@ Icon (Q43 A). A failed write is one plain sentence
 (`actionErrorMessage`, `errorSentence`: "Couldn’t save the rules. The server had a problem. Try again."), never the
 browser or server text as is, and a 422 lands on its field (`fieldErrorsOf`; `FormDialog` does it).
 
-- **Loading and empty** (`Skeleton`, `EmptyState`): a skeleton appears only
-  after the pending delay (`useDelayedPending`, 300 ms) and respects
-  `prefers-reduced-motion`. `EmptyState` is for a successful empty result only:
+- **Loading frames** (`Bone`, `SkeletonFrame`, `RouteSkeleton`): every route and every pending region has a skeleton,
+  and the skeleton is the loaded page with bones in place of data.
+  - **Reuse, do not redraw.** A skeleton renders the page's real components and CSS module classes (`PageHeader`,
+    `Section`, `KeyValueGrid`, `DataTable` via `TableSkeleton`, `Tabs` via `SkeletonTabs`, `DocsNav`,
+    …). Static text (titles, labels, column headers, descriptions, tab names) is the real text; only
+    data becomes a `Bone`. Controls render for real and sit under `inert` (`INERT` from `skeletons/parts.tsx`), so the
+    frame cannot be used before the data arrives.
+  - **`Bone`** sizes itself to its context: inline, it is 0.72em high inside a real line box (so the line keeps the
+    loaded line-height); `block`, `control`, `round` and `card` match those boxes. Never set a pixel height on a text
+    bone. Bones are `aria-hidden`; `SkeletonFrame` carries `role="status"`, `aria-busy` and a label that names what loads
+    ("Loading runs").
+  - **One reveal clock.** Bones fade in 300 ms after the first bone of a loading episode mounted (`BONE_WAIT_MS`), and
+    every later bone takes the remaining delay, so the hand-off from `RouteSkeleton` (lazy chunk) to the page's own
+    skeleton (pending query) never blinks. Under 300 ms the user sees the empty frame, never a flash.
+  - **`RouteSkeleton`** picks the page skeleton from the path (`ROOT_SKELETONS`, `PAGE_SKELETONS` in
+    `skeletons/pages.tsx`) and draws the app shell around it. A page and its route skeleton share one component (the page
+    imports the skeleton or both import the same column and label constants), so they cannot drift.
+  - **`lastShape`** (`qym:last-shape`) remembers what the shell showed last (project count, admin): the shell frame
+    during sign-in draws the same sidebar the loaded shell will draw.
+  - **Tabs.** A tab body skeleton goes inside `SkeletonTabs` as children; it renders in a real `TabPanel`, so it gets
+    the panel's padding.
+  - **Tables.** `SkeletonColumn` carries the real column's `width`, `type`, `priority` and `cardTitle`, so a skeleton
+    table switches to phone cards at the same width as the real one, and the card loading state draws the same "Sort
+    by" row as the loaded cards. Toolbar `filters` and menus match the loaded toolbar at each width.
+  - **Remembered size.** Where the row count is not known before load, the page stores the loaded height for the
+    viewport width (e.g. `qym:feedback-list-frame:<width>`) and the skeleton reserves it.
+  - **Check.** Capture each route at the held, shell-loaded and loaded stages at 1440 and 390 px; the frames must align
+    to 0 +- 1 px except where the data itself changes the size (an empty state, a two-line value).
+  Inside a loaded page, a region's skeleton appears only after the pending delay (`useDelayedPending`, 300 ms) and
+  respects `prefers-reduced-motion`.
+
+- **Empty** (`EmptyState`): `EmptyState` is for a successful empty result only:
   glyph icon in `--text-dim`, low opacity, title `--font-xl` / 650 / primary,
   body `--font-md` / muted, line-height 1.5 or more. Action buttons sit in one centred row with `--space-sm` between
   them. A table, card, run section or Live tab with nothing is a compact `EmptyState` title (no icon) centred in its

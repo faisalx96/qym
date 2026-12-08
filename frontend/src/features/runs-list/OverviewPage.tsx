@@ -2,40 +2,40 @@
  * /projects/:slug/overview — KPI band, Trend, then two panels (round 10): Live and Recent runs together, and Pending
  * reviews beside Approved runs (brief 03 J8).
  */
-import { useMemo, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { useMemo } from 'react';
 import { useKpis, usePendingCorrections, useRunsPage, useTrend } from '@/api/dashboard';
-import type { DashboardFilters, PendingCorrection, RunRow } from '@/api/dashboardTypes';
+import type { DashboardFilters } from '@/api/dashboardTypes';
 import {
-  DataTable,
   EmptyState,
   ErrorState,
-  Flag,
   Icon,
   PageHeader,
-  RunName,
-  RunStatusBadge,
   SegmentedControl,
   Select,
-  Skeleton,
   StatStrip,
-  TaskTag,
   Text,
   Card as UiCard,
-  type Column,
   type IconName,
 } from '@/ui';
+import { Link } from 'react-router-dom';
 import { constrained, useDocumentTitle, useProjectContext } from '@/features/shell';
-import { projectPath, runPath } from '@/app/routes';
+import { projectPath } from '@/app/routes';
 import { kpiEntries, kpiScope } from '@/lib/kpis';
 import { formatPercentValue, formatRelative } from '@/lib/format';
-import { textDirAttrs } from '@/lib/text';
 import { useSearchParamsState } from '@/lib/url-state';
-import { ModelCell, Mono, OwnerCell, StatusCell } from './cells';
 import { modelKeyOf } from './model';
 import { TrendChart } from './TrendChart';
-import { pendingIssue } from './pendingReview';
-import { isActiveRun } from './polling';
+import {
+  Card,
+  DAYS_OPTIONS,
+  KpiStripSkeleton,
+  ORIGIN_OPTIONS,
+  Part,
+  PendingReviewText,
+  ReviewsSkeleton,
+  RunsList,
+  TrendSkeleton,
+} from './overviewParts';
 import { RunsCtx, type RunsCtxValue } from './context';
 import { trendFormat, trendFormatDelta, trendIsRate } from './trendModel';
 // Recharts is ~100 kB: load it only with the Overview page.
@@ -150,11 +150,7 @@ export function OverviewPage() {
               label="Origin"
               value={origin}
               onChange={(o) => replaceUrlQuery({ origin: o === 'all' ? null : o })}
-              options={[
-                { value: 'all', label: 'All' },
-                { value: 'official', label: 'Official' },
-                { value: 'local', label: 'Local' },
-              ]}
+              options={ORIGIN_OPTIONS}
             />
           }
         />
@@ -196,7 +192,7 @@ export function OverviewPage() {
               }))}
             />
           ) : kpisQ.isPending ? (
-            <Skeleton kind="cards" count={5} label="Loading KPIs" reserve />
+            <KpiStripSkeleton />
           ) : null}
           <Card
             title="Trend"
@@ -208,6 +204,7 @@ export function OverviewPage() {
             to={projectPath(slug)}
             hideViewAll
             query={trendQ}
+            skeleton={<TrendSkeleton />}
             aside={
               <div className={styles.trendControls}>
                 {trend && trend.tasks.length > 1 ? (
@@ -232,11 +229,7 @@ export function OverviewPage() {
                   label="Trend range"
                   value={days}
                   onChange={(v) => replaceUrlQuery({ range: v === '7' ? null : `${v}d` })}
-                  options={[
-                    { value: '7', label: '7d' },
-                    { value: '30', label: '30d' },
-                    { value: '90', label: '90d' },
-                  ]}
+                  options={DAYS_OPTIONS}
                 />
               </div>
             }
@@ -285,8 +278,6 @@ export function OverviewPage() {
                   <TrendChart trend={trend} />
                 </>
               )
-            ) : trendQ.isPending ? (
-              <Skeleton kind="chart" label="Loading trend" />
             ) : null}
           </Card>
           {/* Activity: what runs now, then what finished last (one panel, round 10) */}
@@ -297,10 +288,27 @@ export function OverviewPage() {
                 to={`${projectPath(slug)}?status=RUNNING&status=PENDING`}
                 query={live}
                 empty={liveRows.length ? undefined : updating ? 'Updating live runs…' : 'No live runs'}
+                skeleton={
+                  <RunsList slug={slug} rows={[]} kind="live" label="Live runs" loading skeletonRows={2} />
+                }
               >
                 <RunsList slug={slug} rows={liveRows} kind="live" label="Live runs" />
               </Part>
-              <Part title="Recent runs" to={projectPath(slug)} query={recent}>
+              <Part
+                title="Recent runs"
+                to={projectPath(slug)}
+                query={recent}
+                skeleton={
+                  <RunsList
+                    slug={slug}
+                    rows={[]}
+                    kind="recent"
+                    label="Recent runs"
+                    loading
+                    skeletonRows={5}
+                  />
+                }
+              >
                 <RunsList slug={slug} rows={recent.data?.rows ?? []} kind="recent" label="Recent runs" />
               </Part>
             </div>
@@ -314,6 +322,7 @@ export function OverviewPage() {
                   description="Corrections waiting for a reviewer"
                   to={projectPath(slug, 'reviews')}
                   query={pending}
+                  skeleton={<ReviewsSkeleton />}
                 >
                   {pendingItems.length ? (
                     <ul className={styles.reviews}>
@@ -347,7 +356,21 @@ export function OverviewPage() {
                   )}
                 </Part>
               )}
-              <Part title="Approved runs" to={`${projectPath(slug)}?status=APPROVED`} query={approved}>
+              <Part
+                title="Approved runs"
+                to={`${projectPath(slug)}?status=APPROVED`}
+                query={approved}
+                skeleton={
+                  <RunsList
+                    slug={slug}
+                    rows={[]}
+                    kind="approved"
+                    label="Approved runs"
+                    loading
+                    skeletonRows={5}
+                  />
+                }
+              >
                 {approved.data?.rows.length ? (
                   <RunsList slug={slug} rows={approved.data.rows} kind="approved" label="Approved runs" />
                 ) : (
@@ -363,273 +386,5 @@ export function OverviewPage() {
         </div>
       </div>
     </RunsCtx.Provider>
-  );
-}
-
-function PendingReviewText({ c }: { c: PendingCorrection }) {
-  const issue = pendingIssue(c);
-  return (
-    <span className={styles.reviewBody}>
-      <Text variant="sm" tone="secondary" as="span" className={styles.reviewText}>
-        {issue ? (
-          <>
-            {issue.category ? (
-              <Text as="span" variant="sm" weight={600}>
-                {issue.category}
-              </Text>
-            ) : null}
-            {issue.category && issue.finding ? ' · ' : null}
-            {issue.finding}
-          </>
-        ) : (
-          '—'
-        )}
-      </Text>
-      {c.input_preview ? (
-        <Text variant="sm" tone="muted" as="span" className={styles.reviewText} title={c.input_preview}>
-          {c.input_preview}
-        </Text>
-      ) : null}
-    </span>
-  );
-}
-
-function RunLink({ slug, row }: { slug: string; row: RunRow }) {
-  const link = (
-    <RunName
-      to={runPath(slug, row.run_id)}
-      name={row.external_run_id || row.run_name}
-      runId={row.run_id}
-      {...textDirAttrs(row.external_run_id || row.run_name)}
-    />
-  );
-  if (row.origin !== 'official') return link;
-  return (
-    <span className={styles.runLine}>
-      {link}
-      <Flag tone="info" icon="shield" title="Run launched by an official experiment">
-        Official
-      </Flag>
-    </span>
-  );
-}
-
-/**
- * Items done out of total, with the pass of a repeat run first; this is progress, not successes. The column is named
- * Progress, so the pass is not read as a count of items (C225).
- */
-function itemProgress(r: RunRow): string {
-  const done = `${r.progress_completed}/${r.progress_total ?? r.total_items} items`;
-  if (r.samples <= 1) return done;
-  const pass = Math.min((r.last_completed_pass ?? 0) + (isActiveRun(r) ? 1 : 0), r.samples);
-  return `pass ${pass}/${r.samples} · ${done}`;
-}
-
-/**
- * One line per run (round 10: the task, dataset and model tags under the name read as clutter): the name, then a column
- * each for task and model, the owner, the status and the date. The columns fit their content. Approved runs sit in a
- * half-width column, so they keep the name, the user and the date.
- */
-function RunsList({
-  slug,
-  rows,
-  kind,
-  label,
-}: {
-  slug: string;
-  rows: RunRow[];
-  kind: 'live' | 'recent' | 'approved';
-  label: string;
-}) {
-  const wide = kind !== 'approved';
-  const columns: Column<RunRow>[] = [
-    {
-      id: 'run',
-      header: 'Run',
-      type: 'id',
-      flex: true,
-      minWidth: 140,
-      priority: 1,
-      cell: (r) => <RunLink slug={slug} row={r} />,
-    },
-    ...(wide
-      ? [
-          {
-            id: 'task',
-            header: 'Task',
-            priority: 2 as const,
-            cell: (r: RunRow) => <TaskTag name={r.task_name} />,
-          },
-          {
-            id: 'model',
-            header: 'Model',
-            priority: 3 as const,
-            cell: (r: RunRow) => <ModelCell row={r} />,
-          },
-        ]
-      : []),
-    {
-      id: 'owner',
-      header: kind === 'live' ? 'Owner' : 'User',
-      priority: 3,
-      cell: (r) => <OwnerCell row={r} />,
-    },
-    ...(wide
-      ? [
-          {
-            id: 'status',
-            header: 'Status',
-            type: 'status' as const,
-            priority: 1 as const,
-            cell: (r: RunRow) =>
-              kind === 'live' ? <StatusCell row={r} /> : <RunStatusBadge status={r.status} />,
-          },
-          {
-            id: 'items',
-            header: 'Progress',
-            type: 'number' as const,
-            priority: 3 as const,
-            cell: (r: RunRow) => <Mono>{itemProgress(r)}</Mono>,
-          },
-        ]
-      : []),
-    {
-      id: 'date',
-      header: kind === 'live' ? 'Updated' : 'Date',
-      type: 'date',
-      priority: 2,
-      cell: (r) => formatRelative(kind === 'live' ? r.last_event_at : r.timestamp),
-    },
-  ];
-  return (
-    <DataTable<RunRow>
-      aria-label={label}
-      rows={rows}
-      rowKey={(r) => r.run_id}
-      variant="embedded"
-      density="compact"
-      densityLocked
-      columns={columns}
-    />
-  );
-}
-
-/** One part of a panel: a title line (title, description, controls, View all), then its body or one empty line. */
-function Part({
-  title,
-  description,
-  to,
-  query,
-  empty,
-  children,
-}: {
-  title: string;
-  description?: string;
-  to: string;
-  query?: { isError: boolean; isPending: boolean; error: unknown; refetch: () => unknown; data?: unknown };
-  /** No rows: the title line says it (e.g. "No live runs") and the part has no body. */
-  empty?: string;
-  children: ReactNode;
-}) {
-  const failed = query?.isError && !query.data;
-  const loading = query?.isPending && !query.data;
-  return (
-    <section aria-label={title} className={styles.part}>
-      <header className={styles.partHead}>
-        <div className={styles.cardTitle}>
-          <Text variant="lg" as="h2">
-            {title}
-          </Text>
-          {description ? (
-            <Text variant="sm" tone="muted" as="p">
-              {description}
-            </Text>
-          ) : null}
-        </div>
-        {empty && !failed && !loading ? (
-          <Text variant="sm" tone="muted" as="span" className={styles.partEmpty}>
-            {empty}
-          </Text>
-        ) : null}
-        <Link to={to} className={styles.viewAll}>
-          View all <Icon name="chevron-right" size={12} aria-hidden />
-          <span className={styles.srOnly}> {title}</span>
-        </Link>
-      </header>
-      {failed ? (
-        <ErrorState
-          compact
-          error={query.error}
-          title={`Couldn’t load ${title.toLowerCase()}`}
-          onRetry={() => query.refetch()}
-        />
-      ) : loading ? (
-        <Skeleton kind="lines" rows={3} label={`Loading ${title.toLowerCase()}`} />
-      ) : empty ? null : (
-        <div className={styles.partBody}>{children}</div>
-      )}
-    </section>
-  );
-}
-
-function Card({
-  title,
-  description,
-  to,
-  aside,
-  query,
-  hideViewAll,
-  children,
-}: {
-  title: string;
-  description?: string;
-  to: string;
-  aside?: ReactNode;
-  query?: { isError: boolean; isPending: boolean; error: unknown; refetch: () => unknown; data?: unknown };
-  hideViewAll?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <UiCard
-      as="section"
-      compact
-      aria-label={title}
-      header={
-        <header className={styles.cardHead}>
-          <div className={styles.cardTitle}>
-            <Text variant="lg" as="h2">
-              {title}
-            </Text>
-            {description ? (
-              <Text variant="sm" tone="muted" as="p">
-                {description}
-              </Text>
-            ) : null}
-          </div>
-          {aside}
-          {!hideViewAll ? (
-            <Link to={to} className={styles.viewAll}>
-              View all <Icon name="chevron-right" size={12} aria-hidden />
-              <span className={styles.srOnly}> {title}</span>
-            </Link>
-          ) : null}
-        </header>
-      }
-    >
-      <div className={styles.cardBody}>
-        {query?.isError && !query.data ? (
-          <ErrorState
-            compact
-            error={query.error}
-            title={`Couldn’t load ${title.toLowerCase()}`}
-            onRetry={() => query.refetch()}
-          />
-        ) : query?.isPending && !query.data ? (
-          <Skeleton kind="lines" rows={3} label={`Loading ${title.toLowerCase()}`} />
-        ) : (
-          children
-        )}
-      </div>
-    </UiCard>
   );
 }

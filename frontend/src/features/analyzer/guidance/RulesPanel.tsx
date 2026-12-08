@@ -12,7 +12,6 @@ import {
   type RuleVersionsResponse,
 } from '@/api/analysis';
 import { ApiError } from '@/lib/http';
-import { useDelayedPending } from '@/lib/pending';
 import {
   ActionTile,
   Button,
@@ -62,7 +61,6 @@ export function RulesPanel({
 }) {
   const versions = useRuleVersions(scope);
   const config = useAnalysisConfig(scope);
-  const pending = useDelayedPending(versions.isPending || config.isPending);
   if (versions.isError && !versions.data)
     return (
       <ErrorState
@@ -81,8 +79,7 @@ export function RulesPanel({
         compact
       />
     );
-  if (!versions.data || !config.data)
-    return pending ? <Skeleton kind="lines" rows={6} label="Loading rules" /> : null;
+  if (!versions.data || !config.data) return <Skeleton kind="lines" rows={6} label="Loading rules" reserve />;
   return (
     <RulesView
       scope={scope}
@@ -316,11 +313,7 @@ function RulesView({
         <DropdownMenu
           label={`Actions for v${v.version}`}
           trigger={
-            <IconButton
-              label={`Actions for v${v.version}`}
-              icon="more"
-              onPress={() => setMenuTarget(v.id)}
-            />
+            <IconButton label={`Actions for v${v.version}`} icon="more" onPress={() => setMenuTarget(v.id)} />
           }
           onAction={onMenu}
           items={[

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { AnalysisConfig } from '@/api/analysis';
-import { useDelayedPending } from '@/lib/pending';
 import { useSearchParamsState } from '@/lib/url-state';
 import { ConfirmDialog, CountTile, ErrorState, ReportSection, Skeleton, Subsection } from '@/ui';
 import { ActionRail } from './blocks/ActionRail';
@@ -70,7 +69,6 @@ export function RunAnalyze(props: Common) {
   const { runId, route } = props;
   // cv5 K2: the item bodies of the sample are read at once: each mapping row shows at rest whether its field is JSON.
   const data = useRunData(runId, route.pass, true);
-  const skeleton = useDelayedPending(data.isPending);
   const ready = !data.isPending && Boolean(data.run) && !data.needsPass && !data.isError;
   const [shown, setShown] = useState<{ key: string; data: RunData } | null>(null);
   const key = `${runId}:${data.pass ?? ''}`;
@@ -78,7 +76,9 @@ export function RunAnalyze(props: Common) {
   if (ready && (shown?.key !== key || shown.data.rows !== data.rows)) setShown({ key, data });
   // Before the workspace exists the pane column holds a quiet placeholder, so the columns never move (cv5 Z11).
   const placeholder = (state: 'loading' | 'pass' | 'error') =>
-    props.pane && props.paneSlot ? createPortal(<PromptPanePlaceholder state={state} />, props.paneSlot) : null;
+    props.pane && props.paneSlot
+      ? createPortal(<PromptPanePlaceholder state={state} />, props.paneSlot)
+      : null;
   if (data.isError)
     return (
       <>
@@ -96,7 +96,7 @@ export function RunAnalyze(props: Common) {
       );
     return (
       <>
-        {skeleton ? <LoadingLayout /> : null}
+        <LoadingLayout />
         {placeholder('loading')}
       </>
     );

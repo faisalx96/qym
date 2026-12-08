@@ -1,7 +1,6 @@
 /** Dataset → Lineage tab (brief 07 §2.10): parent/child tree + change log. */
 import { Link } from 'react-router-dom';
 import { useDatasetLineage, type DatasetVersion, type LineageChange } from '@/api/datasets';
-import { useDelayedPending } from '@/lib/pending';
 import {
   EmptyState,
   ErrorState,
@@ -33,8 +32,7 @@ export function LineageTab({
   openVersionId?: string | null;
 }) {
   const query = useDatasetLineage(slug, datasetRef);
-  const showSkeleton = useDelayedPending(query.isPending);
-  if (showSkeleton) return <Skeleton kind="list" rows={4} label="Loading lineage" />;
+  if (query.isPending) return <Skeleton kind="list" rows={4} label="Loading lineage" reserve />;
   if (query.isError)
     return (
       <ErrorState

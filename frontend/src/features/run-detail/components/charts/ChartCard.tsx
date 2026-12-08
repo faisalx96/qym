@@ -9,7 +9,7 @@ import styles from './ChartCard.module.css';
 
 export interface ChartCardProps {
   /** Card title (also the section's accessible name). */
-  title: string;
+  title: ReactNode;
   /** Use h2 when the card is directly under a page title. */
   headingAs?: 'h2' | 'h3';
   /** Muted text right after the title (a date window). */
@@ -65,7 +65,7 @@ export function ChartCard({
     <Card
       as="section"
       fill
-      aria-label={ariaLabel ?? title}
+      aria-label={ariaLabel ?? (typeof title === 'string' ? title : undefined)}
       band={band}
       tone={tone}
       series={series}

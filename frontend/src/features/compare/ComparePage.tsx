@@ -10,7 +10,6 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { projectPath } from '@/app/routes';
 import { useDocumentTitle, useOptionalProject } from '@/features/shell';
 import { fullWidth } from '@/features/shell/layout';
-import { useDelayedPending } from '@/lib/pending';
 import { KEYS, readLocal } from '@/lib/storage';
 import { EmptyState, ErrorState, Icon, LinkButton, PageHeader, SeriesHighlightRoot, useToast } from '@/ui';
 import { CompareCtx, displayLetters, type CompareValue } from './CompareContext';
@@ -56,7 +55,6 @@ export function ComparePage() {
   useLayoutEffect(() => {
     if (c.model) restoreScroll();
   }, [c.model]);
-  const pending = useDelayedPending(c.query.isPending && c.selectionState === 'ok' && !c.tooMany);
   // Round 19: runs of one project compare inside it ("<project> › Runs › Compare" and its sidebar, as a run page)
   const navigate = useNavigate();
   const location = useLocation();
@@ -114,10 +112,9 @@ export function ComparePage() {
     );
   else if (c.query.error)
     body = <ErrorState error={c.query.error} title="Couldn’t load this comparison" onRetry={c.retry} />;
+  // The skeleton mounts at once: its bones wait out the shared reveal clock, so a fast load shows no flash.
   else if (c.query.isPending)
-    body = pending ? (
-      <CompareSkeleton runs={c.refs.length} passes={new Set(c.refs.map(passRefBase)).size === 1} />
-    ) : null;
+    body = <CompareSkeleton runs={c.refs.length} passes={new Set(c.refs.map(passRefBase)).size === 1} />;
   else if (!c.model || c.model.runs.length < 2)
     body = (
       <EmptyState

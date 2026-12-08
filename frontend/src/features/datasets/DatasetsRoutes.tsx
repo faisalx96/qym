@@ -1,6 +1,7 @@
 /** /projects/:slug/datasets[/*] dispatcher: catalog, deleted view, detail, item page, compare. */
 import { lazy, Suspense } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
+import { RouteSkeleton } from '@/features/shell/skeletons/RouteSkeleton';
 import { parseDatasetRoute } from './lib/route';
 import { CatalogPage } from './catalog/CatalogPage';
 import { DeletedDatasetsPage } from './catalog/DeletedDatasetsPage';
@@ -21,14 +22,14 @@ export function DatasetsRoutes() {
       return <DeletedDatasetsPage />;
     case 'compare':
       return (
-        <Suspense fallback={null}>
+        <Suspense fallback={<RouteSkeleton />}>
           <DatasetComparePage datasetRef={route.ref} />
         </Suspense>
       );
     case 'detail':
     case 'item':
       return (
-        <Suspense fallback={null}>
+        <Suspense fallback={<RouteSkeleton />}>
           <DatasetDetailPage datasetRef={route.ref} />
         </Suspense>
       );
