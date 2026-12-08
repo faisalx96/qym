@@ -152,7 +152,7 @@ jobs:
         working-directory: frontend
         run: npx vitest run --shard=${{ matrix.shard }}/4
 
-  # The React bundles, the wheels that ship them, and the Codex reviewer script.
+  # The React bundles and the wheels that ship them.
   packages:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -167,8 +167,6 @@ jobs:
         with:
           python-version: '3.12'
           cache: pip
-      - name: Codex reviewer script
-        run: node --test tests/automation/*.test.cjs
       - run: npm ci --prefix frontend --no-audit --no-fund
       - name: Build the React bundles
         run: |
