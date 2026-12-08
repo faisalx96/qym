@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useDbStats, useMaintenance, useRefreshMaintenance, type DbStats as DbStatsUnion } from '@/api/admin';
+import { AdminMaintenanceSkeleton, DbStatsSkeleton } from '@/features/shell/skeletons/pages';
 import { formatAgo } from '@/lib/dates';
-import { useDelayedPending } from '@/lib/pending';
-import { Button, Card, DataTable, ErrorState, Section, Skeleton, Text, useToast, type Column } from '@/ui';
+import { Button, Card, DataTable, ErrorState, Section, Text, useToast, type Column } from '@/ui';
 import { formatBytes, formatCount } from '../format';
 import { EnqueueJobForm } from './EnqueueJobForm';
 import { JobsTable } from './JobsTable';
@@ -90,7 +90,6 @@ export const LARGEST_TABLES_SHOWN = 10;
 
 /** The statistics tables, loaded on their own: the rest of the tab never waits for them. */
 function DbStatsTables({ query }: { query: ReturnType<typeof useDbStats> }) {
-  const skeleton = useDelayedPending(query.isPending);
   const [allTables, setAllTables] = useState(false);
   if (query.isError)
     return (
@@ -101,8 +100,7 @@ function DbStatsTables({ query }: { query: ReturnType<typeof useDbStats> }) {
         compact
       />
     );
-  if (query.isPending)
-    return skeleton ? <Skeleton kind="table" rows={8} label="Loading table statistics" /> : null;
+  if (query.isPending) return <DbStatsSkeleton />;
   const stats = query.data.db_stats;
   if ('error' in stats)
     return (
@@ -158,10 +156,9 @@ export function MaintenanceTab() {
   const stats = useDbStats();
   const refresh = useRefreshMaintenance();
   const toast = useToast();
-  const skeleton = useDelayedPending(q.isPending);
   if (q.isError)
     return <ErrorState error={q.error} title="Couldn’t load maintenance data" onRetry={() => q.refetch()} />;
-  if (q.isPending) return skeleton ? <Skeleton kind="table" rows={5} label="Loading maintenance" /> : null;
+  if (q.isPending) return <AdminMaintenanceSkeleton />;
   const data = q.data;
   const db = stats.data?.db_stats;
   const sizeBytes = !db

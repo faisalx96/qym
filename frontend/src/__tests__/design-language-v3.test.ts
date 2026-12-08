@@ -629,7 +629,7 @@ describe('consistency v3: family B (status, tags, counts, tones)', () => {
     none(grep(noDev, /<Tag kind="accent"[^>]*>\s*Official/));
     for (const p of [
       'features/runs-list/cells.tsx',
-      'features/runs-list/OverviewPage.tsx',
+      'features/runs-list/overviewParts.tsx',
       'features/run-detail/components/RunPanels.tsx',
       'features/experiments/RunExperimentPanel.tsx',
     ])

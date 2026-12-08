@@ -3,14 +3,14 @@ import { useBlocker } from 'react-router-dom';
 import { useAnalysisPrompts, useSavePrompt } from '@/api/projectSettings';
 import { formatAgo } from '@/lib/dates';
 import { ApiError } from '@/lib/http';
-import { useDelayedPending } from '@/lib/pending';
 import {
   Button,
   ConfirmDialog,
   Dialog,
   ErrorState,
   Icon,
-  Skeleton,
+  Bone,
+  SkeletonFrame,
   Tag,
   Text,
   Textarea,
@@ -69,7 +69,6 @@ export function wordDiff(a: string, b: string): DiffOp[] {
 export function PromptsTab() {
   const { project, readOnly } = useProjectContext();
   const prompts = useAnalysisPrompts(project.id, true);
-  const showSkeleton = useDelayedPending(prompts.isPending);
   const save = useSavePrompt(project.id);
   const toast = useToast();
   const keys = useMemo(
@@ -110,7 +109,12 @@ export function PromptsTab() {
         compact
       />
     );
-  if (prompts.isPending || !key) return showSkeleton ? <Skeleton kind="lines" rows={6} /> : null;
+  if (prompts.isPending || !key)
+    return (
+      <SkeletonFrame label="Loading prompts">
+        <Bone block card w="100%" h={480} />
+      </SkeletonFrame>
+    );
 
   const current = prompts.data.prompts[key] ?? '';
   const shipped = prompts.data.defaults[key] ?? '';

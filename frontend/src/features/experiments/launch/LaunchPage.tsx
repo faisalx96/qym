@@ -13,7 +13,8 @@ import { useBlocker, useLocation, useNavigate, useSearchParams } from 'react-rou
 import { useEvalEnvironments } from '@/api/evalCommon';
 import { useDocumentTitle, useMediaQuery, useProjectContext } from '@/features/shell';
 import { fullWidth } from '@/features/shell/layout';
-import { Button, ConfirmDialog, ErrorState, Icon, LinkButton, PageHeader, Skeleton, Tag } from '@/ui';
+import { Button, ConfirmDialog, ErrorState, Icon, LinkButton, PageHeader, Tag } from '@/ui';
+import { LaunchCardsSkeleton } from '@/features/shell/skeletons/pages';
 import { experimentPath, experimentsPath, launchPath } from '../paths';
 import { ConnectFirst } from '../components/ConnectFirst';
 import { LaunchHome } from './home/LaunchHome';
@@ -169,7 +170,7 @@ export function LaunchPage() {
     />
   );
   let body;
-  if (envs.isPending) body = <Skeleton kind="cards" count={3} label="Loading environments" />;
+  if (envs.isPending) body = <LaunchCardsSkeleton />;
   else if (envs.isError)
     body = (
       <ErrorState

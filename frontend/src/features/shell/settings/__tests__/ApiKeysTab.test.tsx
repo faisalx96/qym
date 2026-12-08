@@ -88,7 +88,8 @@ describe('API keys tab: platform-issued credentials are grouped', () => {
     install([key('a', 'CI pipeline'), expKey('b', 'rag sweep'), expKey('c', 'timeouts')]);
     renderTab();
     const main = await screen.findByRole('grid', { name: 'API keys' });
-    expect(within(main).getByText('CI pipeline')).toBeTruthy();
+    // The table renders at once with bone rows; the rows arrive with the query.
+    expect(await within(main).findByText('CI pipeline')).toBeTruthy();
     expect(within(main).queryByText(/Evaluation Service/)).toBeNull();
 
     const trigger = await screen.findByRole('button', { name: /Evaluation Service keys/ });
@@ -126,7 +127,8 @@ describe('API keys tab: platform-issued credentials are grouped', () => {
     );
     renderTab();
     const main = await screen.findByRole('grid', { name: 'Dataset read tokens' });
-    expect(within(main).getByText('Eval service')).toBeTruthy();
+    // The table renders at once with bone rows; the rows arrive with the query.
+    expect(await within(main).findByText('Eval service')).toBeTruthy();
     expect(within(main).queryByText(/rag sweep/)).toBeNull();
     const trigger = await screen.findByRole('button', { name: /Experiment tokens/ });
     expect(trigger.getAttribute('aria-expanded')).toBe('false');

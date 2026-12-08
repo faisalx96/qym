@@ -19,7 +19,7 @@ import {
 } from '@/api/datasets';
 import { ApiError } from '@/lib/http';
 import { projectPath } from '@/app/routes';
-import { useDelayedPending } from '@/lib/pending';
+import { DatasetDetailSkeleton, DatasetItemSkeleton } from '@/features/shell/skeletons/pages';
 import { platformUrl } from '@/lib/runtime';
 import { useCrumbLabel } from '@/lib/crumb-label';
 import { useDocumentTitle, useProjectContext } from '@/features/shell';
@@ -35,7 +35,6 @@ import {
   Identicon,
   PageHeader,
   RelativeTime,
-  Skeleton,
   TabPanel,
   Tabs,
   Tag,
@@ -71,7 +70,6 @@ export function DatasetDetailPage({ datasetRef }: { datasetRef: string }) {
   const versions = useMemo(() => versionsQuery.data ?? [], [versionsQuery.data]);
   const active = useMemo(() => resolveActiveVersion(versions, route.version), [versions, route.version]);
   const pending = dsQuery.isPending || (Boolean(dataset) && versionsQuery.isPending);
-  const showSkeleton = useDelayedPending(pending);
   useCrumbLabel(dataset?.name);
   const forbidden = dsQuery.error instanceof ApiError && isDatasetForbidden(dsQuery.error);
   useDocumentTitle(
@@ -125,12 +123,8 @@ export function DatasetDetailPage({ datasetRef }: { datasetRef: string }) {
     datasetRef,
   ]);
 
-  if (showSkeleton && !dataset)
-    return (
-      <div className={fullWidth}>
-        <Skeleton kind="lines" rows={3} label="Loading dataset" />
-      </div>
-    );
+  // The dataset page's own frame from the first frame (skeleton redesign); the route skeleton draws the same one.
+  if (pending) return route.itemId ? <DatasetItemSkeleton /> : <DatasetDetailSkeleton />;
   if (forbidden) {
     return (
       <div className={fullWidth} data-testid="da-403">
@@ -436,7 +430,7 @@ function DetailBody({
           <span key="updated" className={styles.metaEntry} data-testid="hero-updated">
             Last updated
             <RelativeTime iso={dataset.updated_at} />
-            {dataset.updated_by ?? dataset.created_by ? (
+            {(dataset.updated_by ?? dataset.created_by) ? (
               <>
                 by <UserPill user={dataset.updated_by ?? dataset.created_by} />
               </>

@@ -9,7 +9,7 @@ import {
 import type { LlmConnection } from '@/api/types';
 import { ApiError, actionErrorMessage } from '@/lib/http';
 import { keyHostChanged } from '@/lib/keyHost';
-import { useDelayedPending, useSubmitLock } from '@/lib/pending';
+import { useSubmitLock } from '@/lib/pending';
 import {
   Button,
   Checkbox,
@@ -18,7 +18,6 @@ import {
   EmptyState,
   ErrorState,
   Icon,
-  Skeleton,
   Stack,
   Tag,
   Text,
@@ -45,7 +44,6 @@ const DEFAULT_BASE_URL = 'https://api.openai.com/v1';
 export function LlmConnectionsTab() {
   const { project, readOnly, canManage } = useProjectContext();
   const list = useLlmConnections(project.id);
-  const showSkeleton = useDelayedPending(list.isPending);
   const save = useSaveLlmConnection(project.id);
   const lock = useSubmitLock();
   const action = useLlmConnectionAction(project.id);
@@ -194,17 +192,15 @@ export function LlmConnectionsTab() {
             onRetry={() => list.refetch()}
             compact
           />
-        ) : list.isPending ? (
-          showSkeleton ? (
-            <Skeleton kind="table" rows={2} />
-          ) : null
         ) : (
           <DataTable<LlmConnection>
             density="regular"
             rowActions={rowActions}
             aria-label="LLM connections"
             columns={columns}
-            rows={list.data}
+            rows={list.data ?? []}
+            loading={list.isPending}
+            skeletonRows={2}
             rowKey={(c) => c.id}
             storageKey="settings-llm"
             empty={

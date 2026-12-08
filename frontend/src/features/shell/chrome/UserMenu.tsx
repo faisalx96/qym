@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router-dom';
 import { Button as AriaButton } from 'react-aria-components';
 import { useLogout } from '@/api/me';
 import { bootstrap } from '@/lib/runtime';
-import { ActionTile, DropdownMenu, Tag, Text, userInitials, userSeries } from '@/ui';
+import { ActionTile, Bone, DropdownMenu, Tag, Text, userInitials, userSeries } from '@/ui';
 import { useAuth } from '../AuthContext';
 import styles from './UserMenu.module.css';
 
@@ -72,5 +72,24 @@ export function UserMenu({ compact, placement = 'bottom end', className }: UserM
         </AriaButton>
       }
     />
+  );
+}
+
+/** The account button while the user loads: the same box (avatar, name, email lines), with bones for the text. */
+export function UserMenuSkeleton({ compact }: { compact?: boolean }) {
+  return (
+    <div className={styles.trigger} data-compact={compact ? '' : undefined} aria-hidden="true">
+      <Bone w={28} h={28} block round />
+      {!compact ? (
+        <span className={styles.text}>
+          <span className={styles.name}>
+            <Bone w="9ch" />
+          </span>
+          <span className={styles.email}>
+            <Bone w="14ch" />
+          </span>
+        </span>
+      ) : null}
+    </div>
   );
 }

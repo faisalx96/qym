@@ -1,14 +1,13 @@
 import { useAllProjects } from '@/api/admin';
 import { CreateProjectDialog } from '@/features/shell/dialogs';
-import { useDelayedPending } from '@/lib/pending';
-import { Button, ErrorState, Icon, Section, Skeleton } from '@/ui';
+import { AdminTableSkeleton } from '@/features/shell/skeletons/pages';
+import { Button, ErrorState, Icon, Section } from '@/ui';
 import { useState } from 'react';
 import { ProjectsTable } from './ProjectsTable';
 
 export function ProjectsTab() {
   const projects = useAllProjects();
   const [creating, setCreating] = useState(false);
-  const skeleton = useDelayedPending(projects.isPending);
   return (
     <Section
       title="Projects"
@@ -27,9 +26,7 @@ export function ProjectsTab() {
       {projects.isError ? (
         <ErrorState error={projects.error} onRetry={() => projects.refetch()} compact />
       ) : projects.isPending ? (
-        skeleton ? (
-          <Skeleton kind="table" rows={3} label="Loading projects" />
-        ) : null
+        <AdminTableSkeleton.Projects />
       ) : (
         <>
           <ProjectsTable projects={projects.data} />

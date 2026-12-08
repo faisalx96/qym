@@ -3,32 +3,46 @@ import { Outlet } from 'react-router-dom';
 import { useMe } from '@/api/me';
 import { ApiError, redirectToLogin } from '@/lib/http';
 import { bootstrap } from '@/lib/runtime';
-import { useDelayedPending } from '@/lib/pending';
-import { ErrorState, EmptyState, Button, Skeleton } from '@/ui';
+import { KEYS, writeJson, writeLocal } from '@/lib/storage';
+import { ErrorState, EmptyState, Button } from '@/ui';
+import { ShellSkeleton } from './AppShell';
+import { RouteSkeleton } from './skeletons/RouteSkeleton';
 import { AuthContext } from './AuthContext';
+import type { LastShape } from './skeletons/lastShape';
 import styles from './RequireAuth.module.css';
 
 /**
- * Gate: renders nothing until ['me'] resolves. 401 → full navigation to
+ * Gate: until ['me'] resolves it draws the app shell and the current page's skeleton (skeleton redesign), so a reload
+ * shows the loaded layout from the first frame. 401 → full navigation to
  * /login?next=… when a login exists; otherwise (proxy_headers / none) a
  * static "identity missing" panel so the app never loops (brief 01 §8.4).
  */
 export function RequireAuth() {
   const me = useMe();
-  const showSkeleton = useDelayedPending(me.isPending);
   const unauthorized = me.error instanceof ApiError && me.error.status === 401;
   const { sessionAuth, authMode } = bootstrap();
 
   useEffect(() => {
     if (unauthorized && sessionAuth) redirectToLogin();
   }, [unauthorized, sessionAuth]);
+  // The next reload's skeleton reads this user's saved table layouts before /me answers.
+  const userId = me.data?.id;
+  const projectCount = me.data?.projects.length;
+  const admin = me.data ? me.data.role === 'ADMIN' : undefined;
+  useEffect(() => {
+    if (userId) writeLocal(KEYS.lastUserId, String(userId));
+  }, [userId]);
+  useEffect(() => {
+    if (projectCount !== undefined)
+      writeJson(KEYS.lastShape, { projects: projectCount, admin } satisfies LastShape);
+  }, [projectCount, admin]);
 
   if (me.isPending) {
-    return showSkeleton ? (
-      <div className={styles.frame} aria-busy="true" data-auth-pending>
-        <Skeleton kind="lines" rows={4} label="Signing in" />
-      </div>
-    ) : null;
+    return (
+      <ShellSkeleton>
+        <RouteSkeleton />
+      </ShellSkeleton>
+    );
   }
   if (unauthorized) {
     if (sessionAuth) return null; // redirecting

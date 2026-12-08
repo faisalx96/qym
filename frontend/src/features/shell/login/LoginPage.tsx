@@ -4,7 +4,6 @@ import { useAuthProviders } from '@/api/me';
 import type { AuthProvider } from '@/api/types';
 import { api, ApiError, sameOriginTarget } from '@/lib/http';
 import { appUrl, bootstrap, platformUrl } from '@/lib/runtime';
-import { useDelayedPending } from '@/lib/pending';
 import { Button, EmptyState, ErrorState, Icon, Skeleton, Stack, Text, TextField, Card } from '@/ui';
 import { useDocumentTitle } from '../hooks';
 import brandIcon from '@/assets/brand/qym-icon.png';
@@ -29,7 +28,6 @@ export function LoginPage() {
   const [params] = useSearchParams();
   const next = sameOriginTarget(params.get('next'), appUrl('/'));
   const providers = useAuthProviders();
-  const showSkeleton = useDelayedPending(providers.isPending);
   useEffect(() => {
     try {
       sessionStorage.clear();
@@ -52,9 +50,7 @@ export function LoginPage() {
             <Text variant="sm">Runs, datasets and reviews for your projects.</Text>
           </header>
           {providers.isPending ? (
-            showSkeleton ? (
-              <Skeleton kind="lines" rows={4} label="Loading sign-in options" />
-            ) : null
+            <Skeleton kind="lines" rows={4} label="Loading sign-in options" reserve />
           ) : providers.isError ? (
             <ErrorState
               error={providers.error}

@@ -1,14 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useProject } from '@/api/projects';
-import { Icon, IconButton, Kbd } from '@/ui';
+import type { Me } from '@/api/types';
+import { Bone, Icon, IconButton, Kbd } from '@/ui';
 import { useAuth } from './AuthContext';
 import { useContentScrollRestoration, useSidebarCollapsed } from './hooks';
 import { Breadcrumbs } from './chrome/Breadcrumbs';
-import { UserMenu } from './chrome/UserMenu';
+import { UserMenu, UserMenuSkeleton } from './chrome/UserMenu';
 import { CommandPalette } from './chrome/CommandPalette';
 import { GLOBAL_NAV, PLATFORM_NAV, isNavActive, parseRoute, projectNav, type NavItem } from './chrome/nav';
 import { ShellSubbarContext } from './ShellSubbar';
+import { readLastShape } from './skeletons/lastShape';
 import brandIcon from '@/assets/brand/qym-icon.png';
 import brandText from '@/assets/brand/qym-text.png';
 import styles from './AppShell.module.css';
@@ -24,11 +26,31 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
  */
 export function AppShell() {
   const { me, isAdmin } = useAuth();
+  return <ShellView me={me} isAdmin={isAdmin} />;
+}
+
+/**
+ * The shell while the user loads (skeleton redesign): the same sidebar, topbar and content box as the loaded shell, with
+ * the nav it already knows from the URL and from the last session (Platform for an admin), bones for the user and the
+ * project name, and the page skeleton inside.
+ */
+export function ShellSkeleton({ children }: { children: ReactNode }) {
+  return (
+    <ShellView me={null} isAdmin={readLastShape()?.admin ?? false}>
+      {children}
+    </ShellView>
+  );
+}
+
+function ShellView({ me, isAdmin, children }: { me: Me | null; isAdmin: boolean; children?: ReactNode }) {
   const location = useLocation();
   const route = parseRoute(location.pathname);
   // C044: the shell names a project only when the URL has one (a legacy /run/:id link redirects into its project).
   const contextSlug = route.projectSlug;
-  const project = useProject(contextSlug ?? undefined, me).data ?? null;
+  const projectQ = useProject(me ? (contextSlug ?? undefined) : undefined, me ?? undefined);
+  const project = projectQ.data ?? null;
+  // The URL names a project that has not arrived: its nav and switcher render from the slug, so nothing moves later.
+  const projectPending = Boolean(contextSlug) && !project && (!me || projectQ.isPending);
   const [collapsed, toggleCollapsed, narrow] = useSidebarCollapsed();
   const [overlayOpen, setOverlayOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -88,11 +110,13 @@ export function AppShell() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const projectItems = project
-    ? projectNav(project.slug).filter((i) => project.is_active || !i.hiddenWhenArchived)
+  // The URL's project, loaded or pending: its nav renders from the slug, so nothing moves when it arrives.
+  const navSlug = project?.slug ?? (projectPending ? contextSlug : null);
+  const projectItems = navSlug
+    ? projectNav(navSlug).filter((i) => !project || project.is_active || !i.hiddenWhenArchived)
     : [];
   const platformItems = isAdmin ? PLATFORM_NAV : [];
-  const onProject = Boolean(project);
+  const onProject = Boolean(navSlug);
 
   return (
     <div
@@ -120,7 +144,7 @@ export function AppShell() {
         className={styles.sidebar}
         aria-label="Sidebar"
         data-sidebar
-        data-user-role={me.role}
+        data-user-role={me?.role}
       >
         <div className={styles.sidebarTop}>
           <Link to="/" className={styles.brand} title="Projects">
@@ -136,10 +160,10 @@ export function AppShell() {
             collapsed={sidebarCollapsed}
             activeOverride={onProject ? () => false : undefined}
           />
-          {project ? (
+          {navSlug ? (
             <NavSection
-              label={`${project.name} pages`}
-              title={project.name}
+              label={project ? `${project.name} pages` : 'Project pages'}
+              title={project ? project.name : <Bone w="10ch" />}
               items={projectItems}
               page={route.page}
               collapsed={sidebarCollapsed}
@@ -157,7 +181,11 @@ export function AppShell() {
           ) : null}
         </div>
         <div className={styles.sidebarFooter}>
-          <UserMenu compact={sidebarCollapsed} placement="top start" />
+          {me ? (
+            <UserMenu compact={sidebarCollapsed} placement="top start" />
+          ) : (
+            <UserMenuSkeleton compact={sidebarCollapsed} />
+          )}
         </div>
       </aside>
 
@@ -172,7 +200,7 @@ export function AppShell() {
             onPress={() => (narrow ? setOverlayOpen((o) => !o) : toggleCollapsed())}
             data-sidebar-toggle
           />
-          <Breadcrumbs route={route} project={project} />
+          <Breadcrumbs route={route} project={project} projectPending={projectPending} />
           <div className={styles.topbarEnd}>
             <button
               type="button"
@@ -188,13 +216,18 @@ export function AppShell() {
           </div>
         </header>
         <div ref={setSubbar} className={styles.subbar} data-shell-subbar />
-        <main ref={contentRef} id="shell-content" className={styles.content} tabIndex={-1} data-shell-content>
-          <ShellSubbarContext.Provider value={subbar}>
-            <Outlet />
-          </ShellSubbarContext.Provider>
+        <main
+          ref={contentRef}
+          id="shell-content"
+          className={styles.content}
+          tabIndex={-1}
+          data-shell-content
+          data-shell-pending={me ? undefined : ''}
+        >
+          <ShellSubbarContext.Provider value={subbar}>{children ?? <Outlet />}</ShellSubbarContext.Provider>
         </main>
       </div>
-      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} project={project} />
+      {me ? <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} project={project} /> : null}
     </div>
   );
 }
@@ -208,7 +241,8 @@ function NavSection({
   activeOverride,
 }: {
   label: string;
-  title?: string;
+  /** The heading over the items; a bone while the project's name loads. */
+  title?: ReactNode;
   items: NavItem[];
   page: string;
   collapsed: boolean;
@@ -218,7 +252,7 @@ function NavSection({
   return (
     <nav aria-label={label} className={styles.navSection}>
       {title && !collapsed ? (
-        <div className={styles.navTitle} title={title}>
+        <div className={styles.navTitle} title={typeof title === 'string' ? title : undefined}>
           {title}
         </div>
       ) : null}

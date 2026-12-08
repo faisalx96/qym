@@ -41,6 +41,7 @@ import {
   viewFromParams,
 } from './listModel';
 import { RequestsTable } from './RequestsTable';
+import { FEEDBACK_DESCRIPTION, FEEDBACK_META_LOADING, readFrame, writeFrame } from './ListFrame';
 import { FeedbackGlyph } from './FeedbackGlyph';
 import styles from './feedback.module.css';
 
@@ -57,26 +58,6 @@ const ABOUT = [
   { key: 'platform', label: 'qym itself' },
   { key: 'product', label: 'A product' },
 ];
-
-const FRAME_KEY = () => `qym:feedback-list-frame:${typeof window === 'undefined' ? 0 : window.innerWidth}`;
-function readFrame(): { rows: number; height: number } {
-  try {
-    const v = JSON.parse(sessionStorage.getItem(FRAME_KEY()) ?? 'null') as {
-      rows?: number;
-      height?: number;
-    } | null;
-    return { rows: Math.max(1, Number(v?.rows) || 8), height: Number(v?.height) || 0 };
-  } catch {
-    return { rows: 8, height: 0 };
-  }
-}
-function writeFrame(rows: number, height: number) {
-  try {
-    sessionStorage.setItem(FRAME_KEY(), JSON.stringify({ rows, height: Math.round(height * 10) / 10 }));
-  } catch {
-    /* storage can be unavailable */
-  }
-}
 
 export function NewFeedbackButton({ disabled }: { disabled?: boolean }) {
   const navigate = useNavigate();
@@ -240,8 +221,8 @@ export function FeedbackListPage() {
     <div className={`${constrained} ${styles.page}`} data-testid="feedback-list-page">
       <PageHeader
         title="Feedback"
-        description="Everything people asked for, with the assistant's proposed priority and complexity. Admins triage."
-        meta={data ? metaLine(data.counts) : undefined}
+        description={FEEDBACK_DESCRIPTION}
+        meta={data ? metaLine(data.counts) : FEEDBACK_META_LOADING}
         actions={<NewFeedbackButton disabled={!configured} />}
       />
       {!configured ? (

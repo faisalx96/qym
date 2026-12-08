@@ -4,90 +4,94 @@ import { performancePath, projectPath } from '@/app/routes';
 import { useCurrentCrumbLabel, useCurrentItemCrumbLabel } from '@/lib/crumb-label';
 import { LIST_PARAM, normalizeContext } from '@/lib/runs-order';
 import { Icon } from '@/ui';
-import { ProjectSwitcher } from './ProjectSwitcher';
+import { ProjectSwitcher, ProjectSwitcherSkeleton } from './ProjectSwitcher';
 import type { RouteContext } from './nav';
 import styles from './Breadcrumbs.module.css';
 
 export interface BreadcrumbsProps {
   route: RouteContext;
   project: Project | null;
+  /** The URL names a project that is still loading: the switcher is a placeholder and the crumbs read as loaded. */
+  projectPending?: boolean;
 }
 
 /**
  * "<project switcher> / Page" or "Runs / <run id>" or "Experiments / Queue";
  * the current item carries aria-current="page".
  */
-export function Breadcrumbs({ route, project }: BreadcrumbsProps) {
+export function Breadcrumbs({ route, project, projectPending }: BreadcrumbsProps) {
   const { pathname } = useLocation();
   const [params] = useSearchParams();
   const pageLabel = useCurrentCrumbLabel();
   const itemLabel = useCurrentItemCrumbLabel();
   const crumbs: { label: string; to?: string; mono?: boolean }[] = [];
-  if (project) {
+  // While the project loads, the crumbs are built from the URL slug, so they do not change when it arrives.
+  const projectSlug = project?.slug ?? (projectPending ? route.projectSlug : null);
+  if (projectSlug) {
     if (route.page === 'run-detail' && route.runId) {
       // The run id stays the last crumb (owner, C124). Runs goes back to the filtered list the run was opened from.
       const listContext = normalizeContext(params.get(LIST_PARAM));
       crumbs.push(
-        { label: 'Runs', to: `${projectPath(project.slug)}${listContext ? `?${listContext}` : ''}` },
+        { label: 'Runs', to: `${projectPath(projectSlug)}${listContext ? `?${listContext}` : ''}` },
         { label: route.runId, mono: true },
       );
     } else if (route.page === 'analyzer' && route.runId) {
       // C212: the way back to Runs and to the run; the run reads by its id, as on the run page (C124)
       crumbs.push(
-        { label: 'Runs', to: projectPath(project.slug) },
-        { label: route.runId, to: projectPath(project.slug, `runs/${route.runId}`), mono: true },
+        { label: 'Runs', to: projectPath(projectSlug) },
+        { label: route.runId, to: projectPath(projectSlug, `runs/${route.runId}`), mono: true },
         { label: 'Auto-analysis' },
       );
     } else if (route.page === 'compare') {
       // Round 19: a comparison of a project's runs sits under its Runs, as a run does
-      crumbs.push({ label: 'Runs', to: projectPath(project.slug) }, { label: route.label });
+      crumbs.push({ label: 'Runs', to: projectPath(projectSlug) }, { label: route.label });
     } else if (route.page === 'live-worker') {
-      crumbs.push({ label: 'Live', to: projectPath(project.slug, 'live') }, { label: 'Worker' });
+      crumbs.push({ label: 'Live', to: projectPath(projectSlug, 'live') }, { label: 'Worker' });
     } else if (route.page === 'live-turns' || route.page === 'live-turn') {
       crumbs.push(
-        { label: 'Live', to: projectPath(project.slug, 'live') },
-        { label: 'Turns', to: projectPath(project.slug, 'live/turns') },
+        { label: 'Live', to: projectPath(projectSlug, 'live') },
+        { label: 'Turns', to: projectPath(projectSlug, 'live/turns') },
       );
       if (route.page === 'live-turn') crumbs.push({ label: route.turnId ?? 'Turn', mono: true });
     } else if (route.page.startsWith('performance-')) {
       // The run's crumb is its running number ("Run 24"), which the run page publishes once it has loaded.
       crumbs.push(
-        { label: 'Performance', to: performancePath(project.slug) },
+        { label: 'Performance', to: performancePath(projectSlug) },
         { label: route.page === 'performance-run' ? pageLabel || route.label : route.label },
       );
     } else if (route.page === 'experiments-queue') {
-      crumbs.push({ label: 'Experiments', to: projectPath(project.slug, 'experiments') }, { label: 'Queue' });
+      crumbs.push({ label: 'Experiments', to: projectPath(projectSlug, 'experiments') }, { label: 'Queue' });
     } else if (route.page === 'experiments' && /\/experiments\/[^/]+$/.test(pathname)) {
       const isNew = /\/experiments\/new$/.test(pathname);
       crumbs.push(
-        { label: 'Experiments', to: projectPath(project.slug, 'experiments') },
+        { label: 'Experiments', to: projectPath(projectSlug, 'experiments') },
         { label: isNew ? 'New experiment' : pageLabel || 'Experiment' },
       );
     } else if (route.page === 'environments' && /\/environments\/[^/]+/.test(pathname)) {
       const envPath = /\/environments\/([^/]+)/.exec(pathname)![1]!;
       const nested = /\/environments\/[^/]+\/./.test(pathname);
       crumbs.push(
-        { label: 'Experiments', to: projectPath(project.slug, 'experiments') },
-        { label: 'Environments', to: projectPath(project.slug, 'environments') },
+        { label: 'Experiments', to: projectPath(projectSlug, 'experiments') },
+        { label: 'Environments', to: projectPath(projectSlug, 'environments') },
         nested
-          ? { label: pageLabel || 'Environment', to: projectPath(project.slug, `environments/${envPath}`) }
+          ? { label: pageLabel || 'Environment', to: projectPath(projectSlug, `environments/${envPath}`) }
           : { label: pageLabel || 'Environment' },
       );
       if (nested) crumbs.push({ label: 'Default preset' });
     } else if (route.page === 'environments') {
       crumbs.push(
-        { label: 'Experiments', to: projectPath(project.slug, 'experiments') },
+        { label: 'Experiments', to: projectPath(projectSlug, 'experiments') },
         { label: 'Environments' },
       );
     } else if (route.page === 'datasets' && params.get('view') === 'deleted') {
       // C233: Datasets is a crumb, so Deleted datasets needs no in-page back link
       crumbs.push(
-        { label: 'Datasets', to: projectPath(project.slug, 'datasets') },
+        { label: 'Datasets', to: projectPath(projectSlug, 'datasets') },
         { label: 'Deleted datasets' },
       );
     } else if (route.page === 'datasets' && /\/datasets\/[^/]+/.test(pathname)) {
       const item = params.get('item');
-      crumbs.push({ label: 'Datasets', to: projectPath(project.slug, 'datasets') });
+      crumbs.push({ label: 'Datasets', to: projectPath(projectSlug, 'datasets') });
       if (item) crumbs.push({ label: pageLabel || 'Dataset', to: pathname }, { label: itemLabel || item });
       else crumbs.push({ label: pageLabel || 'Dataset' });
     } else {
@@ -110,6 +114,10 @@ export function Breadcrumbs({ route, project }: BreadcrumbsProps) {
         {project ? (
           <li className={styles.item}>
             <ProjectSwitcher current={project} />
+          </li>
+        ) : projectSlug ? (
+          <li className={styles.item}>
+            <ProjectSwitcherSkeleton slug={projectSlug} />
           </li>
         ) : route.page !== 'projects' ? (
           <li className={styles.item}>

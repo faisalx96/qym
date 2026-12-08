@@ -24,7 +24,7 @@ import {
 } from '@/api/evalQueue';
 import { announceRunStatus } from '@/lib/run-status';
 import { useBackoffInterval } from '@/lib/backoff';
-import { useDelayedPending } from '@/lib/pending';
+import { QueueBodySkeleton } from '@/features/shell/skeletons/pages';
 import { useSearchParamsState } from '@/lib/url-state';
 import { errorMessage } from '@/api/evalCommon';
 import { runPath } from '@/app/routes';
@@ -41,7 +41,6 @@ import {
   ProgressCell,
   RelativeTime,
   Select,
-  Skeleton,
   Tag,
   Text,
   TwoLine,
@@ -107,7 +106,6 @@ export function QueuePage() {
   });
   // eslint-disable-next-line react-hooks/set-state-in-effect -- the interval derives from the query's own result
   useEffect(() => setPoll(next), [next]);
-  const showSkeleton = useDelayedPending(query.isPending);
   const envs = useEvalEnvironments(pid);
   // Experiment filter source (decision Q6): the project's experiments, so one without a live job stays selectable.
   const experiments = useExperiments(pid, { limit: 200 });
@@ -291,13 +289,7 @@ export function QueuePage() {
       width: 140,
       priority: 3,
       defaultHidden: true,
-      cell: (j) => (
-        <UserCell
-          id={j.created_by_user_id}
-          name={j.created_by_name}
-          email={j.created_by_email}
-        />
-      ),
+      cell: (j) => <UserCell id={j.created_by_user_id} name={j.created_by_name} email={j.created_by_email} />,
     },
     {
       id: 'age',
@@ -438,14 +430,14 @@ export function QueuePage() {
         description="Jobs waiting for or running on this project’s Evaluation Service environments, in dispatch order."
         tabs={<ExperimentsTabs current="queue" />}
       />
-      {query.data ? null : (
+      {query.data || query.isPending ? null : (
         <div className={styles.filters}>
           {searchField}
           {filterRow}
         </div>
       )}
-      {showSkeleton ? (
-        <Skeleton kind="table" count={6} label="Loading queue" />
+      {query.isPending ? (
+        <QueueBodySkeleton />
       ) : query.isError && !query.data ? (
         <ErrorState
           error={query.error}

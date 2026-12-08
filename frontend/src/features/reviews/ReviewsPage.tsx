@@ -24,7 +24,7 @@ import {
 } from '@/api/reviews';
 import { projectPath, ROUTES } from '@/app/routes';
 import { ApiError, actionErrorMessage } from '@/lib/http';
-import { useDelayedPending } from '@/lib/pending';
+import { ReviewRowsSkeleton } from '@/features/shell/skeletons/pages';
 import { useDocumentTitle } from '@/features/shell';
 import { fullWidth } from '@/features/shell/layout';
 import {
@@ -38,7 +38,6 @@ import {
   PageHeader,
   SearchField,
   Select,
-  Skeleton,
   TabPanel,
   Tabs,
   Text,
@@ -98,7 +97,6 @@ export function ReviewsPage() {
   }, [search, filters.search, setFilters]);
 
   const list = useCorrections(filters);
-  const showSkeleton = useDelayedPending(list.isPending);
   const first = list.data?.pages[0];
   const listKey = useMemo(() => reviewKeys.list(filters), [filters]);
 
@@ -559,8 +557,8 @@ export function ReviewsPage() {
             )}
           </div>
 
-          {showSkeleton ? (
-            <Skeleton kind="table" rows={7} label="Loading issues" />
+          {list.isPending ? (
+            <ReviewRowsSkeleton />
           ) : list.isError ? (
             <ErrorState
               error={list.error}

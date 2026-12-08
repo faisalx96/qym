@@ -2,13 +2,11 @@ import { useEffect, useMemo } from 'react';
 import { Outlet, useLocation, useParams } from 'react-router-dom';
 import { useProject, isNoAccess, isNotFound } from '@/api/projects';
 import { KEYS, writeLocal } from '@/lib/storage';
-import { useDelayedPending } from '@/lib/pending';
-import { Skeleton } from '@/ui';
 import { useAuth } from './AuthContext';
 import { ProjectContext, type ProjectValue } from './ProjectContext';
 import { ProjectNotFound } from './ProjectNotFound';
 import { ArchivedBanner } from './ArchivedBanner';
-import { constrained } from './layout';
+import { RouteSkeleton } from './skeletons/RouteSkeleton';
 
 /** Pages where the archived banner shows (shell.js ARCHIVED_NOTICE_PAGES). */
 const ARCHIVED_NOTICE =
@@ -25,7 +23,6 @@ export function ProjectLayout() {
   const { me, isAdmin } = useAuth();
   const query = useProject(slug, me);
   const location = useLocation();
-  const showSkeleton = useDelayedPending(query.isPending);
   const sub = location.pathname.replace(/^.*?\/projects\/[^/]+\/?/, '').replace(/\/$/, '');
 
   useEffect(() => {
@@ -49,13 +46,8 @@ export function ProjectLayout() {
     };
   }, [query.data, slug, isAdmin]);
 
-  if (query.isPending) {
-    return showSkeleton ? (
-      <div className={constrained} aria-busy="true">
-        <Skeleton kind="lines" rows={5} label="Loading project" />
-      </div>
-    ) : null;
-  }
+  // The page's own skeleton while the project resolves (skeleton redesign): no blank frame, no generic lines.
+  if (query.isPending) return <RouteSkeleton />;
   if (query.isError || !value) {
     const kind = isNoAccess(query.error) ? 'forbidden' : isNotFound(query.error) ? 'not_found' : 'error';
     return <ProjectNotFound slug={slug} kind={kind} error={query.error} onRetry={() => query.refetch()} />;

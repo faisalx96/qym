@@ -11,7 +11,6 @@ import {
   type CategoryCatalog,
 } from '@/api/analysis';
 import { ApiError } from '@/lib/http';
-import { useDelayedPending } from '@/lib/pending';
 import {
   Button,
   ConfirmDialog,
@@ -77,7 +76,6 @@ export function DiagnosisPanel({
   canManage: boolean;
 }) {
   const config = useAnalysisConfig(scope);
-  const showSkeleton = useDelayedPending(config.isPending);
   if (config.isError && !config.data)
     return (
       <ErrorState
@@ -87,8 +85,7 @@ export function DiagnosisPanel({
         compact
       />
     );
-  if (!config.data)
-    return showSkeleton ? <Skeleton kind="lines" rows={6} label="Loading categories" /> : null;
+  if (!config.data) return <Skeleton kind="lines" rows={6} label="Loading categories" reserve />;
   return <DiagnosisEditor config={config.data} scope={scope} slug={slug} canManage={canManage} />;
 }
 

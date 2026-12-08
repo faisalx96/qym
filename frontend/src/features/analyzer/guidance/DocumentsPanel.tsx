@@ -9,7 +9,6 @@ import {
   type AnalysisDocument,
 } from '@/api/analysis';
 import { ApiError } from '@/lib/http';
-import { useDelayedPending } from '@/lib/pending';
 import {
   Button,
   ConfirmDialog,
@@ -45,7 +44,6 @@ export function DocumentsPanel({
   uploadLimitBytes?: number | null;
 }) {
   const docs = useAnalysisDocuments(scope);
-  const showSkeleton = useDelayedPending(docs.isPending);
   const upload = useUploadDocument(scope);
   const toggle = useToggleDocument(scope);
   const remove = useDeleteDocument(scope);
@@ -185,9 +183,7 @@ export function DocumentsPanel({
           compact
         />
       ) : docs.isPending ? (
-        showSkeleton ? (
-          <Skeleton kind="lines" rows={3} label="Loading documents" />
-        ) : null
+        <Skeleton kind="lines" rows={3} label="Loading documents" reserve />
       ) : documents.length === 0 ? (
         <EmptyState
           compact

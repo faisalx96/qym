@@ -1,20 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Card, EmptyState, ErrorState, Icon, Skeleton, Text, type IconName } from '@/ui';
-import { useDelayedPending } from '@/lib/pending';
-import { SECTIONS, docsPath, type DocsHeading } from './content';
+import { Card, EmptyState, ErrorState, Icon, Text } from '@/ui';
+import { DocsArticleSkeleton } from '@/features/shell/skeletons/pages';
+import { docsPath, type DocsHeading } from './content';
 import { DocsArticle, scrollToHeading } from './DocsArticle';
-import { DocsSearch } from './DocsSearch';
+import { DocsNav } from './DocsNav';
 import { useDocsPage } from './useDocsPage';
 import { useScrollSpy } from './useScrollSpy';
 import styles from './DocsPage.module.css';
-
-const SECTION_ICON: Record<string, IconName> = {
-  rocket: 'sparkles',
-  grid: 'grid',
-  code: 'review',
-  terminal: 'flask',
-};
 
 function Toc({ headings, active }: { headings: DocsHeading[]; active: string | null }) {
   const { pathname } = useLocation();
@@ -55,7 +48,6 @@ export function DocsPage() {
   const state = useDocsPage();
   const { ref, payload, prev, next } = state;
   const active = useScrollSpy(state.headingIds, payload !== undefined && payload !== null);
-  const skeleton = useDelayedPending(payload === undefined);
   const [navOpen, setNavOpen] = useState(false);
   const h1 = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLElement>(null);
@@ -78,52 +70,17 @@ export function DocsPage() {
 
   return (
     <div className={styles.page} data-docs-page>
-      <aside className={styles.nav}>
-        <button
-          type="button"
-          className={styles.navToggle}
-          aria-expanded={navOpen}
-          aria-controls="docs-nav"
-          onClick={() => setNavOpen((o) => !o)}
-        >
-          <Icon name="menu" size={14} /> Browse docs
-        </button>
-        <nav
-          id="docs-nav"
-          ref={navRef}
-          aria-label="Documentation"
-          className={styles.navBody}
-          data-open={navOpen || undefined}
-        >
-          <DocsSearch />
-          {SECTIONS.map((s) => (
-            <section key={s.id} className={styles.section}>
-              <h2 className={styles.sectionTitle}>
-                <Icon name={SECTION_ICON[s.icon] ?? 'book'} size={14} /> {s.title}
-              </h2>
-              <ul>
-                {s.pages.map((p) => (
-                  <li key={p.id}>
-                    <Link
-                      to={docsPath({ section: s.id, page: p.id })}
-                      aria-current={s.id === ref.section && p.id === ref.page ? 'page' : undefined}
-                      onClick={() => setNavOpen(false)}
-                    >
-                      {p.title}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-        </nav>
-      </aside>
+      <DocsNav
+        current={ref}
+        open={navOpen}
+        onToggle={() => setNavOpen((o) => !o)}
+        onNavigate={() => setNavOpen(false)}
+        navRef={navRef}
+      />
       <div className={styles.main} aria-busy={payload === undefined || undefined}>
         <div ref={h1} tabIndex={-1} className={styles.focusTarget}>
           {payload === undefined ? (
-            skeleton ? (
-              <Skeleton kind="lines" rows={8} label={`Loading ${ref.title}`} />
-            ) : null
+            <DocsArticleSkeleton page={ref} />
           ) : payload === null && state.error ? (
             <ErrorState
               error={state.error}
