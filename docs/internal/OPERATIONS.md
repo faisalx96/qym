@@ -254,6 +254,17 @@ Migrations `0058`–`0084`, `0086`–`0097`, `0099`, `0100` and `0102`–`0108` 
 `0101` builds two covering indexes (`run_item_pass_scores`, and `spans` on every partition);
 for a table over 256 MB it queues `create_deferred_indexes` instead, which also vacuums
 the finished span partitions.
+
+`create_deferred_indexes` builds one span partition per step and attaches it at once,
+so a stopped or failed job keeps its progress: start it again and it continues.
+`CREATE INDEX CONCURRENTLY` waits for every older transaction; the job waits up to
+10 minutes, then pauses (30 s, 60 s, … up to 2 min) and tries again, 8 times, before it fails.
+While a step runs the worker renews its lease every 30 s, so a second worker never
+runs the same job. An INVALID index that a stopped build left is dropped
+(`DROP INDEX CONCURRENTLY`) and built again. `Admin → Maintenance` shows **Index health**:
+each deferred index that is missing, INVALID, or on only some span partitions, with
+a button that queues the build. The tab's database statistics skip the spans sample
+and stop each scan after 10 s, so the tab cannot hold up an index build.
 `0085` switches `spans` to daily partitions; it locks `spans` for an instant only
 to drop still-empty monthly partitions that start after today.
 

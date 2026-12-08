@@ -22,6 +22,7 @@ router = APIRouter(prefix="/api/admin", tags=["admin"])
 
 _STATS_CACHE: Dict[str, Any] = {"at": 0.0, "value": None}
 _STATS_TTL_SECONDS = 60.0
+_STATS_STATEMENT_TIMEOUT_MS = 10_000
 
 
 def _require_admin(principal: Principal) -> None:
@@ -72,7 +73,11 @@ def _db_stats(db: Session, refresh: bool) -> Dict[str, Any]:
         from qym_platform.tools.perf.db_stats import collect
 
         try:
-            _STATS_CACHE["value"] = collect(db.get_bind(), top=12, sample_pct=1.0)
+            # The tab shows neither the spans sample nor top statements' detail, and
+            # every scan is bounded: a long read here once held back an index build.
+            _STATS_CACHE["value"] = collect(
+                db.get_bind(), top=12, span_sample=False, statement_timeout_ms=_STATS_STATEMENT_TIMEOUT_MS
+            )
         except Exception as exc:  # noqa: BLE001 - stats are best effort (sqlite in tests)
             logger.warning("Admin database stats unavailable", exc_info=True)
             _STATS_CACHE["value"] = {"error": str(exc).splitlines()[0]}
@@ -106,9 +111,20 @@ def maintenance_overview(
         "workers": _worker_state(request, settings, db),
         "pool": pool.status() if hasattr(pool, "status") else None,
         **(_db_stats(db, refresh) if stats else {"db_stats": None, "db_stats_age_seconds": None}),
+        "index_health": _index_health(db),
         "job_kinds": maintenance.registry(),
         "jobs": [j.as_dict() for j in maintenance.list_jobs(db)],
     }
+
+
+def _index_health(db: Session) -> Optional[Dict[str, Any]]:
+    """Deferred indexes that are missing or incomplete, and INVALID indexes (catalog reads only).
+    Null on SQLite; ``{"error": ...}`` when the catalog cannot be read."""
+    try:
+        return maintenance.index_health(db.get_bind())
+    except Exception as exc:  # noqa: BLE001 - the tab must still load
+        logger.warning("Index health unavailable", exc_info=True)
+        return {"error": str(exc).splitlines()[0]}
 
 
 @router.get("/maintenance/db-stats")

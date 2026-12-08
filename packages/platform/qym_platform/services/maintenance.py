@@ -28,6 +28,7 @@ from sqlalchemy import inspect as sa_inspect
 from sqlalchemy import select, text, update
 from sqlalchemy import values as sa_values
 from sqlalchemy.engine import Engine
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from qym_platform.db.maintenance_models import MaintenanceJob
@@ -41,7 +42,26 @@ from qym_platform.log import get_logger
 logger = get_logger(__name__)
 
 LEASE_SECONDS = 120
+# While one step runs, a background thread renews the lease this often: a step can
+# run longer than the lease (CREATE INDEX CONCURRENTLY on a large partition), and
+# another worker must not claim the job and run the same step beside it.
+LEASE_RENEW_SECONDS = LEASE_SECONDS / 4
 LOG_LINES = 200
+
+# Lock waits. The default limit for job DDL.
+LOCK_TIMEOUT = "30s"
+# CREATE / DROP INDEX CONCURRENTLY and VACUUM take SHARE UPDATE EXCLUSIVE, which never
+# blocks reads or writes, and a concurrent build also waits for every older
+# transaction in the database. Waiting long is safe; failing after 30 s is not useful.
+CONCURRENT_LOCK_TIMEOUT = "10min"
+# DDL that blocks writers while it waits for its lock (CREATE INDEX ON ONLY the
+# parent takes SHARE): keep the wait short and retry the step later.
+SHORT_LOCK_TIMEOUT = "5s"
+# A step that times out on a lock pauses and runs again, this many times at most.
+LOCK_RETRY_LIMIT = 8
+LOCK_RETRY_PAUSE_SECONDS = 30.0
+LOCK_RETRY_PAUSE_MAX_SECONDS = 120.0
+_sleep = time.sleep  # tests replace it
 
 
 class JobCancelled(Exception):
@@ -86,7 +106,7 @@ class JobContext:
             db.close()
 
     @contextmanager
-    def autocommit(self):
+    def autocommit(self, lock_timeout: str = LOCK_TIMEOUT):
         """Raw connection in autocommit mode (VACUUM, CREATE INDEX CONCURRENTLY)."""
         conn = self.engine.connect().execution_options(isolation_level="AUTOCOMMIT")
         try:
@@ -94,7 +114,7 @@ class JobContext:
                 # VACUUM / CREATE INDEX CONCURRENTLY / ALTER TABLE legitimately run for
                 # minutes; the pool's statement_timeout must not cancel them.
                 conn.execute(text("SET statement_timeout = 0"))
-                conn.execute(text("SET lock_timeout = '30s'"))
+                _set_lock_timeout(conn, lock_timeout)
             yield conn
         finally:
             conn.close()
@@ -105,6 +125,64 @@ class JobContext:
 
     def is_postgres(self) -> bool:
         return self.dialect == "postgresql"
+
+
+def _set_lock_timeout(conn, value: str) -> None:
+    # Only the module constants reach here; SET does not take bind parameters.
+    assert value in (LOCK_TIMEOUT, CONCURRENT_LOCK_TIMEOUT, SHORT_LOCK_TIMEOUT), value
+    conn.execute(text(f"SET lock_timeout = '{value}'"))
+
+
+class _LeaseKeeper:
+    """Renews a job's lease from a background thread while one step runs.
+
+    ``run_job`` renews the lease only between steps. Without this, a step longer
+    than ``LEASE_SECONDS`` lets a second worker claim the job and run the same step
+    at the same time (two index builds on one table then block each other).
+    """
+
+    def __init__(self, engine: Engine, job_id: str, owner: str, interval: Optional[float] = None):
+        self.engine = engine
+        self.job_id = job_id
+        self.owner = owner
+        self.interval = LEASE_RENEW_SECONDS if interval is None else interval
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, name=f"qym-lease-{job_id[:8]}", daemon=True)
+
+    def __enter__(self) -> "_LeaseKeeper":
+        self._thread.start()
+        return self
+
+    def __exit__(self, *exc: Any) -> None:
+        self._stop.set()
+        self._thread.join(timeout=10.0)
+
+    def renew(self) -> bool:
+        """Push ``lease_until`` forward. False when another worker owns the job now."""
+        with self.engine.begin() as conn:
+            if conn.dialect.name == "postgresql":
+                # The step itself may hold this row (FOR UPDATE): never queue long behind it.
+                conn.execute(text("SET LOCAL lock_timeout = '5s'"))
+            result = conn.execute(
+                text(
+                    "UPDATE maintenance_jobs SET lease_until = :until "
+                    "WHERE id = :id AND lease_owner = :owner"
+                ),
+                {
+                    "until": datetime.utcnow() + timedelta(seconds=LEASE_SECONDS),
+                    "id": self.job_id,
+                    "owner": self.owner,
+                },
+            )
+            return bool(result.rowcount)
+
+    def _run(self) -> None:
+        while not self._stop.wait(self.interval):
+            try:
+                if not self.renew():
+                    return  # lost: run_job sees it when the step ends
+            except Exception:  # noqa: BLE001 - the next tick tries again
+                logger.warning("maintenance job %s: lease renewal failed", self.job_id, exc_info=True)
 
 
 Handler = Callable[[JobContext], bool]
@@ -444,10 +522,11 @@ def run_job(job_id: str, session_factory: Callable[[], Session], engine: Engine,
                 ctx.params = validate_params(ctx.kind, ctx.params)
                 params_checked = True
             # Run steps for up to step_budget_seconds before persisting progress.
-            while True:
-                done = bool(handler(ctx))
-                if done or (time.perf_counter() - started) >= step_budget_seconds:
-                    break
+            with _LeaseKeeper(engine, job_id, owner):
+                while True:
+                    done = bool(handler(ctx))
+                    if done or (time.perf_counter() - started) >= step_budget_seconds:
+                        break
         except JobLeaseLost:
             logger.warning("maintenance job %s (%s) lost its lease; another worker resumes it", job_id, ctx.kind)
             return "lease_lost"
@@ -739,45 +818,140 @@ def _finished_partition(bound: str, now: datetime) -> bool:
     return upper <= now
 
 
-def _create_partitioned_index(ctx: "JobContext", spec: Dict[str, Any], cols: str, include: str, where: str) -> None:
+class _IndexBusy(Exception):
+    """Another job holds the build lock of this index."""
+
+
+def _lock_not_available(exc: BaseException) -> bool:
+    """PostgreSQL cancelled the statement at ``lock_timeout`` (SQLSTATE 55P03)."""
+    return getattr(getattr(exc, "orig", None), "pgcode", None) == "55P03"
+
+
+@contextmanager
+def _build_lock(conn, name: str) -> Iterator[None]:
+    """A session advisory lock per index: two jobs never build the same index at once
+    (the second would drop the first one's half-built index)."""
+    key = f"qym:deferred_index:{name}"
+    if not conn.execute(text("SELECT pg_try_advisory_lock(hashtext(:k))"), {"k": key}).scalar():
+        raise _IndexBusy(name)
+    try:
+        yield
+    finally:
+        try:
+            conn.execute(text("SELECT pg_advisory_unlock(hashtext(:k))"), {"k": key})
+        except Exception:  # noqa: BLE001 - never return a pooled connection that holds the lock
+            conn.invalidate()
+
+
+def _index_valid(conn, name: str) -> Optional[bool]:
+    """None when the index does not exist in the current schema, else ``pg_index.indisvalid``."""
+    row = conn.execute(
+        text("SELECT indisvalid FROM pg_index WHERE indexrelid = to_regclass(:name)"),
+        {"name": name},
+    ).first()
+    return None if row is None else bool(row[0])
+
+
+def _covered_partitions(conn, parent: str) -> set:
+    """Partitions that have an index attached to ``parent``, whatever its name (a
+    partition created after the parent index gets one automatically)."""
+    return {
+        row[0]
+        for row in conn.execute(
+            text(
+                "SELECT t.relname FROM pg_inherits ih JOIN pg_index x ON x.indexrelid = ih.inhrelid "
+                "JOIN pg_class t ON t.oid = x.indrelid WHERE ih.inhparent = to_regclass(:parent)"
+            ),
+            {"parent": parent},
+        )
+    }
+
+
+def _wait_for_lock(ctx: "JobContext", name: str, reason: str) -> bool:
+    """Pause after a lock wait timed out; the next step tries again. Fails the job
+    after ``LOCK_RETRY_LIMIT`` tries in a row."""
+    retries = dict(ctx.progress.get("lock_retries") or {})
+    attempt = int(retries.get(name, 0)) + 1
+    if attempt > LOCK_RETRY_LIMIT:
+        raise RuntimeError(
+            f"{name}: {reason} ({LOCK_RETRY_LIMIT} tries). A long transaction or other DDL holds the "
+            "table; start the job again when traffic is low"
+        )
+    retries[name] = attempt
+    ctx.progress["lock_retries"] = retries
+    pause = min(LOCK_RETRY_PAUSE_SECONDS * attempt, LOCK_RETRY_PAUSE_MAX_SECONDS)
+    ctx.log(f"{name}: {reason}; try {attempt + 1} of {LOCK_RETRY_LIMIT + 1} in {pause:.0f}s")
+    _sleep(pause)
+    return False
+
+
+def _clear_lock_retries(ctx: "JobContext", name: str) -> None:
+    retries = dict(ctx.progress.get("lock_retries") or {})
+    if retries.pop(name, None) is not None:
+        ctx.progress["lock_retries"] = retries
+
+
+def _build_index_concurrently(conn, ctx: "JobContext", name: str, on: str, ddl_tail: str) -> bool:
+    """CREATE INDEX CONCURRENTLY ``name``, unless a valid one exists. An INVALID one
+    (an earlier build that stopped) is dropped CONCURRENTLY first, which does not
+    block writes. Returns True when it built the index."""
+    state = _index_valid(conn, name)
+    if state is True:
+        ctx.log(f"{name} already exists and is valid")
+        return False
+    quoted = _quoted(ctx, name)
+    if state is False:
+        conn.execute(text(f"DROP INDEX CONCURRENTLY IF EXISTS {quoted}"))
+        ctx.log(f"dropped INVALID {name} left by an earlier build")
+    conn.execute(text(f"CREATE INDEX CONCURRENTLY {quoted} ON {on} {ddl_tail}"))
+    return True
+
+
+def _create_partitioned_index(ctx: "JobContext", spec: Dict[str, Any], cols: str, include: str, where: str) -> bool:
     """An index ON ONLY the parent, built CONCURRENTLY on each partition and attached.
 
-    Partitions created later inherit the parent index once it is valid. Finished
-    partitions are vacuumed afterwards: an index-only scan needs their visibility map.
+    One partition per call, so progress, the log and the lease are saved between
+    partitions. Returns True once every partition has the index; then the finished
+    partitions are vacuumed (an index-only scan needs their visibility map).
+    Partitions created later inherit the parent index once it is valid.
     """
-    parent = _quoted(ctx, spec["name"])
+    parent_name = spec["name"]
+    parent = _quoted(ctx, parent_name)
     table = _quoted(ctx, spec["table"])
-    with ctx.autocommit() as conn:
-        conn.execute(text(f"CREATE INDEX IF NOT EXISTS {parent} ON ONLY {table} ({cols}){include}{where}"))
-        attached = {
-            row[0]
-            for row in conn.execute(
-                text(
-                    "SELECT ci.relname FROM pg_inherits i JOIN pg_class ci ON ci.oid = i.inhrelid "
-                    "JOIN pg_class pi ON pi.oid = i.inhparent WHERE pi.relname = :parent"
-                ),
-                {"parent": spec["name"]},
-            )
-        }
+    with ctx.autocommit(SHORT_LOCK_TIMEOUT) as conn, _build_lock(conn, parent_name):
+        if _index_valid(conn, parent_name) is None:
+            # Builds nothing, but takes SHARE on the parent table: writers queue
+            # behind it while it waits, so the wait stays short.
+            conn.execute(text(f"CREATE INDEX IF NOT EXISTS {parent} ON ONLY {table} ({cols}){include}{where}"))
         partitions = _partitions(conn, spec["table"])
-        for partition, _bound in partitions:
+        covered = _covered_partitions(conn, parent_name)
+        todo = [name for name, _bound in partitions if name not in covered]
+        if todo:
+            partition = todo[0]
             child_name = f"{partition}_{spec['suffix']}"[:63]
-            if child_name in attached:
-                continue
-            child = _quoted(ctx, child_name)
-            # An earlier interrupted build leaves an INVALID index behind; rebuild it.
-            conn.execute(text(f"DROP INDEX IF EXISTS {child}"))
             started = time.perf_counter()
-            conn.execute(
-                text(f"CREATE INDEX CONCURRENTLY {child} ON {_quoted(ctx, partition)} ({cols}){include}{where}")
+            _set_lock_timeout(conn, CONCURRENT_LOCK_TIMEOUT)
+            built = _build_index_concurrently(
+                conn, ctx, child_name, _quoted(ctx, partition), f"({cols}){include}{where}"
             )
-            conn.execute(text(f"ALTER INDEX {parent} ATTACH PARTITION {child}"))
-            ctx.log(f"created {child_name} on {partition} in {time.perf_counter() - started:.0f}s")
+            _set_lock_timeout(conn, SHORT_LOCK_TIMEOUT)
+            conn.execute(text(f"ALTER INDEX {parent} ATTACH PARTITION {_quoted(ctx, child_name)}"))
+            finished = len(partitions) - len(todo) + 1
+            verb = "created" if built else "attached"
+            ctx.log(
+                f"{verb} {child_name} on {partition} in {time.perf_counter() - started:.0f}s "
+                f"({finished}/{len(partitions)} partitions)"
+            )
+            ctx.progress["message"] = f"{parent_name}: {finished}/{len(partitions)} partitions"
+            _clear_lock_retries(ctx, parent_name)
+            return False
+        _set_lock_timeout(conn, CONCURRENT_LOCK_TIMEOUT)
         now = datetime.utcnow()
         for partition, bound in partitions:
             if _finished_partition(bound, now):
                 conn.execute(text(f"VACUUM (ANALYZE) {_quoted(ctx, partition)}"))
-        ctx.log(f"attached {spec['name']} on {len(partitions)} partitions of {spec['table']}")
+        ctx.log(f"attached {parent_name} on {len(partitions)} partitions of {spec['table']}")
+        return True
 
 
 def _deferred_index_name(where: str, entry: Any) -> Any:
@@ -817,46 +991,98 @@ def _create_deferred_indexes(ctx: JobContext) -> bool:
     for spec in specs:
         if spec["name"] in done:
             continue
-        name, table = _quoted(ctx, spec["name"]), _quoted(ctx, spec["table"])
-        cols = ", ".join(_quoted(ctx, c) for c in spec["columns"])
-        where = f" WHERE {spec['where']}" if spec.get("where") else ""
-        include = (
-            f" INCLUDE ({', '.join(_quoted(ctx, c) for c in spec['include'])})"
-            if spec.get("include") and ctx.is_postgres()
-            else ""
-        )
-        if spec.get("partitioned") and ctx.is_postgres():
-            _create_partitioned_index(ctx, spec, cols, include, where)
-            done.add(spec["name"])
-            ctx.progress["done"] = sorted(done)
-            return len(done) >= len(specs)
-        with ctx.autocommit() as conn:
-            if ctx.is_postgres():
-                # An earlier interrupted build leaves an INVALID index behind; rebuild it.
-                conn.execute(text(f"DROP INDEX IF EXISTS {name}"))
-                started = time.perf_counter()
-                conn.execute(
-                    text(f"CREATE INDEX CONCURRENTLY {name} ON {table} ({cols}){include}{where}")
-                )
-                ctx.log(
-                    f"created {spec['name']} on {spec['table']}({', '.join(spec['columns'])}){where} in {time.perf_counter() - started:.0f}s"
-                )
-                if spec.get("vacuum"):
-                    started = time.perf_counter()
-                    conn.execute(text(f"VACUUM (ANALYZE) {table}"))
-                    ctx.log(f"vacuumed {spec['table']} in {time.perf_counter() - started:.0f}s")
-            else:
-                conn.execute(
-                    text(
-                        f"CREATE INDEX IF NOT EXISTS {name} ON {table} ({cols}){where}"
-                    )
-                )
-                ctx.log(f"created {spec['name']}")
+        try:
+            finished = _create_deferred_index(ctx, spec)
+        except _IndexBusy:
+            return _wait_for_lock(ctx, spec["name"], "another job is building this index")
+        except OperationalError as exc:
+            if not _lock_not_available(exc):
+                raise
+            return _wait_for_lock(ctx, spec["name"], "a lock wait timed out")
+        if not finished:
+            return False  # one partition done; progress is saved before the next
+        _clear_lock_retries(ctx, spec["name"])
         done.add(spec["name"])
         ctx.progress["done"] = sorted(done)
+        ctx.progress.pop("message", None)
         return len(done) >= len(specs)  # one index per step so progress is persisted
     ctx.progress["message"] = f"{len(done)}/{len(specs)} indexes"
     return True
+
+
+def _create_deferred_index(ctx: JobContext, spec: Dict[str, Any]) -> bool:
+    """Build one deferred index (one partition of a partitioned one). True when it is complete."""
+    name, table = _quoted(ctx, spec["name"]), _quoted(ctx, spec["table"])
+    cols = ", ".join(_quoted(ctx, c) for c in spec["columns"])
+    where = f" WHERE {spec['where']}" if spec.get("where") else ""
+    include = (
+        f" INCLUDE ({', '.join(_quoted(ctx, c) for c in spec['include'])})"
+        if spec.get("include") and ctx.is_postgres()
+        else ""
+    )
+    if spec.get("partitioned") and ctx.is_postgres():
+        return _create_partitioned_index(ctx, spec, cols, include, where)
+    if not ctx.is_postgres():
+        with ctx.autocommit() as conn:
+            conn.execute(text(f"CREATE INDEX IF NOT EXISTS {name} ON {table} ({cols}){where}"))
+        ctx.log(f"created {spec['name']}")
+        return True
+    with ctx.autocommit(CONCURRENT_LOCK_TIMEOUT) as conn, _build_lock(conn, spec["name"]):
+        started = time.perf_counter()
+        if _build_index_concurrently(conn, ctx, spec["name"], table, f"({cols}){include}{where}"):
+            ctx.log(
+                f"created {spec['name']} on {spec['table']}({', '.join(spec['columns'])}){where} in {time.perf_counter() - started:.0f}s"
+            )
+        if spec.get("vacuum"):
+            started = time.perf_counter()
+            conn.execute(text(f"VACUUM (ANALYZE) {table}"))
+            ctx.log(f"vacuumed {spec['table']} in {time.perf_counter() - started:.0f}s")
+    return True
+
+
+def index_health(engine: Engine) -> Optional[Dict[str, Any]]:
+    """The deferred indexes that are missing or incomplete, and every INVALID index.
+
+    PostgreSQL only (None elsewhere). Reads the catalog only, so it is cheap.
+    ``state`` is ok, missing, invalid, or incomplete (a partitioned index that
+    some partitions do not have yet).
+    """
+    if engine.dialect.name != "postgresql":
+        return None
+    with engine.connect() as conn:
+        invalid = [
+            row[0]
+            for row in conn.execute(
+                text(
+                    "SELECT c.relname FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid "
+                    "JOIN pg_namespace n ON n.oid = c.relnamespace "
+                    "WHERE NOT i.indisvalid AND n.nspname = current_schema() ORDER BY 1"
+                )
+            )
+        ]
+        indexes: List[Dict[str, Any]] = []
+        for spec in DEFERRED_INDEXES.values():
+            if conn.execute(text("SELECT to_regclass(:t)"), {"t": spec["table"]}).scalar() is None:
+                continue
+            valid = _index_valid(conn, spec["name"])
+            entry: Dict[str, Any] = {"name": spec["name"], "table": spec["table"]}
+            if spec.get("partitioned"):
+                partitions = [name for name, _bound in _partitions(conn, spec["table"])]
+                covered = _covered_partitions(conn, spec["name"]) if valid is not None else set()
+                entry["partitions"] = len(partitions)
+                entry["partitions_indexed"] = sum(1 for name in partitions if name in covered)
+                # Leftovers of a stopped build: the next build drops and rebuilds them.
+                children = {f"{name}_{spec['suffix']}"[:63] for name in partitions}
+                entry["invalid_parts"] = [name for name in invalid if name in children]
+                complete = valid is True or (valid is not None and entry["partitions_indexed"] == len(partitions))
+                entry["state"] = "missing" if valid is None else "ok" if complete else "incomplete"
+            else:
+                entry["state"] = "missing" if valid is None else "ok" if valid else "invalid"
+            indexes.append(entry)
+    repaired = {spec["name"] for spec in DEFERRED_INDEXES.values()}
+    repaired.update(name for entry in indexes for name in entry.get("invalid_parts", []))
+    # INVALID indexes that no deferred build repairs: an operator must drop or rebuild them.
+    return {"indexes": indexes, "invalid": invalid, "other_invalid": [n for n in invalid if n not in repaired]}
 
 
 @register(

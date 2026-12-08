@@ -142,7 +142,29 @@ export interface MaintenanceOverview {
   db_stats_age_seconds: number | null;
   job_kinds: Record<string, MaintenanceJobKind>;
   jobs: MaintenanceJob[];
+  /** Deferred indexes and INVALID indexes; null off PostgreSQL. */
+  index_health?: IndexHealth | null;
 }
+
+export interface DeferredIndexHealth {
+  name: string;
+  table: string;
+  /** incomplete: a partitioned index that some partitions do not have yet. */
+  state: 'ok' | 'missing' | 'invalid' | 'incomplete';
+  partitions?: number;
+  partitions_indexed?: number;
+  /** INVALID partition indexes a stopped build left; the next build drops and rebuilds them. */
+  invalid_parts?: string[];
+}
+
+export type IndexHealth =
+  | {
+      indexes: DeferredIndexHealth[];
+      invalid: string[];
+      /** INVALID indexes that no deferred build repairs. */
+      other_invalid: string[];
+    }
+  | { error: string };
 
 export const adminKeys = {
   users: ['admin', 'users'] as const,

@@ -204,6 +204,7 @@ def test_admin_overview_without_stats_and_db_stats_endpoint(sqlite_engine, monke
         assert fast.status_code == 200
         body = fast.json()
         assert body["db_stats"] is None and body["db_stats_age_seconds"] is None
+        assert body["index_health"] is None  # PostgreSQL only
         assert "jobs" in body and "job_kinds" in body
         assert calls == []  # the overview without stats never collects them
 

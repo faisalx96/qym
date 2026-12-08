@@ -168,3 +168,23 @@
   flex-wrap: wrap;
   gap: var(--space-xs) var(--space-md);
 }
+
+/* Index health notice: one line per index that needs a build, then the build button. */
+.indexHealth {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.indexHealthList {
+  margin: 0;
+  padding-left: var(--space-lg);
+  font-family: var(--font-mono);
+}
+
+.indexHealthAction {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
