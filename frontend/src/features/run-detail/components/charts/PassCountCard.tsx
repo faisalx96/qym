@@ -31,7 +31,7 @@ export function passCountBars({ counts, noun, selected, onPick }: PassCountBarsI
       key: k,
       count,
       label: String(k),
-      color: k === last ? 'var(--score-5)' : k === 0 ? 'var(--score-1)' : 'var(--score-3)',
+      color: k === last ? 'var(--score-5-fill)' : k === 0 ? 'var(--score-1-fill)' : 'var(--score-3-fill)',
       tip: `${bucket}: ${plural(count, 'item')}`,
       name: `${bucket}: ${plural(count, 'item')}, filter the items`,
       onPick: () => onPick(k),

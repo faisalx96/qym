@@ -62,7 +62,7 @@ Runs error indicators use the original ⚠ glyph: `--error` for task failures an
 | Report section title | `--font-section` | 16px / 650 | primary | `ReportSection` only (cv4 F10): the biggest of the three report title roles, the same size as every other section heading (G1). |
 | Subsection title | `--font-subsection` | 15px / 650 | primary | `Subsection`, with its 3px accent bar (cv4 F10). In a drawer or pane, `Subsection size="compact"` is `--font-md` / 650, a step under the drawer title (G1). |
 | Card title | `--font-card-title` | 14px / 600 | primary | `CardTitle` (cv4 F10); a local card title (`ChartCard`) uses the same token. |
-| Panel / card heading, drawer title | `--font-lg` | 14px / 600 | primary | Dashboard and chart panels, catalog card names (Projects, Datasets), the `Drawer` title and the item pane prompt. |
+| Panel / card heading, drawer title | `--font-lg` | 14px / 600 | primary | Dashboard and chart panels, the `Drawer` title and the item pane prompt. A catalog card name (Projects, Datasets, Factory, Bookmarks groups and notes) is one step up, `--font-xl` 16/650 (owner 2026-12-08). |
 | Sub-header, form input | `--font-md` | 13px / 600 | primary | Also form inputs. |
 | Body / table cell / code | `--font-base` | 12px / 400 | secondary | |
 | Meta / caption / label / **table header** | `--font-sm` | 11px / 400 (labels 600–650) | muted | Uppercase labels get `letter-spacing: 0.05em`. |
@@ -180,11 +180,34 @@ Enforced by `npm run test:design` (vitest), ESLint (TSX rules) and Stylelint.
 7. **No hardcoded colours.** Hex and `white` are rejected for `color` and
    `background` in CSS (Stylelint) and in TSX `style` props (ESLint). Use
    `var(--…)`.
-8. **Surfaces are always themed.** The app is dark only and `:root` declares
-   `color-scheme: dark` (also set in `index.html`), so anything the browser
-   draws itself (form controls, `<dialog>`, scrollbars, native popups) comes up
-   dark even before a stylesheet has loaded. No stylesheet paints a surface in
-   raw `#fff`/`white`; use `var(--bg-*)`.
+8. **Surfaces are always themed.** The app is dark by default: `:root`
+   declares `color-scheme: dark` (also set in `index.html`), so anything the
+   browser draws itself (form controls, `<dialog>`, scrollbars, native popups)
+   comes up dark even before a stylesheet has loaded. No stylesheet paints a
+   surface in raw `#fff`/`white`; use `var(--bg-*)`.
+   **Light theme.** The sun/moon button in the top bar (and "Switch to light
+   theme" in the command palette) sets `data-theme="light"` on `<html>` through
+   `lib/theme.ts`; the choice is kept in `localStorage['qym:theme']` and an
+   inline script in `index.html` applies it before first paint. The light
+   palette is one block in `tokens.css`, `:root[data-theme='light']`, which
+   re-values every colour token and nothing else; no other file may branch on
+   the theme. Roles keep their meaning in both themes: void is the page ground,
+   surface the card, elevated the fill of chips, tags, inputs, table heads and
+   resting buttons and must stay visibly distinct from void and surface. A card
+   inside a panel body paints `--inset-bg` / `--inset-edge` (dark: elevated, no
+   outline; light: near-white with a hairline) and a small number box inside a
+   card paints `--stat-bg`, so light pages never stack grey blocks. Every hue
+   read as text clears 4.5:1 on `--bg-surface`; a mark (bar, dot, line, legend
+   key) paints the `--score-N-fill` / `--chart-N-fill` twin, or `--tone-fill`
+   under a band or series, which light makes brighter (about 3:1, as a mark
+   needs). `tones.css` derives the light `--tone-text` by lowering the tone's
+   OKLCH lightness with its chroma kept, so a tinted pill stays AA on its own
+   wash without greying. Accent text on an accent wash (a selected segment,
+   an active filter, the accent button) uses `--accent-ink`, and text printed
+   on a solid score fill uses `--text-on-fill`; both equal the dark values in
+   dark and keep 4.5:1 in light. `contrast.spec.ts` runs axe in both themes.
+   Check new UI in both themes.
+   The SDK viewer and the exported HTML report stay dark.
 9. **The shared scale is defined once.** Only `tokens.css` declares
    `--font-*`, `--text-*`, `--bg-*` and `--control-height`.
 10. **Features compose primitives.** Feature CSS does not restyle a primitive
@@ -874,7 +897,13 @@ Latency-sensitive or Required is a `Flag`, and no page draws its own filled pill
   under the 20px minimum: a 16px box with 4px sides on `--bg-active`, the 10px numerals unchanged (17 Nov R2, round 2).
   **Counts.** A count that describes a block sits right after its title as `Tag kind="count"` (danger for failures);
   never muted text at the far end. A signed change count (+5, −1, ~2) is `Tag kind="count"` in its tone; a phrase with
-  a count stays sans. Inside a meta line or a sentence, a count is plain text; no bold number. AI confidence is the
+  a count stays sans. Inside a meta line or a sentence, a count is plain text; no bold number. The one exception is
+  the counts of a catalog card. On a Projects card each number is `--text-primary` 650 before its muted noun. On a
+  Datasets card each number is `--font-xl` `--text-primary` 650 over its noun in `--font-sm` muted, the counts
+  spread edge to edge and the footer person at the right edge, so the card has no empty right side (owner
+  2026-12-08). The Factory and Bookmarks group cards use the Datasets card recipe: identicon chip, name and flags
+  (under the name below 440px of card width), the counts across the card, then a footer under a divider with its
+  values at the right edge; the card body fills the card, so the counts and footers of a row line up. AI confidence is the
   phrase N% confidence in muted text. A problem count in a line of counts is a count tag in its tone, the neutral
   counts stay text (cv5 M5, Z7): the Experiments Jobs cell reads "ok/total", then "N failed" (danger) and "N cancelled"
   (warning); the experiment Queue strip "N queued · N running" then "N blocked" (warning); a remote queue head "N
@@ -1549,9 +1578,38 @@ Icon (Q43 A). A failed write is one plain sentence
 (`actionErrorMessage`, `errorSentence`: "Couldn’t save the rules. The server had a problem. Try again."), never the
 browser or server text as is, and a 422 lands on its field (`fieldErrorsOf`; `FormDialog` does it).
 
-- **Loading and empty** (`Skeleton`, `EmptyState`): a skeleton appears only
-  after the pending delay (`useDelayedPending`, 300 ms) and respects
-  `prefers-reduced-motion`. `EmptyState` is for a successful empty result only:
+- **Loading frames** (`Bone`, `SkeletonFrame`, `RouteSkeleton`): every route and every pending region has a skeleton,
+  and the skeleton is the loaded page with bones in place of data.
+  - **Reuse, do not redraw.** A skeleton renders the page's real components and CSS module classes (`PageHeader`,
+    `Section`, `KeyValueGrid`, `DataTable` via `TableSkeleton`, `Tabs` via `SkeletonTabs`, `DocsNav`,
+    …). Static text (titles, labels, column headers, descriptions, tab names) is the real text; only
+    data becomes a `Bone`. Controls render for real and sit under `inert` (`INERT` from `skeletons/parts.tsx`), so the
+    frame cannot be used before the data arrives.
+  - **`Bone`** sizes itself to its context: inline, it is 0.72em high inside a real line box (so the line keeps the
+    loaded line-height); `block`, `control`, `round` and `card` match those boxes. Never set a pixel height on a text
+    bone. Bones are `aria-hidden`; `SkeletonFrame` carries `role="status"`, `aria-busy` and a label that names what loads
+    ("Loading runs").
+  - **One reveal clock.** Bones fade in 300 ms after the first bone of a loading episode mounted (`BONE_WAIT_MS`), and
+    every later bone takes the remaining delay, so the hand-off from `RouteSkeleton` (lazy chunk) to the page's own
+    skeleton (pending query) never blinks. Under 300 ms the user sees the empty frame, never a flash.
+  - **`RouteSkeleton`** picks the page skeleton from the path (`ROOT_SKELETONS`, `PAGE_SKELETONS` in
+    `skeletons/pages.tsx`) and draws the app shell around it. A page and its route skeleton share one component (the page
+    imports the skeleton or both import the same column and label constants), so they cannot drift.
+  - **`lastShape`** (`qym:last-shape`) remembers what the shell showed last (project count, admin): the shell frame
+    during sign-in draws the same sidebar the loaded shell will draw.
+  - **Tabs.** A tab body skeleton goes inside `SkeletonTabs` as children; it renders in a real `TabPanel`, so it gets
+    the panel's padding.
+  - **Tables.** `SkeletonColumn` carries the real column's `width`, `type`, `priority` and `cardTitle`, so a skeleton
+    table switches to phone cards at the same width as the real one, and the card loading state draws the same "Sort
+    by" row as the loaded cards. Toolbar `filters` and menus match the loaded toolbar at each width.
+  - **Remembered size.** Where the row count is not known before load, the page stores the loaded height for the
+    viewport width (e.g. `qym:feedback-list-frame:<width>`) and the skeleton reserves it.
+  - **Check.** Capture each route at the held, shell-loaded and loaded stages at 1440 and 390 px; the frames must align
+    to 0 +- 1 px except where the data itself changes the size (an empty state, a two-line value).
+  Inside a loaded page, a region's skeleton appears only after the pending delay (`useDelayedPending`, 300 ms) and
+  respects `prefers-reduced-motion`.
+
+- **Empty** (`EmptyState`): `EmptyState` is for a successful empty result only:
   glyph icon in `--text-dim`, low opacity, title `--font-xl` / 650 / primary,
   body `--font-md` / muted, line-height 1.5 or more. Action buttons sit in one centred row with `--space-sm` between
   them. A table, card, run section or Live tab with nothing is a compact `EmptyState` title (no icon) centred in its
@@ -1661,7 +1719,8 @@ tabs (if any) -> content**, via `PageHeader`. A page with tabs may show one comp
 page-wide totals between the hero and the tabs; it is the same on every tab, so switching tabs never moves the tabs
 (admin; tab-specific numbers belong in that tab's content). Constrained pages (settings,
 admin, projects, overview, models) use the `constrained` container, capped at
-`--page-max-w` (1233px, the width the report pages fill at 1440), from
+`--page-max-w` (1480px: the 1233px the report pages fill at 1440, plus 10% at each side for a wide screen, owner
+2026-12-08), from
 `@/features/shell/layout`. Every page uses one frame: 20px top and side padding. Constrained pages are capped at
 `--page-max-w` and centred in the content area (cv4 F1, owner 2026-11-12, reverses E-42 "start at the left edge"): on a
 screen wider than the cap the free space is equal at both sides. A feature does not set its own `margin` on a

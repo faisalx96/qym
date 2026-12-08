@@ -97,7 +97,7 @@ a.button:active:not([data-disabled]) {
 /* Tinted variants (cv5 H1): the tone's soft tint at rest, the strong tint on hover; a tint fill only, no edge and no
    highlight. */
 .button[data-variant='accent'] {
-  color: var(--accent-primary);
+  color: var(--accent-ink);
   background: color-mix(in srgb, var(--accent-primary) var(--tint-soft), transparent);
   box-shadow: none;
 }
@@ -210,7 +210,7 @@ a.button[data-variant='text']:hover:not([data-disabled]) {
   background: var(--accent-primary);
 }
 .button[data-variant='accent'][data-disabled] {
-  color: var(--accent-primary);
+  color: var(--accent-ink);
   background: color-mix(in srgb, var(--accent-primary) var(--tint-soft), transparent);
 }
 .button[data-variant='danger'][data-disabled] {

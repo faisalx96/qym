@@ -6,12 +6,10 @@ import { NotFound } from '@/features/shell/NotFound';
 import { useProjectContext } from '@/features/shell';
 import { fullWidth } from '@/features/shell/layout';
 import { useRunQuery, useRunSummaryQuery } from '@/api/runs';
-import { useDelayedPending } from '@/lib/pending';
 import { ErrorState } from '@/ui';
 import { loadItemsSection, loadOverviewTab } from './chunks';
 import { RunBody } from './RunBody';
-import bodyStyles from './RunBody.module.css';
-import { RunPageSkeleton } from './components/StageSkeletons';
+import { RunSkeleton } from './components/RunSkeleton';
 
 // The Overview and the Items table are what the rows paint: their chunks start with this page (with the summary and
 // the core rows already in flight), before the item texts and every other chunk. The Items table is read most.
@@ -27,21 +25,6 @@ const RUN_ERROR_TITLES: Record<string, string> = {
   network: 'Network error',
 };
 
-/** Round 25: the compare page's loading frame (CompareSkeleton): hero, nav and section frames at their loaded places. */
-function RunSkeleton() {
-  return (
-    <div
-      className={`${fullWidth} ${bodyStyles.page}`}
-      data-testid="run-skeleton"
-      role="status"
-      aria-busy="true"
-      aria-label="Loading run"
-    >
-      <RunPageSkeleton />
-    </div>
-  );
-}
-
 function RunLoader({ runId }: { runId: string }) {
   const { slug, project } = useProjectContext();
   const location = useLocation();
@@ -56,8 +39,8 @@ function RunLoader({ runId }: { runId: string }) {
   const payload = rows.data ?? summary.data;
   const failed = !payload && (rows.isError || summary.isError);
   const error = rows.error ?? summary.error;
-  const showSkeleton = useDelayedPending(!payload && !failed);
-  if (!payload && !failed) return showSkeleton ? <RunSkeleton /> : null;
+  // The page's frame at once (its shimmer fades in after 300 ms), never a blank page.
+  if (!payload && !failed) return <RunSkeleton />;
   if (failed || !payload) {
     const kind = classifyError(error).kind;
     return (

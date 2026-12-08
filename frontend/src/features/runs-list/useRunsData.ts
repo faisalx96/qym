@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useOverview, useRunsPage, type RunsBody } from '@/api/dashboard';
 import type { RunRow, RunsPage } from '@/api/dashboardTypes';
 import { collatedColumn, collation, DEFAULT_SORT } from '@/lib/runs-order';
+import { KEYS, readJson, writeJson } from '@/lib/storage';
 import { buildColumns, sortColumnVisible } from './columns';
 import { useRefetchOnVisible, useRunsCadence } from './polling';
 import { DEFAULT_VIEW, filterKey, PAGE_SIZE, viewToFilters, type RunsView } from './urlState';
@@ -26,29 +27,49 @@ export function useRunsData(
 
   const overviewQ = useOverview(slug, filters);
   const overview = overviewQ.data;
+  // Skeleton redesign: until the overview lands, the table takes the columns it last loaded with for this project, so
+  // its skeleton has the loaded column set and order (not the no-metrics order, which moved every column on arrival).
+  const last = useMemo(() => (overview ? null : readLastColumns(slug)), [overview, slug]);
 
   // Metrics/trace columns come from the overview; a hidden sort column falls back to time-desc. The score columns are the
   // metrics of the filtered runs (`metrics`), not of the whole project (`all_metrics`): a filter that leaves one dataset
   // drops the scores none of its runs has (round 10).
-  const metrics = overview?.metrics ?? overview?.all_metrics;
+  const metrics = overview ? (overview.metrics ?? overview.all_metrics) : last?.metrics;
   const traceWithData = useMemo(
     () =>
       new Set<string>(
-        overview?.has_trace_stats
+        (overview ? overview.has_trace_stats : last?.trace)
           ? ['avg_tokens', 'avg_llm_calls', 'avg_tool_calls', 'tool_success_rate']
           : [],
       ),
-    [overview?.has_trace_stats],
+    [overview, last?.trace],
   );
   // C028: a metric the SDK declares as primary leads the scores; C223: Experiment and Version hide by default when no
   // run in the filtered scope has one (an experiment run is an official run; a version is a git commit).
   const specs = overview?.metric_specs;
   const mainMetric = useMemo(
-    () => (metrics ?? []).find((m) => specs?.[m]?.primary === true) ?? null,
-    [metrics, specs],
+    () =>
+      overview
+        ? ((metrics ?? []).find((m) => specs?.[m]?.primary === true) ?? null)
+        : (last?.mainMetric ?? null),
+    [overview, metrics, specs, last?.mainMetric],
   );
-  const hasOfficial = overview ? (overview.facets?.origins ?? []).includes('official') : true;
-  const hasVersion = overview ? (overview.sort_values?.git_commits ?? []).some(Boolean) : true;
+  const hasOfficial = overview
+    ? (overview.facets?.origins ?? []).includes('official')
+    : (last?.experiment ?? true);
+  const hasVersion = overview
+    ? (overview.sort_values?.git_commits ?? []).some(Boolean)
+    : (last?.version ?? true);
+  useEffect(() => {
+    if (!overview) return;
+    writeJson(KEYS.runsLastColumns(slug), {
+      metrics: metrics ?? [],
+      mainMetric,
+      trace: Boolean(overview.has_trace_stats),
+      experiment: hasOfficial,
+      version: hasVersion,
+    } satisfies LastColumns);
+  }, [overview, slug, metrics, mainMetric, hasOfficial, hasVersion]);
   const columnOptions = useMemo(
     () => ({ mainMetric, withData: { experiment: hasOfficial, version: hasVersion } }),
     [mainMetric, hasOfficial, hasVersion],
@@ -167,4 +188,17 @@ export function useRunsData(
         ? new Date(good.at)
         : null,
   };
+}
+
+export interface LastColumns {
+  metrics: string[];
+  mainMetric: string | null;
+  trace: boolean;
+  experiment: boolean;
+  version: boolean;
+}
+
+export function readLastColumns(slug: string): LastColumns | null {
+  const v = readJson<LastColumns | null>(KEYS.runsLastColumns(slug), null);
+  return v && Array.isArray(v.metrics) ? v : null;
 }

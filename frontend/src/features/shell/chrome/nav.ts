@@ -20,52 +20,95 @@ export const GLOBAL_NAV: NavItem[] = [
   { id: 'feedback', label: 'Feedback', icon: 'feedback', to: '/feedback' },
 ];
 
-export function projectNav(slug: string): NavItem[] {
+/** Docs and Feedback: the help links at the bottom of the sidebar (Projects moves to the sidebar top). */
+export const HELP_NAV: NavItem[] = GLOBAL_NAV.filter((i) => i.id !== 'projects');
+
+/** A titled group of project pages in the sidebar. */
+export interface NavGroup {
+  id: string;
+  label: string;
+  items: NavItem[];
+}
+
+/** The project pages, in the sidebar's groups (Project settings sits apart, at the bottom). */
+export function projectNavGroups(slug: string): NavGroup[] {
   return [
-    { id: 'overview', label: 'Dashboard', icon: 'home', to: projectPath(slug, 'overview') },
     {
-      id: 'live',
-      label: 'Live',
-      icon: 'clock',
-      to: projectPath(slug, 'live'),
-      activeFor: ['live-turns', 'live-turn', 'live-worker'],
+      id: 'overview',
+      label: 'Overview',
+      items: [
+        { id: 'overview', label: 'Dashboard', icon: 'home', to: projectPath(slug, 'overview') },
+        { id: 'charts', label: 'Charts', icon: 'chart', to: projectPath(slug, 'charts') },
+      ],
     },
     {
-      id: 'performance',
-      label: 'Performance',
-      icon: 'zap',
-      to: performancePath(slug),
-      activeFor: ['performance-new', 'performance-run', 'performance-runner', 'performance-targets'],
+      id: 'evaluate',
+      label: 'Evaluate',
+      items: [
+        { id: 'runs', label: 'Runs', icon: 'list', to: projectPath(slug), activeFor: ['run-detail', 'compare'] },
+        {
+          id: 'experiments',
+          label: 'Experiments',
+          icon: 'flask',
+          to: projectPath(slug, 'experiments'),
+          activeFor: ['experiments-queue', 'environments'],
+        },
+        {
+          id: 'analysis',
+          label: 'Auto-analysis',
+          icon: 'sparkles',
+          to: projectPath(slug, 'analysis'),
+          hiddenWhenArchived: true,
+          activeFor: ['analyzer'],
+        },
+        { id: 'bookmarks', label: 'Bookmarks', icon: 'bookmark', to: projectPath(slug, 'bookmarks') },
+      ],
     },
-    { id: 'charts', label: 'Charts', icon: 'chart', to: projectPath(slug, 'charts') },
-    { id: 'runs', label: 'Runs', icon: 'list', to: projectPath(slug), activeFor: ['run-detail', 'compare'] },
     {
-      id: 'experiments',
-      label: 'Experiments',
-      icon: 'flask',
-      to: projectPath(slug, 'experiments'),
-      activeFor: ['experiments-queue', 'environments'],
+      id: 'data',
+      label: 'Data',
+      items: [
+        { id: 'datasets', label: 'Datasets', icon: 'database', to: projectPath(slug, 'datasets') },
+        {
+          id: 'reviews',
+          label: 'Reviews',
+          icon: 'review',
+          to: projectPath(slug, 'reviews'),
+          hiddenWhenArchived: true,
+        },
+        { id: 'factory', label: 'Factory', icon: 'factory', to: projectPath(slug, 'factory') },
+      ],
     },
     {
-      id: 'analysis',
-      label: 'Auto-analysis',
-      icon: 'sparkles',
-      to: projectPath(slug, 'analysis'),
-      hiddenWhenArchived: true,
-      activeFor: ['analyzer'],
+      id: 'production',
+      label: 'Production',
+      items: [
+        {
+          id: 'live',
+          label: 'Live',
+          icon: 'clock',
+          to: projectPath(slug, 'live'),
+          activeFor: ['live-turns', 'live-turn', 'live-worker'],
+        },
+        {
+          id: 'performance',
+          label: 'Performance',
+          icon: 'zap',
+          to: performancePath(slug),
+          activeFor: ['performance-new', 'performance-run', 'performance-runner', 'performance-targets'],
+        },
+      ],
     },
-    {
-      id: 'reviews',
-      label: 'Reviews',
-      icon: 'review',
-      to: projectPath(slug, 'reviews'),
-      hiddenWhenArchived: true,
-    },
-    { id: 'datasets', label: 'Datasets', icon: 'database', to: projectPath(slug, 'datasets') },
-    { id: 'bookmarks', label: 'Bookmarks', icon: 'bookmark', to: projectPath(slug, 'bookmarks') },
-    { id: 'factory', label: 'Factory', icon: 'factory', to: projectPath(slug, 'factory') },
-    { id: 'settings', label: 'Project settings', icon: 'settings', to: projectPath(slug, 'settings') },
   ];
+}
+
+export function projectSettingsNav(slug: string): NavItem {
+  return { id: 'settings', label: 'Project settings', icon: 'settings', to: projectPath(slug, 'settings') };
+}
+
+/** Every project page in sidebar order, then Project settings (the command palette lists them flat). */
+export function projectNav(slug: string): NavItem[] {
+  return [...projectNavGroups(slug).flatMap((g) => g.items), projectSettingsNav(slug)];
 }
 
 export const PLATFORM_NAV: NavItem[] = [

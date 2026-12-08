@@ -189,6 +189,32 @@ describe('surfaces are themed', () => {
     expect(read(join(FRONTEND, 'index.html'))).toContain('<meta name="color-scheme" content="dark" />');
   });
 
+  it('gives every colour token a light value, and only in the light block', () => {
+    const tokens = read(join(SRC, 'styles/tokens.css'));
+    const start = tokens.indexOf(":root[data-theme='light'] {");
+    expect(start, 'tokens.css has no light block').toBeGreaterThan(0);
+    const light = tokens.slice(start, tokens.indexOf('\n}', start));
+    expect(light).toContain('color-scheme: light;');
+    const decl = /(--[\w-]+):\s*([^;]+);/g;
+    const lightNames = new Set([...light.matchAll(decl)].map((m) => m[1]));
+    const colours = [...tokens.slice(0, start).matchAll(decl)]
+      .filter((m) => /#[0-9a-f]{3,8}\b|rgba?\(/i.test(m[2]!))
+      .map((m) => m[1]!);
+    expect(colours.filter((name) => !lightNames.has(name))).toEqual([]);
+    for (const file of cssFiles) {
+      if (rel(file) === 'styles/tokens.css') continue;
+      expect(read(file), rel(file)).not.toMatch(
+        /data-theme=['"]?light['"]?\]\s*[^{]*\{[^}]*--(?:bg|text|accent|border|chart|score)-[\w-]+\s*:/,
+      );
+    }
+  });
+
+  it('applies the saved theme before first paint', () => {
+    const html = read(join(FRONTEND, 'index.html'));
+    expect(html).toContain("localStorage.getItem('qym:theme')");
+    expect(html.indexOf('qym:theme')).toBeLessThan(html.indexOf('<script type="module"'));
+  });
+
   it('paints no surface raw white', () => {
     const raw = /background(?:-color)?\s*:\s*(?:#fff\b|#ffffff\b|white\b)/i;
     const jsx = /background(?:Color)?:\s*['"](?:#fff\b|#ffffff\b|white\b)/i;
@@ -226,7 +252,7 @@ describe('primitive module contracts', () => {
     RadioGroup: ['min-block-size: var(--row-comfortable)', 'var(--accent-primary)', '[data-selected]'],
     SegmentedControl: [
       'height: var(--control-height)',
-      'color: var(--accent-primary)',
+      'color: var(--accent-ink)', // accent text on its own wash: darker in light so it keeps 4.5:1
       'color-mix(in srgb, var(--accent-primary) var(--tint-strong), transparent)',
       'height: 100%',
     ],

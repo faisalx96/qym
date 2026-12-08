@@ -21,7 +21,8 @@ import {
   type TrashRun,
 } from '@/api/trash';
 import { ApiError } from '@/lib/http';
-import { useDelayedPending } from '@/lib/pending';
+import { TRASH_COLUMNS } from '@/features/shell/skeletons/pages';
+import { TableSkeleton } from '@/features/shell/skeletons/parts';
 import { useAuth, useDocumentTitle } from '@/features/shell';
 import { constrained, fullWidth } from '@/features/shell/layout';
 import { modelSeriesOf } from '@/features/runs-list/model';
@@ -38,7 +39,7 @@ import {
   RunStatusBadge,
   SearchField,
   Select,
-  Skeleton,
+  Bone,
   RowMenu,
   Text,
   useToast,
@@ -110,7 +111,6 @@ export function TrashPage() {
   const projectId = chosen?.id ?? projectParam;
   const list = useTrash({ q, projectId, page }, isAdmin);
   const projects = useTrashProjects(isAdmin);
-  const showSkeleton = useDelayedPending(list.isPending && isAdmin);
 
   function setQuery(updates: Record<string, string | null>) {
     setParams(
@@ -415,8 +415,14 @@ export function TrashPage() {
         />
         <span className={styles.grow} />
       </div>
-      {showSkeleton ? (
-        <Skeleton kind="table" rows={6} label="Loading deleted runs" />
+      {list.isPending && isAdmin ? (
+        <TableSkeleton
+          label="Loading deleted runs"
+          columns={TRASH_COLUMNS}
+          rows={6}
+          density="regular"
+          footer={<Bone w="12ch" />}
+        />
       ) : list.isError ? (
         <ErrorState
           error={list.error}

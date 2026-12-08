@@ -275,7 +275,7 @@
   display: block;
   height: 100%;
   border-radius: 4px;
-  background: var(--tone, var(--text-muted));
+  background: var(--tone-fill, var(--tone, var(--text-muted)));
   transition: width var(--motion-fill) var(--ease-out);
 }
 
@@ -328,7 +328,7 @@
 /* Dots are coloured by outcome: pass = band 5, fail = band 1, task error = open ring; none = neutral. */
 .dot2 {
   fill: var(--text-muted);
-  fill-opacity: 0.7;
+  fill-opacity: var(--dot-opacity);
   stroke: var(--card-bg);
   stroke-width: 1;
   transition:
@@ -337,11 +337,11 @@
 }
 
 .dot2[data-outcome='pass'] {
-  fill: var(--score-5);
+  fill: var(--score-5-fill);
 }
 
 .dot2[data-outcome='fail'] {
-  fill: var(--score-1);
+  fill: var(--score-1-fill);
 }
 
 .dot2[data-outcome='error'] {
@@ -353,35 +353,35 @@
 
 /* A dot in its model's colour (the Charts scatter, C052). */
 .dot2[data-series='1'] {
-  fill: var(--chart-1);
+  fill: var(--chart-1-fill);
 }
 
 .dot2[data-series='2'] {
-  fill: var(--chart-2);
+  fill: var(--chart-2-fill);
 }
 
 .dot2[data-series='3'] {
-  fill: var(--chart-3);
+  fill: var(--chart-3-fill);
 }
 
 .dot2[data-series='4'] {
-  fill: var(--chart-4);
+  fill: var(--chart-4-fill);
 }
 
 .dot2[data-series='5'] {
-  fill: var(--chart-5);
+  fill: var(--chart-5-fill);
 }
 
 .dot2[data-series='6'] {
-  fill: var(--chart-6);
+  fill: var(--chart-6-fill);
 }
 
 .dot2[data-series='7'] {
-  fill: var(--chart-7);
+  fill: var(--chart-7-fill);
 }
 
 .dot2[data-series='8'] {
-  fill: var(--chart-8);
+  fill: var(--chart-8-fill);
 }
 
 .dot2[data-enter] {
@@ -442,11 +442,11 @@
 }
 
 .outcomeKey[data-outcome='pass'] {
-  background: var(--score-5);
+  background: var(--score-5-fill);
 }
 
 .outcomeKey[data-outcome='fail'] {
-  background: var(--score-1);
+  background: var(--score-1-fill);
 }
 
 .outcomeKey[data-outcome='error'] {

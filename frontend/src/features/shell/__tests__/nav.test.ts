@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isNavActive, parseRoute, projectNav } from '../chrome/nav';
+import { HELP_NAV, isNavActive, parseRoute, projectNav, projectNavGroups, projectSettingsNav } from '../chrome/nav';
 import { slugify } from '../dialogs/CreateProjectDialog';
 import { wordDiff } from '../settings/PromptsTab';
 
@@ -56,5 +56,25 @@ describe('helpers', () => {
     const d = wordDiff(base, base.replace('word900', 'changed'));
     expect(d.filter((p) => p.kind === 'del').map((p) => p.text)).toEqual(['word900']);
     expect(d.filter((p) => p.kind === 'add').map((p) => p.text)).toEqual(['changed']);
+  });
+});
+
+describe('sidebar groups', () => {
+  it('splits the project pages into Overview, Evaluate, Data and Production', () => {
+    const groups = projectNavGroups('demo');
+    expect(groups.map((g) => [g.label, g.items.map((i) => i.id)])).toEqual([
+      ['Overview', ['overview', 'charts']],
+      ['Evaluate', ['runs', 'experiments', 'analysis', 'bookmarks']],
+      ['Data', ['datasets', 'reviews', 'factory']],
+      ['Production', ['live', 'performance']],
+    ]);
+  });
+  it('keeps the flat list for the command palette: the groups in order, then Project settings', () => {
+    const flat = projectNav('demo').map((i) => i.id);
+    expect(flat).toEqual([...projectNavGroups('demo').flatMap((g) => g.items.map((i) => i.id)), 'settings']);
+    expect(projectSettingsNav('demo').to).toBe('/projects/demo/settings');
+  });
+  it('puts only Docs and Feedback in the help links', () => {
+    expect(HELP_NAV.map((i) => i.id)).toEqual(['docs', 'feedback']);
   });
 });

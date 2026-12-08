@@ -15,7 +15,6 @@ import {
   type GrantLevel,
 } from '@/api/datasets';
 import { ApiError } from '@/lib/http';
-import { useDelayedPending } from '@/lib/pending';
 import {
   Button,
   Card,
@@ -95,7 +94,6 @@ export function AccessTab({
   onDirtyChange?: (dirty: boolean) => void;
 }) {
   const access = useDatasetAccess(slug, dataset.slug);
-  const showSkeleton = useDelayedPending(access.isPending);
   const idPrefix = 'ds-access';
   return (
     <div className={styles.accessTab} data-testid="access-tab">
@@ -121,7 +119,7 @@ export function AccessTab({
           header={<CardHead id={`${idPrefix}-mode`} title="Access mode" description={SENTENCE_MANAGE} />}
         >
           <div className={styles.skeletonFrame}>
-            {showSkeleton ? <Skeleton kind="lines" rows={3} label="Loading access" /> : null}
+            <Skeleton kind="lines" rows={3} label="Loading access" reserve />
           </div>
         </Card>
       ) : (

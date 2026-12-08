@@ -147,7 +147,7 @@
   --motion-step: 180ms;
   --motion-step-out: 140ms;
   --ease-standard: ease;
-  --page-max-w: 1233px; /* every report and settings page; the one page width */
+  --page-max-w: 1480px; /* every constrained page; the one page width (1233 + 10% a side, owner 2026-12-08) */
   --settings-prompt-rail-width: 200px;
   --settings-prompt-tab-width: 240px;
   --settings-prompt-editor-min-height: 280px;
@@ -294,6 +294,10 @@
 /* ── Added by the React migration (brief 02 §4) ─────────────────────────── */
 :root {
   --accent-primary-hover: #00e6b8;
+  /* Accent text that sits on an accent wash (selected segment, active filter, accent button). Dark: the accent itself. */
+  --accent-ink: var(--accent-primary);
+  /* Text printed on a solid score or series fill (ScoreBar labels). */
+  --text-on-fill: var(--bg-void);
   --error-hover: #dc2626;
   --focus-ring: 0 0 0 2px rgba(0, 212, 170, 0.15);
   --shadow-popover: 0 12px 28px rgba(0, 0, 0, 0.38);
@@ -374,6 +378,26 @@
   --card-padding-compact: var(--space-sm) var(--space-md);
   --card-bg: var(--bg-surface); /* a card's fill; ReportSection bodies make it --bg-elevated (inset cards) */
   --card-edge: var(--border-subtle); /* a card's outline; ReportSection bodies make it transparent (inset cards, owner decision H6) */
+  --inset-bg: var(--bg-elevated); /* an inset card inside a ReportSection body */
+  --inset-edge: transparent; /* its outline: none in dark (owner decision H6); a hairline in light */
+  --stat-bg: var(--bg-elevated); /* a small number box (label over value) inside a card */
+  /* Fill hues: the score and chart colours for marks only (bars, dots, lines, keys), never for text. In dark they are
+     the hues themselves; the light theme makes them brighter, because a mark needs 3:1 where text needs 4.5:1. */
+  --score-1-fill: var(--score-1);
+  --score-2-fill: var(--score-2);
+  --score-3-fill: var(--score-3);
+  --score-4-fill: var(--score-4);
+  --score-5-fill: var(--score-5);
+  --chart-1-fill: var(--chart-1);
+  --chart-2-fill: var(--chart-2);
+  --chart-3-fill: var(--chart-3);
+  --chart-4-fill: var(--chart-4);
+  --chart-5-fill: var(--chart-5);
+  --chart-6-fill: var(--chart-6);
+  --chart-7-fill: var(--chart-7);
+  --chart-8-fill: var(--chart-8);
+  --identicon-filter: none; /* the light theme darkens the per-seed hsl() marks so pale hues (yellow, lime) hold on white */
+  --dot-opacity: 0.7; /* scatter dots: translucent so overlaps show; the light theme raises it so the hue stays bright on white */
   --shadow-card-hover: 0 2px 12px rgba(0, 0, 0, 0.28);
   --pin-shade: rgba(0, 0, 0, 0.4); /* inner edge of a frozen column while content is under it (DataTable) */
 
@@ -421,4 +445,127 @@
   --code-number: #d19a66;
   --code-builtin: #61afef;
   --code-class: #e5c07b;
+}
+
+/* ── Light theme (lib/theme.ts sets data-theme="light" on <html>) ─────────────
+   The same roles as the dark palette, re-valued for a light ground. Hierarchy is kept by role, not by
+   lightness: void is the page ground, surface the white card, elevated the fill of chips, tags, inputs and
+   resting buttons, darker than void so a button on the bare page still reads as one; hover and active
+   one and two steps darker. Inset cards (panel bodies) do not use it: they are near-white (--inset-bg).
+   Every hue that is also read as text (accents, semantic, score bands, series) clears 4.5:1 on --bg-surface; tones.css darkens
+   --tone-text further so a tinted pill stays AA on its own 12% wash. Shadows, scrims and scrollbars are
+   ink on paper instead of black on black. Only this block may change a token per theme. */
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --bg-void: #eef0f4;
+  --bg-base: #f5f6f9;
+  --bg-surface: #ffffff;
+  --bg-elevated: #e7e9ef;
+  --bg-hover: #dee1e8;
+  --bg-active: #d5d9e2;
+
+  /* Controls (cv5 depth by fill) on paper: a well is a soft fill with an edge that reads, a neutral button one fill
+     step up with a white top highlight and a faint shade under it (the dark recipe's light-on-top, inverted grounds). */
+  --control-edge: color-mix(in srgb, var(--text-primary) 12%, transparent);
+  --control-edge-hover: color-mix(in srgb, var(--text-primary) 22%, transparent);
+  --button-fill: #e4e7ed;
+  --button-fill-hover: #dadee6;
+  --button-fill-pressed: #d2d6df;
+  --button-highlight: rgba(255, 255, 255, 0.85);
+  --button-lowlight: rgba(24, 24, 40, 0.12);
+  --button-text: #363646; /* 9.6:1 on --button-fill, 8.4:1 on --bg-active */
+  --role-admin: #8a6500; /* 5.3:1 on --bg-surface, 4.5:1 on its own 12% wash */
+
+  /* An inset card is near-white with a hairline: a grey fill under charts and figures read heavy on paper. */
+  --inset-bg: #fafbfc;
+  --inset-edge: var(--border-subtle);
+  /* A number box inside a card: a soft wash, lighter than a chip, so a row of them does not read as grey blocks. */
+  --stat-bg: #f0f2f5;
+
+  /* Mark fills: the brightest hue at each role that still keeps about 3:1 on white (the text hues above stay at 4.5:1). */
+  --score-1-fill: #ef4444;
+  --score-2-fill: #ea580c;
+  --score-3-fill: #ca8a04;
+  --score-4-fill: #16a34a;
+  --score-5-fill: #047857;
+  --chart-1-fill: #0b8ee0;
+  --chart-2-fill: #ec4899;
+  --chart-3-fill: #ea580c;
+  --chart-4-fill: #d97706;
+  --chart-5-fill: #6366f1;
+  --chart-6-fill: #65a30d;
+  --chart-7-fill: #0891b2;
+  --chart-8-fill: #64748b;
+  --dot-opacity: 0.95;
+  --identicon-filter: brightness(0.86) saturate(1.15);
+
+  --text-primary: #1b1b26; /* 17.1:1 on --bg-surface */
+  --text-secondary: #474759; /* 9.1:1 */
+  --text-muted: #5c5c70; /* 6.5:1 on --bg-surface, 5.6:1 on --bg-hover */
+  --text-dim: #9a9aad; /* 2.8:1, decorative only */
+
+  --accent-primary: #007663; /* 5.6:1; 4.7:1 on its own 12% wash */
+  --accent-secondary: #0369a1;
+  --accent-tertiary: #8b3fd9;
+  --accent-tertiary-soft: #7e22ce;
+
+  --success: #047857;
+  --success-dim: #d1fae5;
+  --warning: #b45309;
+  --warning-dim: #fef3c7;
+  --metric-error: #a16207;
+  --error: #dc2626;
+  --error-dim: #fee2e2;
+
+  --score-1: #dc2626;
+  --score-2: #c2410c;
+  --score-3: #9a6b00;
+  --score-4: #16803c;
+  --score-5: #036b4e;
+
+  --chart-1: #0272b8;
+  --chart-2: #c0267a;
+  --chart-3: #c2410c;
+  --chart-4: #9a6b00;
+  --chart-5: #4f46e5;
+  --chart-6: #4d7c0f;
+  --chart-7: #0e7490;
+  --chart-8: #475569;
+
+  --border-subtle: #e2e4eb;
+  --border-default: #d0d3dd;
+  --border-strong: #b3b7c6;
+
+  --accent-primary-hover: #00634f;
+  --accent-ink: #005a4a; /* 5.2:1 on a 20% accent wash over --bg-elevated, 4.9:1 over --bg-hover */
+  --text-on-fill: #ffffff; /* 4.7:1 or more on every light --score-N */
+  --error-hover: #b91c1c;
+  --focus-ring: 0 0 0 2px rgba(0, 118, 99, 0.2);
+  --shadow-popover: 0 12px 28px rgba(24, 24, 40, 0.14);
+  --shadow-dialog: 0 20px 60px rgba(24, 24, 40, 0.22);
+  --bg-selected: rgba(0, 118, 99, 0.08);
+
+  --shadow-card-hover: 0 2px 12px rgba(24, 24, 40, 0.08);
+  --pin-shade: rgba(24, 24, 40, 0.12);
+  --hover-brightness: 0.92; /* a mark darkens on hover: brightening a mid hue on white washes it out */
+
+  --scrim: rgba(24, 24, 40, 0.32);
+  --scrim-light: rgba(24, 24, 40, 0.24);
+  --scrim-heavy: rgba(16, 20, 32, 0.45);
+  --scrollbar-track: rgba(24, 24, 40, 0.04);
+  --scrollbar-thumb-from: rgba(150, 150, 170, 0.75);
+  --scrollbar-thumb-to: rgba(120, 120, 140, 0.85);
+  --scrollbar-thumb-edge: rgba(255, 255, 255, 0.85);
+  --scrollbar-thumb-hover-from: rgba(0, 118, 99, 0.75);
+  --scrollbar-thumb-hover-to: rgba(3, 105, 161, 0.75);
+  --scrollbar-color: rgba(110, 110, 135, 0.5);
+
+  --docs-body: #2a2a38;
+  --code-comment: #6b6b80;
+  --code-keyword: #7c3aed;
+  --code-string: #2e7d32;
+  --code-number: #b45309;
+  --code-builtin: #1d64c9;
+  --code-class: #8a5a00;
 }

@@ -33,6 +33,7 @@ import { ScoreValue } from '../ScoreValue';
 import { Select } from '../Select';
 import { Button } from '../Button';
 import { EnterContext, ENTER_MS } from '../motion';
+import { Bone } from '../Skeleton/Bone';
 import { DataTableContext } from './context';
 import {
   alignOf,
@@ -129,8 +130,13 @@ export interface DataTableProps<R> {
    */
   groupBand?: boolean;
 
-  /** true = skeleton rows; 'quiet' = empty body while a delayed skeleton has not appeared yet. */
+  /**
+   * Skeleton rows under the real header. true and 'quiet' render the same rows: their bones stay invisible for the first
+   * 300 ms (the shared bone clock), so a fast load never flashes and a slow one never jumps.
+   */
   loading?: boolean | 'quiet';
+  /** How many skeleton rows to draw while loading: the rows the loaded table usually shows (default 8). */
+  skeletonRows?: number;
   refreshing?: boolean;
   error?: unknown;
   onRetry?: () => void;
@@ -432,6 +438,34 @@ function defaultCell<R>(col: Column<R>, row: R): ReactNode {
 }
 
 /**
+ * One skeleton cell, shaped like what the column holds: a status pill, a short number or date, a tag, or a line of text
+ * whose width varies row to row (stable between renders). Synthetic columns (select, expand, actions) stay empty.
+ */
+function boneCell<R>(c: Column<R>, row: number, col: number): ReactNode {
+  if (c.id.startsWith('__')) return null;
+  const seed = row * 7 + col * 3 + c.id.length;
+  switch (c.type) {
+    case 'status':
+      return <Bone w={`${8 + (seed % 3)}ch`} h="1.3em" round />;
+    case 'number':
+    case 'score':
+    case 'delta':
+    case 'duration':
+      return <Bone w={`${4 + (seed % 3)}ch`} />;
+    case 'date':
+      return <Bone w={`${9 + (seed % 4)}ch`} />;
+    case 'tags':
+      return <Bone w={`${7 + (seed % 5)}ch`} h="1.3em" />;
+    case 'actions':
+      return null;
+    case 'id':
+      return <Bone w={`${50 + ((seed * 37) % 35)}%`} />;
+    default:
+      return <Bone w={`${40 + ((seed * 37) % 45)}%`} />;
+  }
+}
+
+/**
  * DataTable v2: own `<table>` markup (see docs/internal/ui-migration/redesign/tables.md §Decisions).
  * Typed columns, density, zebra, column bands, pinned columns, header menu,
  * selection + bulk bar, expansion, grouping, row actions, states, the scroll rail
@@ -473,6 +507,7 @@ function DataTableInner<R>({
   columnMenu,
   groupBand = true,
   loading,
+  skeletonRows = 8,
   refreshing,
   error,
   onRetry,
@@ -2028,28 +2063,23 @@ function DataTableInner<R>({
       </thead>
       <EnterContext.Provider value={entering}>
         <tbody ref={bodyRef} className={styles.tbody} onKeyDown={onBodyKeyDown} onMouseOver={onBodyMouseOver}>
-          {loading === 'quiet'
-            ? null
-            : loading
-              ? Array.from({ length: 8 }, (_, i) => (
-                  <tr key={`sk-${i}`} className={styles.tr} aria-hidden="true">
-                    {renderCols.map((c) => (
-                      <td key={c.id} className={styles.td} data-col={c.id}>
-                        <span
-                          className={styles.bone}
-                          style={{ inlineSize: `${50 + ((i * 7 + c.id.length * 11) % 40)}%` }}
-                        />
-                      </td>
-                    ))}
-                  </tr>
-                ))
-              : [
-                  // Stress round: while windowed, both spacers stay mounted (0px when empty). A spacer that unmounted as
-                  // the window reached the top or the end moved its start point, which Chrome counts as a layout shift.
-                  virtual || padTop > 0 ? spacer('top', padTop) : null,
-                  ...bodyRows,
-                  virtual || padBottom > 0 ? spacer('bottom', padBottom) : null,
-                ]}
+          {loading
+            ? Array.from({ length: skeletonRows }, (_, i) => (
+                <tr key={`sk-${i}`} className={styles.tr} aria-hidden="true" data-skeleton-row="">
+                  {renderCols.map((c, ci) => (
+                    <td key={c.id} className={styles.td} data-col={c.id} data-align={alignOf(c)}>
+                      {boneCell(c, i, ci)}
+                    </td>
+                  ))}
+                </tr>
+              ))
+            : [
+                // Stress round: while windowed, both spacers stay mounted (0px when empty). A spacer that unmounted as
+                // the window reached the top or the end moved its start point, which Chrome counts as a layout shift.
+                virtual || padTop > 0 ? spacer('top', padTop) : null,
+                ...bodyRows,
+                virtual || padBottom > 0 ? spacer('bottom', padBottom) : null,
+              ]}
         </tbody>
       </EnterContext.Provider>
       {visible.some((c) => c.summary) && !groupBy && !loading && rows.length > 0 ? (
@@ -2126,7 +2156,8 @@ function DataTableInner<R>({
               setSort={setSort}
               unsortedOk={unsortedOk}
               sortable={sortable}
-              loading={loading === true}
+              loading={Boolean(loading)}
+              skeletonRows={skeletonRows}
               ariaLabel={tableLabel}
               rowState={rowState}
               rowLabel={rowLabel}
@@ -2225,6 +2256,7 @@ function CardList<R>({
   unsortedOk,
   sortable,
   loading,
+  skeletonRows = 6,
   ariaLabel,
   rowState,
   rowLabel,
@@ -2264,6 +2296,7 @@ function CardList<R>({
   unsortedOk: boolean;
   sortable: (c: Column<R>) => boolean;
   loading?: boolean;
+  skeletonRows?: number;
   ariaLabel: string;
   rowState?: (r: R) => RowStateKind | undefined;
   rowLabel?: (r: R) => string;
@@ -2280,40 +2313,65 @@ function CardList<R>({
   const detail = columns.filter((c) => c.priority === 3);
   const lead = headline.find((c) => c.cardTitle) ?? headline[0];
   const restHead = headline.filter((c) => c !== lead);
+  // The sort row shows while cards load too, so the first cards do not push the list down (skeleton redesign).
+  const sortBar = sortCols.length ? (
+    <div className={styles.cardSort}>
+      <Select
+        label="Sort by"
+        triggerVariant="bar"
+        showValue="always"
+        items={[
+          { key: '', label: 'Default' },
+          ...sortCols.map((c) => ({ key: sortKeyOf(c) as string, label: headerText(c) })),
+        ]}
+        value={sort?.key ?? ''}
+        onChange={(k) => {
+          const col = sortCols.find((c) => sortKeyOf(c) === k);
+          setSort(col ? nextSort(null, col, unsortedOk) : null);
+        }}
+      />
+      {sort ? (
+        <Button
+          variant="neutral"
+          onPress={() => setSort({ ...sort, direction: sort.direction === 'asc' ? 'desc' : 'asc' })}
+        >
+          {sort.direction === 'asc' ? 'Ascending' : 'Descending'}
+        </Button>
+      ) : null}
+    </div>
+  ) : null;
   if (loading)
     return (
-      <div className={styles.cards} aria-busy="true">
-        <span className={styles.bone} />
+      <div className={styles.cardsHost}>
+        {sortBar}
+        <ul className={styles.cards} aria-busy="true" aria-label={ariaLabel}>
+          {Array.from({ length: Math.min(skeletonRows, 6) }, (_, i) => (
+            <li key={i} className={styles.card2} aria-hidden="true" data-skeleton-row="">
+              <div className={styles.cardHead}>
+                <div className={styles.cardTitle}>
+                  <Bone w={`${45 + ((i * 37) % 35)}%`} />
+                </div>
+              </div>
+              {body.length ? (
+                <dl className={styles.cardGrid}>
+                  {body.map((c) => (
+                    <Fragment key={c.id}>
+                      <dt>{headerText(c)}</dt>
+                      <dd>
+                        <Bone w={`${5 + ((i + c.id.length) % 6)}ch`} />
+                      </dd>
+                    </Fragment>
+                  ))}
+                </dl>
+              ) : null}
+            </li>
+          ))}
+        </ul>
       </div>
     );
   return (
     <div className={styles.cardsHost}>
-      {sortCols.length ? (
-        <div className={styles.cardSort}>
-          <Select
-            label="Sort by"
-            triggerVariant="bar"
-            showValue="always"
-            items={[
-              { key: '', label: 'Default' },
-              ...sortCols.map((c) => ({ key: sortKeyOf(c) as string, label: headerText(c) })),
-            ]}
-            value={sort?.key ?? ''}
-            onChange={(k) => {
-              const col = sortCols.find((c) => sortKeyOf(c) === k);
-              setSort(col ? nextSort(null, col, unsortedOk) : null);
-            }}
-          />
-          {sort ? (
-            <Button
-              variant="neutral"
-              onPress={() => setSort({ ...sort, direction: sort.direction === 'asc' ? 'desc' : 'asc' })}
-            >
-              {sort.direction === 'asc' ? 'Ascending' : 'Descending'}
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
+      {sortBar}
       <ul className={styles.cards} aria-label={ariaLabel}>
         {display.map((d, di) => {
           if (d.kind === 'child') return null; // drawn inside its parent's card

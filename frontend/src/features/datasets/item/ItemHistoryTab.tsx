@@ -12,7 +12,6 @@ import {
   type ItemRevision,
 } from '@/api/datasets';
 import { ApiError } from '@/lib/http';
-import { useDelayedPending } from '@/lib/pending';
 import {
   Button,
   Card,
@@ -63,12 +62,11 @@ export function ItemHistoryTab({
   editable: boolean;
 }) {
   const query = useItemLineage(slug, dataset.slug, version.version, item.item_id);
-  const showSkeleton = useDelayedPending(query.isPending);
   const patch = usePatchItem(slug, dataset.slug, version.version);
   const toast = useToast();
   const [revert, setRevert] = useState<ItemRevision | null>(null);
 
-  if (showSkeleton) return <Skeleton kind="list" rows={3} label="Loading history" />;
+  if (query.isPending) return <Skeleton kind="list" rows={3} label="Loading history" reserve />;
   if (query.isError)
     return (
       <ErrorState
@@ -124,7 +122,9 @@ export function ItemHistoryTab({
         title: (
           <span>
             <span className={styles.key}>#{num(r)}</span> {r.change_type}
-            {r.change_type === 'updated' && changed.length ? ` ${changed.map((f) => f.label).join(', ')}` : ''}
+            {r.change_type === 'updated' && changed.length
+              ? ` ${changed.map((f) => f.label).join(', ')}`
+              : ''}
           </span>
         ),
         meta: <UserPill user={actor} />,

@@ -5,25 +5,36 @@ import type { Project } from '@/api/types';
 import { canCreateProject } from '@/api/me';
 import { projectPath } from '@/app/routes';
 import { KEYS, writeLocal } from '@/lib/storage';
-import { Flag, Icon, Identicon, SearchField, Text } from '@/ui';
+import { Bone, Flag, Icon, Identicon, SearchField, Text } from '@/ui';
 import { useAuth } from '../AuthContext';
 import { CreateProjectDialog } from '../dialogs';
 import styles from './ProjectSwitcher.module.css';
 
+/**
+ * sidebar: the main switcher, a box at the top of the sidebar (identicon, name, chevron).
+ * rail: the same, collapsed to the identicon.
+ * crumb: the breadcrumb shortcut, quiet text and a chevron (no box, no identicon).
+ */
+export type ProjectSwitcherVariant = 'sidebar' | 'rail' | 'crumb';
+
 export interface ProjectSwitcherProps {
   /** The project shown in the trigger (may be archived, hence not in me.projects). */
   current: Project | null;
-  /** Compact trigger (icon + name only). */
-  compact?: boolean;
+  variant?: ProjectSwitcherVariant;
   className?: string;
 }
 
+/** Which data attribute marks each trigger: the breadcrumb keeps the old one, the sidebar ones are new. */
+function markerProps(variant: ProjectSwitcherVariant) {
+  return variant === 'crumb' ? { 'data-project-switcher': '' } : { 'data-sidebar-project-switcher': variant };
+}
+
 /**
- * Breadcrumb project switcher: popover with search (focused on open),
- * identicons, archived tag, check mark, "New project" footer.
+ * Project switcher: popover with search (focused on open), identicons, archived tag,
+ * check mark, "New project" footer. The sidebar and the breadcrumb open the same popover.
  * Selecting navigates in-app and remembers the slug.
  */
-export function ProjectSwitcher({ current, compact, className }: ProjectSwitcherProps) {
+export function ProjectSwitcher({ current, variant = 'crumb', className }: ProjectSwitcherProps) {
   const { me } = useAuth();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -54,19 +65,33 @@ export function ProjectSwitcher({ current, compact, className }: ProjectSwitcher
       >
         <AriaButton
           className={[styles.trigger, className].filter(Boolean).join(' ')}
-          data-project-switcher
-          data-compact={compact ? '' : undefined}
+          data-variant={variant}
+          aria-label={variant === 'rail' ? `Switch project, current: ${current?.name ?? 'none'}` : undefined}
+          data-tooltip={variant === 'rail' ? current?.name : undefined}
+          {...markerProps(variant)}
         >
-          {current ? <Identicon seed={current.slug} cell={3} gap={1} /> : <Icon name="folder" size={14} />}
-          <span className={styles.triggerName}>{current ? current.name : 'Projects'}</span>
-          {current && !current.is_active ? (
+          {variant !== 'crumb' ? (
+            current ? (
+              <Identicon seed={current.slug} cell={variant === 'rail' ? 4 : 3} gap={1} chip />
+            ) : (
+              <Icon name="folder" size={14} />
+            )
+          ) : null}
+          {variant !== 'rail' ? (
+            <span className={styles.triggerName}>{current ? current.name : 'Projects'}</span>
+          ) : null}
+          {variant !== 'rail' && current && !current.is_active ? (
             <Flag icon="archive" data-status="archived">
               Archived
             </Flag>
           ) : null}
-          <Icon name="chevron-down" size={12} />
+          {variant !== 'rail' ? <Icon name="chevron-down" size={12} className={styles.chevron} /> : null}
         </AriaButton>
-        <Popover placement="bottom start" offset={6} className={styles.popover}>
+        <Popover
+          placement={variant === 'rail' ? 'end top' : 'bottom start'}
+          offset={6}
+          className={styles.popover}
+        >
           <Dialog aria-label="Switch project" className={styles.dialog}>
             <div
               className={styles.search}
@@ -138,5 +163,35 @@ export function ProjectSwitcher({ current, compact, className }: ProjectSwitcher
       </DialogTrigger>
       <CreateProjectDialog open={creating} onOpenChange={setCreating} />
     </>
+  );
+}
+
+/**
+ * The switcher while the URL's project loads (skeleton redesign): the same trigger box with the project's identicon (it
+ * comes from the slug) and a bone for the name, so the sidebar and the breadcrumb do not move when the project arrives.
+ */
+export function ProjectSwitcherSkeleton({
+  slug,
+  variant = 'crumb',
+}: {
+  slug: string;
+  variant?: ProjectSwitcherVariant;
+}) {
+  return (
+    <span
+      className={styles.trigger}
+      data-variant={variant}
+      data-project-switcher-pending=""
+      aria-hidden="true"
+      style={{ cursor: 'default' }}
+    >
+      {variant !== 'crumb' ? <Identicon seed={slug} cell={variant === 'rail' ? 4 : 3} gap={1} chip /> : null}
+      {variant !== 'rail' ? (
+        <span className={styles.triggerName}>
+          <Bone w="11ch" />
+        </span>
+      ) : null}
+      {variant !== 'rail' ? <Icon name="chevron-down" size={12} className={styles.chevron} /> : null}
+    </span>
   );
 }

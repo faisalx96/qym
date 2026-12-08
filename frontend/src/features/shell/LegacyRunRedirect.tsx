@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react';
 import { Navigate, useLocation, useParams } from 'react-router-dom';
 import { api } from '@/lib/http';
 import { KEYS, readLocal } from '@/lib/storage';
-import { useDelayedPending } from '@/lib/pending';
 import { runPath } from '@/app/routes';
 import { analysisUrl } from '@/features/analyzer/RunAnalyzerRedirect';
-import { ErrorState, Skeleton } from '@/ui';
+import { RunSkeleton } from '@/features/run-detail/components/RunSkeleton';
+import { ErrorState } from '@/ui';
 import { useAuth } from './AuthContext';
 import { constrained } from './layout';
 
@@ -28,7 +28,6 @@ export function LegacyRunRedirect() {
   const analyzer = /\/analyzer$/.test(splat);
   const runId = analyzer ? splat.replace(/\/analyzer$/, '') : splat;
   const [state, setState] = useState<{ slug?: string; error?: unknown }>({});
-  const pending = useDelayedPending(!state.slug && !state.error);
 
   useEffect(() => {
     let cancelled = false;
@@ -71,9 +70,6 @@ export function LegacyRunRedirect() {
       </div>
     );
   }
-  return pending ? (
-    <div className={constrained}>
-      <Skeleton kind="lines" rows={3} label="Resolving run" />
-    </div>
-  ) : null;
+  // The run page's own frame while the run's project resolves (skeleton redesign).
+  return <RunSkeleton />;
 }

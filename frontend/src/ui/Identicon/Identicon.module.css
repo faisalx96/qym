@@ -2,6 +2,7 @@
 .mark {
   display: inline-grid;
   flex: none;
+  filter: var(--identicon-filter);
 }
 
 .mark i {

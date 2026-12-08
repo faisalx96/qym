@@ -6,18 +6,9 @@ import {
   useRecentRuns,
   type AdminRunSummary,
 } from '@/api/admin';
-import { useDelayedPending } from '@/lib/pending';
+import { AdminTableSkeleton } from '@/features/shell/skeletons/pages';
 import { useSearchParamsState } from '@/lib/url-state';
-import {
-  ClearFiltersButton,
-  DataTable,
-  ErrorState,
-  SearchField,
-  Section,
-  Select,
-  Skeleton,
-  useToast,
-} from '@/ui';
+import { ClearFiltersButton, DataTable, ErrorState, SearchField, Section, Select, useToast } from '@/ui';
 import { ForceStopDialog } from './ForceStopDialog';
 import { RunTable } from './RunTables';
 
@@ -46,8 +37,6 @@ export function RunsTab({ announce }: { announce: (text: string) => void }) {
     if (lastPage !== null && page > lastPage) replaceUrlQuery({ page: lastPage === 1 ? null : lastPage });
   }, [lastPage, page, replaceUrlQuery]);
   const [target, setTarget] = useState<AdminRunSummary | null>(null);
-  const showLiveSkeleton = useDelayedPending(live.isPending);
-  const showRecentSkeleton = useDelayedPending(recent.isPending);
 
   return (
     <>
@@ -64,9 +53,7 @@ export function RunsTab({ announce }: { announce: (text: string) => void }) {
             compact
           />
         ) : live.isPending ? (
-          showLiveSkeleton ? (
-            <Skeleton kind="table" rows={3} label="Loading live runs" />
-          ) : null
+          <AdminTableSkeleton.Live />
         ) : (
           <RunTable
             aria-label="Live runs"
@@ -102,9 +89,7 @@ export function RunsTab({ announce }: { announce: (text: string) => void }) {
             compact
           />
         ) : recent.isPending ? (
-          showRecentSkeleton ? (
-            <Skeleton kind="table" rows={4} label="Loading recent runs" />
-          ) : null
+          <AdminTableSkeleton.Recent />
         ) : (
           <>
             <RunTable

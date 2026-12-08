@@ -1,13 +1,25 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useProject } from '@/api/projects';
+import type { Me } from '@/api/types';
 import { Icon, IconButton, Kbd } from '@/ui';
+import { toggleTheme, useTheme } from '@/lib/theme';
 import { useAuth } from './AuthContext';
 import { useContentScrollRestoration, useSidebarCollapsed } from './hooks';
 import { Breadcrumbs } from './chrome/Breadcrumbs';
-import { UserMenu } from './chrome/UserMenu';
+import { UserMenu, UserMenuSkeleton } from './chrome/UserMenu';
 import { CommandPalette } from './chrome/CommandPalette';
-import { GLOBAL_NAV, PLATFORM_NAV, isNavActive, parseRoute, projectNav, type NavItem } from './chrome/nav';
+import { ProjectSwitcher, ProjectSwitcherSkeleton } from './chrome/ProjectSwitcher';
+import {
+  GLOBAL_NAV,
+  HELP_NAV,
+  isNavActive,
+  parseRoute,
+  projectNavGroups,
+  projectSettingsNav,
+  type NavGroup,
+  type NavItem,
+} from './chrome/nav';
 import { ShellSubbarContext } from './ShellSubbar';
 import brandIcon from '@/assets/brand/qym-icon.png';
 import brandText from '@/assets/brand/qym-text.png';
@@ -16,22 +28,41 @@ import styles from './AppShell.module.css';
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
 /**
- * Variant A (UX_DECISION.md): persistent left sidebar (brand · global · project
- * pages · Platform for admins · user footer) + 50px topbar (collapse toggle,
+ * Variant A (UX_DECISION.md): persistent left sidebar + 50px topbar. Inside a project the sidebar has
+ * "All projects" and the project switcher at the top, the project pages in four groups (Overview,
+ * Evaluate, Data, Production), and Project settings, Docs and Feedback at the bottom, above the account
+ * (Admin and Deleted runs are in the account menu). Outside a project: Projects, then Docs and Feedback
+ * at the bottom. The topbar has (collapse toggle,
  * breadcrumb project switcher, read-only tag, Ctrl/Cmd+K palette). Pages keep their own counts.
  * `main#shell-content` is the only scroller; ≤1023px the sidebar auto-collapses
  * and expands as an overlay, and below 600px the collapsed rail goes too (C134).
  */
 export function AppShell() {
-  const { me, isAdmin } = useAuth();
+  const { me } = useAuth();
+  return <ShellView me={me} />;
+}
+
+/**
+ * The shell while the user loads (skeleton redesign): the same sidebar, topbar and content box as the loaded shell, with
+ * the nav it already knows from the URL, bones for the user and the project name, and the page skeleton inside.
+ */
+export function ShellSkeleton({ children }: { children: ReactNode }) {
+  return <ShellView me={null}>{children}</ShellView>;
+}
+
+function ShellView({ me, children }: { me: Me | null; children?: ReactNode }) {
   const location = useLocation();
   const route = parseRoute(location.pathname);
   // C044: the shell names a project only when the URL has one (a legacy /run/:id link redirects into its project).
   const contextSlug = route.projectSlug;
-  const project = useProject(contextSlug ?? undefined, me).data ?? null;
+  const projectQ = useProject(me ? (contextSlug ?? undefined) : undefined, me ?? undefined);
+  const project = projectQ.data ?? null;
+  // The URL names a project that has not arrived: its nav and switcher render from the slug, so nothing moves later.
+  const projectPending = Boolean(contextSlug) && !project && (!me || projectQ.isPending);
   const [collapsed, toggleCollapsed, narrow] = useSidebarCollapsed();
   const [overlayOpen, setOverlayOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const theme = useTheme();
   const contentRef = useRef<HTMLElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);
@@ -88,11 +119,18 @@ export function AppShell() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const projectItems = project
-    ? projectNav(project.slug).filter((i) => project.is_active || !i.hiddenWhenArchived)
+  // The URL's project, loaded or pending: its nav renders from the slug, so nothing moves when it arrives.
+  const navSlug = project?.slug ?? (projectPending ? contextSlug : null);
+  // An archived project hides the pages that exist to change things; a group left empty goes too.
+  const projectGroups: NavGroup[] = navSlug
+    ? projectNavGroups(navSlug)
+        .map((g) => ({
+          ...g,
+          items: g.items.filter((i) => !project || project.is_active || !i.hiddenWhenArchived),
+        }))
+        .filter((g) => g.items.length > 0)
     : [];
-  const platformItems = isAdmin ? PLATFORM_NAV : [];
-  const onProject = Boolean(project);
+  const bottomItems: NavItem[] = navSlug ? [projectSettingsNav(navSlug), ...HELP_NAV] : HELP_NAV;
 
   return (
     <div
@@ -120,7 +158,7 @@ export function AppShell() {
         className={styles.sidebar}
         aria-label="Sidebar"
         data-sidebar
-        data-user-role={me.role}
+        data-user-role={me?.role}
       >
         <div className={styles.sidebarTop}>
           <Link to="/" className={styles.brand} title="Projects">
@@ -129,35 +167,56 @@ export function AppShell() {
           </Link>
         </div>
         <div className={styles.sidebarScroll}>
-          <NavSection
-            label="Global"
-            items={GLOBAL_NAV}
-            page={route.page}
-            collapsed={sidebarCollapsed}
-            activeOverride={onProject ? () => false : undefined}
-          />
-          {project ? (
+          {navSlug ? (
+            <>
+              <div className={styles.projectHead}>
+                {!sidebarCollapsed ? (
+                  <Link to="/" className={styles.allProjects} data-nav="projects">
+                    <Icon name="chevron-left" size={12} />
+                    <span>All projects</span>
+                  </Link>
+                ) : null}
+                {project ? (
+                  <ProjectSwitcher current={project} variant={sidebarCollapsed ? 'rail' : 'sidebar'} />
+                ) : (
+                  <ProjectSwitcherSkeleton slug={navSlug} variant={sidebarCollapsed ? 'rail' : 'sidebar'} />
+                )}
+              </div>
+              {projectGroups.map((g) => (
+                <NavSection
+                  key={g.id}
+                  label={g.label}
+                  title={g.label}
+                  items={g.items}
+                  page={route.page}
+                  collapsed={sidebarCollapsed}
+                  group
+                />
+              ))}
+            </>
+          ) : (
             <NavSection
-              label={`${project.name} pages`}
-              title={project.name}
-              items={projectItems}
+              label="Projects"
+              items={GLOBAL_NAV.filter((i) => i.id === 'projects')}
               page={route.page}
               collapsed={sidebarCollapsed}
             />
-          ) : null}
-          {platformItems.length ? (
+          )}
+          <div className={styles.sidebarBottom}>
             <NavSection
-              label="Platform"
-              title="Platform"
-              items={platformItems}
+              label={navSlug ? 'Project settings and help' : 'Help'}
+              items={bottomItems}
               page={route.page}
               collapsed={sidebarCollapsed}
-              activeOverride={onProject ? () => false : undefined}
             />
-          ) : null}
+          </div>
         </div>
         <div className={styles.sidebarFooter}>
-          <UserMenu compact={sidebarCollapsed} placement="top start" />
+          {me ? (
+            <UserMenu compact={sidebarCollapsed} placement="top start" />
+          ) : (
+            <UserMenuSkeleton compact={sidebarCollapsed} />
+          )}
         </div>
       </aside>
 
@@ -172,8 +231,14 @@ export function AppShell() {
             onPress={() => (narrow ? setOverlayOpen((o) => !o) : toggleCollapsed())}
             data-sidebar-toggle
           />
-          <Breadcrumbs route={route} project={project} />
+          <Breadcrumbs route={route} project={project} projectPending={projectPending} />
           <div className={styles.topbarEnd}>
+            <IconButton
+              label={theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'}
+              icon={<Icon name={theme === 'light' ? 'moon' : 'sun'} size={16} />}
+              onPress={toggleTheme}
+              data-theme-toggle
+            />
             <button
               type="button"
               className={styles.paletteButton}
@@ -188,13 +253,18 @@ export function AppShell() {
           </div>
         </header>
         <div ref={setSubbar} className={styles.subbar} data-shell-subbar />
-        <main ref={contentRef} id="shell-content" className={styles.content} tabIndex={-1} data-shell-content>
-          <ShellSubbarContext.Provider value={subbar}>
-            <Outlet />
-          </ShellSubbarContext.Provider>
+        <main
+          ref={contentRef}
+          id="shell-content"
+          className={styles.content}
+          tabIndex={-1}
+          data-shell-content
+          data-shell-pending={me ? undefined : ''}
+        >
+          <ShellSubbarContext.Provider value={subbar}>{children ?? <Outlet />}</ShellSubbarContext.Provider>
         </main>
       </div>
-      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} project={project} />
+      {me ? <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} project={project} /> : null}
     </div>
   );
 }
@@ -205,25 +275,26 @@ function NavSection({
   items,
   page,
   collapsed,
-  activeOverride,
+  group,
 }: {
   label: string;
   title?: string;
   items: NavItem[];
   page: string;
   collapsed: boolean;
-  activeOverride?: (item: NavItem) => boolean;
+  /** A project group: a heading when expanded, a thin line in the collapsed rail. */
+  group?: boolean;
 }) {
   if (!items.length) return null;
   return (
-    <nav aria-label={label} className={styles.navSection}>
+    <nav aria-label={label} className={styles.navSection} data-group={group ? '' : undefined}>
       {title && !collapsed ? (
-        <div className={styles.navTitle} title={title}>
+        <div className={styles.navTitle} aria-hidden="true">
           {title}
         </div>
       ) : null}
       {items.map((item) => {
-        const active = activeOverride ? activeOverride(item) : isNavActive(item, page);
+        const active = isNavActive(item, page);
         return (
           <Link
             key={item.id}

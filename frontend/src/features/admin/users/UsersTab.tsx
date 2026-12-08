@@ -3,8 +3,8 @@ import { useAdminUsers, type AdminUser } from '@/api/admin';
 import { useAuthProviders } from '@/api/me';
 import { useAuth } from '@/features/shell/AuthContext';
 import { SecretRevealDialog } from '@/features/shell/dialogs';
-import { useDelayedPending } from '@/lib/pending';
-import { Button, ErrorState, Icon, Section, Skeleton } from '@/ui';
+import { AdminTableSkeleton } from '@/features/shell/skeletons/pages';
+import { Button, ErrorState, Icon, Section } from '@/ui';
 import { CreateUserDialog } from './CreateUserDialog';
 import { EditUserDialog } from './EditUserDialog';
 import { UsersTable } from './UsersTable';
@@ -18,7 +18,6 @@ export function UsersTab() {
   const [creating, setCreating] = useState(false);
   const [secret, setSecret] = useState<{ email: string; password: string } | null>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
-  const skeleton = useDelayedPending(users.isPending);
   const onEdit = useCallback((u: AdminUser) => setEditing(u), []);
   const localAuth = Boolean(providers.data?.local_auth.enabled);
   // Keep the dialog on the live row (role/active changes arrive via the query cache).
@@ -44,9 +43,7 @@ export function UsersTab() {
       {users.isError ? (
         <ErrorState error={users.error} onRetry={() => users.refetch()} compact />
       ) : users.isPending ? (
-        skeleton ? (
-          <Skeleton kind="table" rows={4} label="Loading users" />
-        ) : null
+        <AdminTableSkeleton.Users />
       ) : (
         <UsersTable users={users.data} meId={me.id} onEdit={onEdit} highlightId={highlight} />
       )}

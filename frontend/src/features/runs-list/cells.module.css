@@ -20,7 +20,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--chart-1);
+  background: var(--chart-1-fill);
 }
 
 .modelMark[data-size='md'] {
@@ -38,28 +38,28 @@
 }
 
 .modelMark[data-series='1'] {
-  background: var(--chart-1);
+  background: var(--chart-1-fill);
 }
 .modelMark[data-series='2'] {
-  background: var(--chart-2);
+  background: var(--chart-2-fill);
 }
 .modelMark[data-series='3'] {
-  background: var(--chart-3);
+  background: var(--chart-3-fill);
 }
 .modelMark[data-series='4'] {
-  background: var(--chart-4);
+  background: var(--chart-4-fill);
 }
 .modelMark[data-series='5'] {
-  background: var(--chart-5);
+  background: var(--chart-5-fill);
 }
 .modelMark[data-series='6'] {
-  background: var(--chart-6);
+  background: var(--chart-6-fill);
 }
 .modelMark[data-series='7'] {
-  background: var(--chart-7);
+  background: var(--chart-7-fill);
 }
 .modelMark[data-series='8'] {
-  background: var(--chart-8);
+  background: var(--chart-8-fill);
 }
 
 /* The ×N pass count on a run name: the Tag's --bg-elevated fill almost matches a striped or hovered row, so it takes

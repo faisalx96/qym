@@ -139,6 +139,11 @@ from qym_platform.services.event_storage import (
     span_columns_from_attributes,
     structural_event_payload,
 )
+from qym_platform.services.span_semconv import (
+    add_openinference_keys,
+    kind_was_derived,
+    span_output_value,
+)
 
 router = APIRouter(prefix="/v1", tags=["ingestion"])
 
@@ -189,7 +194,7 @@ def _extract_reasoning_signal(attrs: Dict[str, Any]) -> Dict[str, Any]:
         except (ValueError, TypeError):
             continue
 
-    output_value = attrs.get("output.value")
+    output_value = span_output_value(attrs)
     if isinstance(output_value, str) and output_value:
         try:
             parsed = json.loads(output_value)
@@ -471,7 +476,13 @@ def _apply_span_to_bucket(
         _accumulate_trace_latency(bucket, "retriever", duration_ms)
     elif oi_kind == "EVALUATOR":
         _accumulate_trace_latency(bucket, "evaluator", duration_ms)
-    elif oi_kind == "CHAIN" and parent_oi_kind != "CHAIN":
+    elif (
+        oi_kind == "CHAIN"
+        and parent_oi_kind != "CHAIN"
+        and not kind_was_derived(attrs)
+    ):
+        # A chain derived from another convention sits inside qym's item span,
+        # so it is a step, not the trace: the trace latency stays the root's.
         _accumulate_trace_latency(bucket, "top_level_chain", duration_ms)
 
     if oi_kind != "TOOL":
@@ -2722,7 +2733,8 @@ def _ingest_events_sync(
             mark_run_running(run)
             if payload.span_id not in known_spans:
                 known_spans.add(payload.span_id)
-                attributes, events, links = payload.attributes, payload.events, payload.links
+                attributes = add_openinference_keys(payload.attributes, payload.name)
+                events, links = payload.events, payload.links
                 if int(raw.get("__bytes") or 0) > storage.span_max_bytes:
                     attributes = oversized_span_attributes(attributes, int(raw["__bytes"]))
                     events, links = [], []

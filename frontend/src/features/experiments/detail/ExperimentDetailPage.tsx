@@ -11,7 +11,7 @@ import { hasLiveJobs, useExperiment, type ExperimentDetail, type ExperimentJob }
 import { useDocumentTitle, useProjectContext } from '@/features/shell';
 import { useCrumbLabel } from '@/lib/crumb-label';
 import { fullWidth } from '@/features/shell/layout';
-import { useDelayedPending } from '@/lib/pending';
+import { ExperimentDetailBodySkeleton } from '@/features/shell/skeletons/pages';
 import {
   ActionTile,
   Button,
@@ -21,7 +21,6 @@ import {
   Icon,
   LinkButton,
   PageHeader,
-  Skeleton,
   StatStrip,
   Text,
   UserName,
@@ -45,7 +44,6 @@ import styles from './detail.module.css';
 export function ExperimentDetailPage({ experimentId }: { experimentId: string }) {
   const { project, slug } = useProjectContext();
   const query = useExperiment(project.id, experimentId);
-  const showSkeleton = useDelayedPending(query.isPending);
   useDocumentTitle(`${query.data?.name ?? 'Experiment'} · ${project.name}`);
   useCrumbLabel(query.data?.name);
   if (query.data) return <Loaded detail={query.data} />;
@@ -60,9 +58,9 @@ export function ExperimentDetailPage({ experimentId }: { experimentId: string })
           parent={{ to: experimentsPath(slug), label: 'Experiments' }}
           onRetry={() => void query.refetch()}
         />
-      ) : showSkeleton ? (
-        <Skeleton kind="lines" rows={6} label="Loading experiment" />
-      ) : null}
+      ) : (
+        <ExperimentDetailBodySkeleton />
+      )}
     </div>
   );
 }
@@ -162,12 +160,7 @@ function Loaded({ detail: x }: { detail: ExperimentDetail }) {
   const envNames = (x.environments ?? []).map((e) => `${e.name}${e.is_active ? '' : ' (disabled)'}`);
   const meta = [
     x.created_by_user_id || x.created_by_email ? (
-      <UserName
-        key="by"
-        id={x.created_by_user_id}
-        name={x.created_by_name}
-        email={x.created_by_email}
-      />
+      <UserName key="by" id={x.created_by_user_id} name={x.created_by_name} email={x.created_by_email} />
     ) : (
       'unknown creator'
     ),

@@ -87,7 +87,9 @@ export type IconName =
   | 'bookmark'
   | 'factory'
   | 'pin'
-  | 'pin-off';
+  | 'pin-off'
+  | 'sun'
+  | 'moon';
 
 const PATHS: Record<IconName, string> = {
   'chevron-down': 'M6 9l6 6 6-6',
@@ -200,6 +202,9 @@ const PATHS: Record<IconName, string> = {
      chevrons together = close every level (Collapse all); not `expand` / `collapse`, the pane's widen / narrow. */
   unfold: 'M6 9l6-6 6 6M6 15l6 6 6-6',
   fold: 'M6 3l6 6 6-6M6 21l6-6 6 6',
+  /* Theme toggle (shell topbar): the sun means "switch to light", the moon "switch to dark". */
+  sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
+  moon: 'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z',
 };
 
 export interface IconProps extends Omit<SVGProps<SVGSVGElement>, 'name'> {

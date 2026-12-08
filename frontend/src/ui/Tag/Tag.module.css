@@ -59,7 +59,7 @@
   width: 6px;
   height: 6px;
   border-radius: var(--radius-pill);
-  background: var(--tone);
+  background: var(--tone-fill, var(--tone));
 }
 
 /* A model tag carries its series colour: tinted fill, secondary text (round 10: primary text made every model name the

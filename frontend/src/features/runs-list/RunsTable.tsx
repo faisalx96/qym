@@ -520,6 +520,7 @@ export function RunsTable(p: RunsTableProps) {
         virtualize={runRows.length > 30 ? { overscan: 16 } : false}
         rowKey={(r) => r.key}
         loading={p.loading}
+        skeletonRows={20}
         refreshing={p.dimmed}
         refitKey={p.refitKey}
         empty={p.emptyState ?? <EmptyState compact title="No runs match these filters" />}

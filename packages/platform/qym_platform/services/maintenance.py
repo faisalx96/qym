@@ -2315,3 +2315,99 @@ def _backfill_dashboard_overview(ctx: JobContext) -> bool:
     ctx.progress["cursor"] = keys[-1]
     ctx.progress["message"] = f"{ctx.progress['runs_stored']:,} runs stored"
     return False
+
+
+@register(
+    "derive_span_openinference_keys",
+    description="Add OpenInference keys to stored Langfuse, OpenLLMetry and OTel GenAI spans, then rebuild the trace statistics of the runs that changed.",
+    params={
+        "window": Param("integer", 2000, "Spans read per step.", minimum=1),
+        "runs_per_step": Param("integer", 20, "Runs rebuilt per step.", minimum=1),
+    },
+)
+def _derive_span_openinference_keys(ctx: JobContext) -> bool:
+    """Two phases, each resumable from ``ctx.progress``.
+
+    ``spans`` walks spans without an OpenInference kind in id windows and
+    stores what ``add_openinference_keys`` derives (attributes and the promoted
+    columns), as ingest now does for new spans. ``stats`` rebuilds the trace
+    statistics of each changed run from its spans, drops its stored
+    step-latency summaries (their fingerprint counts spans, so an update in
+    place does not make them stale) and queues a runs-list refresh. A second
+    run of the job finds nothing to change.
+    """
+    from qym_platform.db.models import Run, RunStepLatencySummary, Span
+    from qym_platform.services.dashboard_outbox import enqueue_snapshots
+    from qym_platform.services.event_storage import span_columns_from_attributes
+    from qym_platform.services.span_semconv import add_openinference_keys
+    from qym_platform.services.trace_statistics import refresh_trace_statistics
+
+    phase = ctx.progress.get("phase") or "spans"
+    runs = list(ctx.progress.get("runs") or [])
+    if phase == "spans":
+        window = max(1, int(ctx.params.get("window", 2000)))
+        cursor = int(ctx.progress.get("cursor") or 0)
+        changed = int(ctx.progress.get("spans_changed") or 0)
+        with ctx.session() as db:
+            rows = db.execute(
+                select(Span.id, Span.run_id, Span.name, Span.attributes)
+                .where(Span.id > cursor, Span.oi_kind.is_(None))
+                .order_by(Span.id)
+                .limit(window)
+            ).all()
+            updates = []
+            for row in rows:
+                attrs = row.attributes if isinstance(row.attributes, dict) else {}
+                derived = add_openinference_keys(attrs, row.name or "")
+                if derived is attrs:
+                    continue
+                updates.append({"pk": row.id, "attributes": derived, **span_columns_from_attributes(derived)})
+                if row.run_id not in runs:
+                    runs.append(row.run_id)
+            if updates:
+                table = Span.__table__
+                db.connection().execute(
+                    update(table)
+                    .where(table.c.id == bindparam("pk"), table.c.oi_kind.is_(None))
+                    .values(
+                        attributes=bindparam("attributes"),
+                        **{key: bindparam(key) for key in span_columns_from_attributes({})},
+                    ),
+                    updates,
+                )
+            db.commit()
+        changed += len(updates)
+        ctx.progress.update(spans_changed=changed, runs=runs)
+        if len(rows) < window:
+            ctx.progress.update(phase="stats", cursor=0)
+            ctx.log(f"spans: {changed:,} changed in {len(runs):,} runs")
+        else:
+            ctx.progress["cursor"] = rows[-1].id
+        ctx.progress["message"] = f"spans: {changed:,} changed in {len(runs):,} runs"
+        return False
+
+    per_step = max(1, int(ctx.params.get("runs_per_step", 20)))
+    done = int(ctx.progress.get("runs_rebuilt") or 0)
+    batch = runs[done : done + per_step]
+    for run_id in batch:
+        with ctx.session() as db:
+            run = db.get(Run, run_id)
+            if run is not None and run.deleted_at is None:
+                refresh_trace_statistics(db, run)
+                db.query(RunStepLatencySummary).filter(RunStepLatencySummary.run_id == run.id).delete(
+                    synchronize_session=False
+                )
+                enqueue_snapshots(
+                    db.connection(),
+                    [(dict(partition_key=run.id, project_key=run.project_id, record_key=run.id + ":run",
+                           record_kind="run", operation="UPSERT"), [])],
+                )
+            db.commit()
+    done += len(batch)
+    ctx.progress["runs_rebuilt"] = done
+    ctx.progress["message"] = f"stats: {done:,} of {len(runs):,} runs rebuilt"
+    if done >= len(runs):
+        ctx.progress["phase"] = "done"
+        ctx.log(f"done: {ctx.progress.get('spans_changed', 0):,} spans in {len(runs):,} runs")
+        return True
+    return False

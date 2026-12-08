@@ -5,6 +5,15 @@
     <!--__QYM_APP_BOOTSTRAP__-->
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark" />
+    <!-- The stored theme (lib/theme.ts, key qym:theme) goes on <html> before the stylesheets paint. -->
+    <script>
+      try {
+        if (localStorage.getItem('qym:theme') === 'light') {
+          document.documentElement.setAttribute('data-theme', 'light');
+          document.querySelector('meta[name="color-scheme"]').setAttribute('content', 'light');
+        }
+      } catch (e) {}
+    </script>
     <link rel="icon" type="image/png" href="./assets/favicon.png" />
     <title>قيِّم</title>
   </head>

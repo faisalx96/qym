@@ -103,7 +103,7 @@
   overflow-y: auto;
 }
 
-.menu[data-grouped] .item {
+.menu[data-grouped] .item[data-level] {
   font-size: var(--font-base);
 }
 

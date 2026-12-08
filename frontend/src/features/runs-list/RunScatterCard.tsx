@@ -12,7 +12,7 @@ import { ChartCard } from '@/features/run-detail/components/charts/ChartCard';
 import { Scatter, type ScatterPoint } from '@/features/run-detail/components/charts/Charts';
 import { pearson } from '@/features/run-detail/lib/overviewModel';
 import { formatLatency } from '@/lib/format';
-import { ErrorState, Select, Skeleton } from '@/ui';
+import { Bone, ErrorState, Select } from '@/ui';
 import { ModelMark } from './cells';
 import { useRunsCtx } from './context';
 import { modelSlot, plainModelName } from './model';
@@ -134,7 +134,7 @@ export function RunScatterCard({
       }
     >
       {loading ? (
-        <Skeleton kind="chart" height={240} label="Loading the runs for the scatter" />
+        <Bone block w="100%" className={styles.scatterBone} />
       ) : (
         <Scatter
           fit

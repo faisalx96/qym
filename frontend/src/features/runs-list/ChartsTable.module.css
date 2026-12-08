@@ -81,28 +81,28 @@
 .series {
   display: inline-flex;
   max-width: 100%;
-  --bar: var(--chart-1);
+  --bar: var(--chart-1-fill);
 }
 .series[data-series='2'] {
-  --bar: var(--chart-2);
+  --bar: var(--chart-2-fill);
 }
 .series[data-series='3'] {
-  --bar: var(--chart-3);
+  --bar: var(--chart-3-fill);
 }
 .series[data-series='4'] {
-  --bar: var(--chart-4);
+  --bar: var(--chart-4-fill);
 }
 .series[data-series='5'] {
-  --bar: var(--chart-5);
+  --bar: var(--chart-5-fill);
 }
 .series[data-series='6'] {
-  --bar: var(--chart-6);
+  --bar: var(--chart-6-fill);
 }
 .series[data-series='7'] {
-  --bar: var(--chart-7);
+  --bar: var(--chart-7-fill);
 }
 .series[data-series='8'] {
-  --bar: var(--chart-8);
+  --bar: var(--chart-8-fill);
 }
 .series[data-muted] {
   --bar: var(--border-strong);

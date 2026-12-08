@@ -1,7 +1,7 @@
-/* Factory list: a card grid of ui/Card entries (dataset name, flags, count tags, a two-column meta list). */
+/* Factory list: the catalog card recipe of the Datasets page (mark, name, flags; counts across the card; a footer). */
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); /* four a row, as the Datasets grid */
   gap: var(--space-md);
   margin: 0;
   padding: 0;
@@ -11,18 +11,34 @@
 .entry {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  container-type: inline-size; /* the narrow-card rule at the end of this file */
+}
+
+/* the Card body fills the card, so the counts and the footer sit at the bottom of every card of a row */
+.entry > * {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
   gap: var(--space-sm);
   min-width: 0;
 }
 
 .head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-xs) var(--space-sm);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-sm) var(--space-md);
+  min-width: 0;
 }
 
+.title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* a name wraps at its words, never an ellipsis (DESIGN_LANGUAGE §7) */
 .name {
   margin: 0;
   min-width: 0;
@@ -31,33 +47,80 @@
 
 .flags {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: flex-end;
   gap: var(--space-xs);
 }
 
+/* the counts spread edge to edge: the last one ends at the card's right edge (owner 2026-12-08) */
 .stats {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-xs);
+  justify-content: space-between;
+  gap: var(--space-sm);
+  margin-top: auto;
 }
 
+/* a count: the number bright and large, its noun muted under it */
+.stat {
+  display: flex;
+  flex-direction: column;
+  font-size: var(--font-sm);
+  color: var(--text-muted);
+}
+
+.count {
+  font-size: var(--font-xl);
+  font-weight: 650;
+  line-height: 1.2;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* an official rule is the approved one: its count carries the success tone */
+.count[data-official] {
+  color: var(--success);
+}
+
+/* label at the left, value at the card's right edge, under a divider (the Datasets footer) */
 .meta {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
   gap: var(--space-xs) var(--space-sm);
   margin: 0;
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--border-subtle);
   font-size: var(--font-sm);
 }
 
 .meta dt {
   color: var(--text-muted);
+  line-height: 20px;
 }
 
 .meta dd {
+  display: flex;
+  justify-content: flex-end;
   margin: 0;
   min-width: 0;
+  color: var(--text-secondary);
 }
 
 .muted {
   color: var(--text-muted);
+}
+
+/* the card is the container: under 440px of card width the flags drop under the name (the Datasets card rule) */
+
+@container (max-width: 440px) {
+  .head {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .flags {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
 }

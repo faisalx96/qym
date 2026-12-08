@@ -437,7 +437,7 @@ describe('correct per item (r18 note 4)', () => {
       onPick: (k) => picked.push(k),
     });
     expect(bars.map((b) => b.label)).toEqual(['0', '1', '2']);
-    expect(bars.map((b) => b.color)).toEqual(['var(--score-1)', 'var(--score-3)', 'var(--score-5)']);
+    expect(bars.map((b) => b.color)).toEqual(['var(--score-1-fill)', 'var(--score-3-fill)', 'var(--score-5-fill)']);
     expect(bars.map((b) => b.count)).toEqual([2, 0, 3]);
     expect(bars[0]!.name).toBe('Correct in 0 of 2 runs: 2 items, filter the items');
     expect(bars.map((b) => !!b.selected)).toEqual([false, false, true]);
