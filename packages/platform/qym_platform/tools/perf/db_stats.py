@@ -120,8 +120,34 @@ def outbox_stats(conn, tables: List[Dict[str, Any]]) -> Dict[str, Any]:
     }
 
 
-def collect(engine: Engine, *, top: int = 15, sample_pct: float = 5.0) -> Dict[str, Any]:
+def collect(
+    engine: Engine,
+    *,
+    top: int = 15,
+    sample_pct: float = 5.0,
+    span_sample: bool = True,
+    statement_timeout_ms: Optional[int] = None,
+) -> Dict[str, Any]:
+    """``statement_timeout_ms`` bounds the scans (run events by type, the spans sample,
+    pg_stat_statements): a long read holds back CREATE INDEX CONCURRENTLY, which waits
+    for every older transaction. A scan cut off reports ``{"error": ...}`` in ``errors``."""
     out: Dict[str, Any] = {}
+    errors: Dict[str, str] = {}
+
+    def bounded(key: str, statement, params=None):
+        """Rows of one scan, or None when it failed or ran out of time (rolled back)."""
+        try:
+            if statement_timeout_ms is not None:
+                conn.execute(text(f"SET LOCAL statement_timeout = {int(statement_timeout_ms)}"))
+            rows = conn.execute(statement, params or {}).fetchall()
+            if statement_timeout_ms is not None:
+                conn.commit()  # ends SET LOCAL before the next statement
+            return [dict(r._mapping) for r in rows]
+        except Exception as exc:  # timeout, or json vs jsonb operator support differs
+            conn.rollback()
+            errors[key] = str(exc).splitlines()[0]
+            return None
+
     with engine.connect() as conn:
         out["database"] = {
             "name": conn.execute(text("SELECT current_database()")).scalar(),
@@ -136,20 +162,19 @@ def collect(engine: Engine, *, top: int = 15, sample_pct: float = 5.0) -> Dict[s
         if "dashboard_change_events" in tables:
             out["outbox"] = outbox_stats(conn, out["tables"])
         if "run_events" in tables:
-            out["run_events_by_type"] = [dict(r._mapping) for r in conn.execute(_EVENT_TYPES)]
-        if "spans" in tables:
-            try:
-                rows = conn.execute(_SPAN_SCOPES, {"pct": sample_pct}).fetchall()
-                out["spans_by_scope_sample"] = {"sample_pct": sample_pct, "rows": [dict(r._mapping) for r in rows]}
-            except Exception as exc:  # json vs jsonb operator support differs
-                conn.rollback()
-                out["spans_by_scope_sample"] = {"error": str(exc).splitlines()[0]}
-        try:
-            out["top_statements"] = [dict(r._mapping) for r in conn.execute(_STATEMENTS, {"top": top})]
-        except Exception as exc:
-            conn.rollback()
-            out["top_statements"] = {"error": str(exc).splitlines()[0]}
+            out["run_events_by_type"] = bounded("run_events_by_type", _EVENT_TYPES) or []
+        if "spans" in tables and span_sample:
+            rows = bounded("spans_by_scope_sample", _SPAN_SCOPES, {"pct": sample_pct})
+            out["spans_by_scope_sample"] = (
+                {"sample_pct": sample_pct, "rows": rows}
+                if rows is not None
+                else {"error": errors["spans_by_scope_sample"]}
+            )
+        statements = bounded("top_statements", _STATEMENTS, {"top": top})
+        out["top_statements"] = statements if statements is not None else {"error": errors["top_statements"]}
         out["partitions"] = [dict(r._mapping) for r in conn.execute(_PARTITIONS)]
+    if errors:
+        out["errors"] = errors
     return out
 
 

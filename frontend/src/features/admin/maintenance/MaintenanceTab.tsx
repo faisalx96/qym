@@ -5,6 +5,7 @@ import { useDelayedPending } from '@/lib/pending';
 import { Button, Card, DataTable, ErrorState, Section, Skeleton, Text, useToast, type Column } from '@/ui';
 import { formatBytes, formatCount } from '../format';
 import { EnqueueJobForm } from './EnqueueJobForm';
+import { IndexHealthNotice } from './IndexHealthNotice';
 import { JobsTable } from './JobsTable';
 import { MaintenanceSummary } from './MaintenanceSummary';
 import styles from './maintenance.module.css';
@@ -188,6 +189,7 @@ export function MaintenanceTab() {
         }
         bodyClassName={styles.jobsBody}
       >
+        <IndexHealthNotice health={data.index_health} jobs={data.jobs} />
         <Card compact>
           <EnqueueJobForm kinds={data.job_kinds} />
         </Card>
