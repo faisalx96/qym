@@ -162,6 +162,10 @@ def test_a_lock_timeout_pauses_and_retries_instead_of_failing(migrated_postgres,
         pauses.append(seconds)
         if len(pauses) == 2:
             tx.rollback()  # the blocker ends while the job waits
+            # A concurrent build also waits for every older transaction in the
+            # database, and parallel tests share it. With the 300 ms limit the next
+            # try timed out on another test's transaction and paused a third time.
+            monkeypatch.setattr(maintenance, "CONCURRENT_LOCK_TIMEOUT", "30s")
 
     monkeypatch.setattr(maintenance, "_sleep", pause)
     try:
