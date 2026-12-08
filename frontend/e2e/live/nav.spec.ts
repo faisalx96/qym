@@ -2,15 +2,16 @@ import { test, expect } from '@playwright/test';
 import { createProject, gotoApp, uniqueSlug } from '../helpers';
 import { seedLive } from './support';
 
-test('Live is the second project link and a seeded project opens the overview', async ({ page, request }) => {
+test('Live is the first link of the Production group and a seeded project opens the overview', async ({ page, request }) => {
   const { projectSlug } = await seedLive(request, uniqueSlug('live-nav'));
   await gotoApp(page, `/projects/${projectSlug}/live`);
   await expect(page.getByRole('heading', { name: 'Live evaluation', exact: true })).toBeVisible();
   await expect(page.locator('[data-live-block="tiles"]')).toBeVisible();
   const projectLinks = page.locator(`[data-nav][href^="/projects/${projectSlug}"]`);
   await expect(projectLinks.nth(0)).toHaveAttribute('data-nav', 'overview');
-  await expect(projectLinks.nth(1)).toHaveAttribute('data-nav', 'live');
-  await expect(projectLinks.nth(1)).toHaveAttribute('aria-current', 'page');
+  const production = page.getByRole('navigation', { name: 'Production', exact: true }).locator('[data-nav]');
+  await expect(production.nth(0)).toHaveAttribute('data-nav', 'live');
+  await expect(production.nth(0)).toHaveAttribute('aria-current', 'page');
   await expect(page).toHaveTitle(/Live · Live evaluation demo/);
 
   await gotoApp(page, `/projects/${projectSlug}/live/turns`);

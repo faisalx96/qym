@@ -120,7 +120,7 @@
 
 .onFill {
   inline-size: 100cqw; /* the track's width, so the clipped copy lines up with the primary-coloured one */
-  color: var(--bg-void);
+  color: var(--text-on-fill);
 }
 
 .scoreBar[data-changed] {

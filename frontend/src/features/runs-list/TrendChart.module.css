@@ -45,13 +45,13 @@
 
 .line {
   fill: none;
-  stroke: var(--chart-1);
+  stroke: var(--chart-1-fill);
   stroke-width: 2;
   stroke-linejoin: round;
 }
 
 .dot {
-  fill: var(--chart-1);
+  fill: var(--chart-1-fill);
   stroke: var(--bg-surface);
   stroke-width: 2;
 }

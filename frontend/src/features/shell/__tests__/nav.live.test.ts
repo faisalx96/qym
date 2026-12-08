@@ -14,8 +14,8 @@ describe('Live project navigation', () => {
     expect(parseRoute(path!).turnId).toBe(turnId);
   });
 
-  it('puts Live second and keeps it active for its nested pages, including archived projects', () => {
-    const item = projectNav('p')[1]!;
+  it('puts Live first in the Production group and keeps it active for its nested pages, including archived projects', () => {
+    const item = projectNav('p').find((i) => i.id === 'live')!;
     expect(item).toMatchObject({
       id: 'live',
       label: 'Live',

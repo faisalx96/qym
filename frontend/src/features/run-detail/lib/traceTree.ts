@@ -54,33 +54,150 @@ export function attrs(span: Span): Record<string, unknown> {
   return span.attributes && typeof span.attributes === 'object' ? span.attributes : {};
 }
 
-export function spanKind(span: Span): SpanKind {
-  const a = attrs(span);
-  const raw =
-    a['openinference.span.kind'] ?? a['ai.openinference.span.kind'] ?? a['span.kind'] ?? span.kind ?? '';
-  const k = String(raw)
+/** Lengths the qym SDK cuts a recorded span value at (`[:16000]` for eval spans, `[:64000]` for LLM I/O). */
+const SDK_CUT_LENGTHS = new Set([16000, 64000]);
+
+/**
+ * A JSON payload that was cut when it was recorded no longer parses, so it shows as raw text; older SDKs also
+ * escaped every non-ASCII letter as `\\uXXXX`, which turns Arabic into escape soup. For JSON-looking text that does
+ * not parse, this turns `\\uXXXX`, `\\n`, `\\t` and `\\r` back into characters (a `\\\\` pair stays as it is).
+ * `cut` is true when the text has exactly the length the SDK cuts at. Anything else comes back unchanged.
+ */
+export function readableIO(value: unknown): { value: unknown; cut: boolean } {
+  if (typeof value !== 'string') return { value, cut: false };
+  const head = value.trimStart()[0];
+  if (head !== '{' && head !== '[' && head !== '"') return { value, cut: false };
+  try {
+    const parsed: unknown = JSON.parse(value);
+    // a JSON string literal (an SDK dump of a plain string) reads as the string itself
+    return { value: typeof parsed === 'string' ? parsed : value, cut: false };
+  } catch {
+    /* not whole JSON: decode its escapes below */
+  }
+  const cut = SDK_CUT_LENGTHS.has(value.length);
+  const decoded = value.replace(/\\(\\|u([0-9a-fA-F]{4})|[nrt])/g, (whole, esc: string, hex?: string) => {
+    if (esc === '\\') return whole;
+    if (hex) return String.fromCharCode(parseInt(hex, 16));
+    return esc === 'n' ? '\n' : esc === 't' ? '\t' : '\r';
+  });
+  return { value: decoded, cut };
+}
+
+/**
+ * Langfuse v3 writes its observation type here. `event` says nothing about the
+ * step; the generic `span` falls back to CHAIN in `spanKind`, after every
+ * more specific rule.
+ */
+const LANGFUSE_KINDS: Record<string, SpanKind> = {
+  generation: 'LLM',
+  embedding: 'EMBED',
+  agent: 'AGENT',
+  tool: 'TOOL',
+  chain: 'CHAIN',
+  retriever: 'RETRIEVER',
+  evaluator: 'EVALUATOR',
+  guardrail: 'GUARDRAIL',
+};
+/** OpenLLMetry (traceloop) span kinds. */
+const TRACELOOP_KINDS: Record<string, SpanKind> = {
+  workflow: 'CHAIN',
+  task: 'CHAIN',
+  agent: 'AGENT',
+  tool: 'TOOL',
+};
+/** OTel GenAI semantic conventions: `gen_ai.operation.name`. */
+const GEN_AI_OPERATIONS: Record<string, SpanKind> = {
+  chat: 'LLM',
+  text_completion: 'LLM',
+  generate_content: 'LLM',
+  embeddings: 'EMBED',
+  execute_tool: 'TOOL',
+  invoke_agent: 'AGENT',
+  create_agent: 'AGENT',
+};
+
+function normalizeKind(raw: unknown): SpanKind | null {
+  const k = String(raw ?? '')
     .toUpperCase()
     .replace(/[^A-Z]/g, '');
   if ((KNOWN_KINDS as string[]).includes(k)) return k as SpanKind;
   if (k === 'EMBEDDING') return 'EMBED';
   if (k === 'RETRIEVE') return 'RETRIEVER';
+  return null;
+}
+
+/**
+ * What the step is. Reads, in order: OpenInference, Langfuse, OpenLLMetry and OTel GenAI attributes; then a span
+ * that names a model or counts tokens is an LLM call, and a span named `Tool: x` / `tool.x` is a tool. The OTel
+ * span kind (INTERNAL, CLIENT, ...) is a transport detail and never decides it.
+ */
+export function spanKind(span: Span): SpanKind {
+  const a = attrs(span);
+  const declared = normalizeKind(
+    a['openinference.span.kind'] ?? a['ai.openinference.span.kind'] ?? a['span.kind'] ?? span.kind,
+  );
+  if (declared) return declared;
+  const lookup = (table: Record<string, SpanKind>, key: string) =>
+    table[String(a[key] ?? '').toLowerCase()] ?? null;
+  const fromConvention =
+    lookup(LANGFUSE_KINDS, 'langfuse.observation.type') ??
+    lookup(TRACELOOP_KINDS, 'traceloop.span.kind') ??
+    lookup(GEN_AI_OPERATIONS, 'gen_ai.operation.name');
+  if (fromConvention) return fromConvention;
+  if (a['gen_ai.tool.name'] != null || a['tool.name'] != null) return 'TOOL';
+  if (spanModel(span) || spanTokens(span)) return 'LLM';
+  if (/^tool\s*[:.]/i.test(String(span.name ?? '').trim())) return 'TOOL';
+  if (String(a['langfuse.observation.type'] ?? '').toLowerCase() === 'span') return 'CHAIN';
   return 'DEFAULT';
 }
 
 export function spanModel(span: Span): string {
   const a = attrs(span);
-  let m = String(a['llm.model_name'] ?? a['gen_ai.request.model'] ?? a['gen_ai.response.model'] ?? '');
+  let m = String(
+    a['llm.model_name'] ??
+      a['gen_ai.request.model'] ??
+      a['gen_ai.response.model'] ??
+      a['langfuse.observation.model.name'] ??
+      '',
+  );
   if (m.includes('/')) m = m.split('/').pop() ?? m;
   return m;
 }
 
+function langfuseUsage(a: Record<string, unknown>): Record<string, unknown> | null {
+  const raw = a['langfuse.observation.usage_details'];
+  if (raw == null) return null;
+  if (typeof raw === 'object') return raw as Record<string, unknown>;
+  try {
+    const parsed: unknown = JSON.parse(String(raw));
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function spanTokens(span: Span): number | null {
   const a = attrs(span);
-  return Number(a['llm.token_count.total'] ?? a['gen_ai.usage.total_tokens'] ?? 0) || null;
+  const direct = Number(a['llm.token_count.total'] ?? a['gen_ai.usage.total_tokens'] ?? 0);
+  if (direct) return direct;
+  const usage = langfuseUsage(a);
+  if (!usage) return null;
+  const total = Number(usage.total ?? 0);
+  if (total) return total;
+  return Number(usage.input ?? 0) + Number(usage.output ?? 0) || null;
 }
 
 export function spanCost(span: Span): number | null {
   return Number(attrs(span)['llm.cost.total'] ?? 0) || null;
+}
+
+/**
+ * The step's input or output as recorded: OpenInference `input.value` / `output.value`, else Langfuse's
+ * `langfuse.observation.input` / `.output`.
+ */
+export function spanIO(span: Span, which: 'input' | 'output'): unknown {
+  const a = attrs(span);
+  return a[`${which}.value`] ?? a[`langfuse.observation.${which}`] ?? null;
 }
 
 export type StatusClass = 'error' | 'ok' | 'unset';
@@ -245,9 +362,8 @@ function isNoiseSpan(node: SpanNode): boolean {
 function isPassThrough(node: SpanNode): boolean {
   if (node._children.length !== 1) return false;
   if (KEEP_KINDS.has(spanKind(node))) return false;
-  const a = attrs(node);
-  if (a['input.value'] || a['output.value']) return false;
-  if (a['llm.model_name'] || a['gen_ai.request.model']) return false;
+  if (spanIO(node, 'input') || spanIO(node, 'output')) return false;
+  if (spanModel(node)) return false;
   return true;
 }
 
@@ -285,16 +401,16 @@ function messageSig(
 function llmSignature(node: Span): string {
   const a = attrs(node);
   const model = spanModel(node);
-  const input = String(a['input.value'] ?? messageSig(a, 'llm.input_messages') ?? '').slice(0, 4000);
-  const output = String(a['output.value'] ?? messageSig(a, 'llm.output_messages') ?? '').slice(0, 4000);
+  const input = String(spanIO(node, 'input') ?? messageSig(a, 'llm.input_messages') ?? '').slice(0, 4000);
+  const output = String(spanIO(node, 'output') ?? messageSig(a, 'llm.output_messages') ?? '').slice(0, 4000);
   return `${model}::${input}::${output}`;
 }
 
 function spanRichness(node: Span): number {
   const a = attrs(node);
   let score = 0;
-  if (a['input.value']) score += 2;
-  if (a['output.value']) score += 2;
+  if (spanIO(node, 'input')) score += 2;
+  if (spanIO(node, 'output')) score += 2;
   if (messageSig(a, 'llm.input_messages')) score += 3;
   if (messageSig(a, 'llm.output_messages')) score += 3;
   if (spanModel(node)) score += 1;

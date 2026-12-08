@@ -39,7 +39,7 @@
 }
 
 .option[data-selected] {
-  color: var(--accent-primary);
+  color: var(--accent-ink);
   font-weight: 600;
   background: color-mix(in srgb, var(--accent-primary) var(--tint-strong), transparent);
 }

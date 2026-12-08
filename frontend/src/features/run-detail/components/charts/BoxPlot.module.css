@@ -40,31 +40,31 @@
 }
 
 .iqr {
-  fill: color-mix(in srgb, var(--tone, var(--chart-1)) var(--tint-strong), var(--card-bg));
-  stroke: var(--tone, var(--chart-1));
+  fill: color-mix(in srgb, var(--tone-fill, var(--tone, var(--chart-1))) var(--tint-strong), var(--card-bg));
+  stroke: var(--tone-fill, var(--tone, var(--chart-1)));
   stroke-width: 1.5;
 }
 
 .whisker,
 .cap {
-  stroke: var(--tone, var(--chart-1));
+  stroke: var(--tone-fill, var(--tone, var(--chart-1)));
   stroke-width: 1.5;
 }
 
 .meanMark {
   fill: var(--card-bg);
-  stroke: var(--tone, var(--chart-1));
+  stroke: var(--tone-fill, var(--tone, var(--chart-1)));
   stroke-width: 1.5;
 }
 
 /* Round 2 RD3: the median is a line across the box again (as before RD5); the 90th percentile a filled triangle above it. */
 .median {
-  stroke: var(--tone, var(--chart-1));
+  stroke: var(--tone-fill, var(--tone, var(--chart-1)));
   stroke-width: 2.5;
 }
 
 .p90Mark {
-  fill: var(--tone, var(--chart-1));
+  fill: var(--tone-fill, var(--tone, var(--chart-1)));
 }
 
 /* One symbol alone (BoxGlyph): the key beside a KPI. */
@@ -76,21 +76,21 @@
 }
 
 .outlier {
-  fill: var(--tone, var(--chart-1));
+  fill: var(--tone-fill, var(--tone, var(--chart-1)));
   fill-opacity: 0.75;
 }
 
 .outlier[data-tail] {
-  fill: var(--score-2);
+  fill: var(--score-2-fill);
   fill-opacity: 0.9;
 }
 
 .arrow {
-  fill: var(--tone, var(--chart-1));
+  fill: var(--tone-fill, var(--tone, var(--chart-1)));
 }
 
 .arrow[data-tail] {
-  fill: var(--score-2);
+  fill: var(--score-2-fill);
 }
 
 .hit {
@@ -200,7 +200,7 @@
   inset-inline-start: var(--a);
   inline-size: calc(var(--b) - var(--a));
   block-size: 0;
-  border-block-start: 1.5px solid var(--tone, var(--chart-1));
+  border-block-start: 1.5px solid var(--tone-fill, var(--tone, var(--chart-1)));
 }
 
 .tBox {
@@ -208,9 +208,9 @@
   inset-block: 15%;
   inset-inline-start: var(--a);
   inline-size: max(3px, calc(var(--b) - var(--a)));
-  border: 1.5px solid var(--tone, var(--chart-1));
+  border: 1.5px solid var(--tone-fill, var(--tone, var(--chart-1)));
   border-radius: 3px;
-  background: color-mix(in srgb, var(--tone, var(--chart-1)) var(--tint-strong), var(--card-bg));
+  background: color-mix(in srgb, var(--tone-fill, var(--tone, var(--chart-1))) var(--tint-strong), var(--card-bg));
 }
 
 .tMedian {
@@ -218,7 +218,7 @@
   inset-block: 15%;
   inset-inline-start: var(--a);
   inline-size: 2.5px;
-  background: var(--tone, var(--chart-1));
+  background: var(--tone-fill, var(--tone, var(--chart-1)));
 }
 
 .tMean {
@@ -227,7 +227,7 @@
   inset-inline-start: calc(var(--a) - 4px);
   inline-size: 8px;
   block-size: 8px;
-  border: 1.5px solid var(--tone, var(--chart-1));
+  border: 1.5px solid var(--tone-fill, var(--tone, var(--chart-1)));
   background: var(--card-bg);
   transform: rotate(45deg);
 }
