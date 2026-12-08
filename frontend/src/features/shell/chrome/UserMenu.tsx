@@ -4,6 +4,7 @@ import { useLogout } from '@/api/me';
 import { bootstrap } from '@/lib/runtime';
 import { ActionTile, DropdownMenu, Tag, Text, userInitials, userSeries } from '@/ui';
 import { useAuth } from '../AuthContext';
+import { PLATFORM_NAV } from './nav';
 import styles from './UserMenu.module.css';
 
 export interface UserMenuProps {
@@ -15,7 +16,7 @@ export interface UserMenuProps {
 
 /** Avatar + name; menu with role, Profile and Sign out. */
 export function UserMenu({ compact, placement = 'bottom end', className }: UserMenuProps) {
-  const { me } = useAuth();
+  const { me, isAdmin } = useAuth();
   const navigate = useNavigate();
   const logout = useLogout();
   const { sessionAuth } = bootstrap();
@@ -36,19 +37,31 @@ export function UserMenu({ compact, placement = 'bottom end', className }: UserM
       }
       items={[
         { id: 'profile', label: 'Profile', icon: <ActionTile icon="user" /> },
+        // Admins: the Platform pages (Admin, Deleted runs) under a quiet "Platform" label; a menu section
+        // draws its own line, so Sign out needs no separator after it.
+        ...(isAdmin
+          ? PLATFORM_NAV.map((item) => ({
+              id: item.id,
+              label: item.label,
+              icon: <ActionTile icon={item.icon} />,
+              group: 'Platform',
+            }))
+          : []),
         ...(sessionAuth
           ? [
               {
                 id: 'logout',
                 label: 'Sign out',
                 icon: <ActionTile icon="logout" />,
-                separatorBefore: true,
+                separatorBefore: !isAdmin,
               },
             ]
           : []),
       ]}
       onAction={(id) => {
         if (id === 'profile') navigate('/profile');
+        const platform = PLATFORM_NAV.find((i) => i.id === id);
+        if (platform) navigate(platform.to);
         if (id === 'logout') logout.mutate();
       }}
       trigger={

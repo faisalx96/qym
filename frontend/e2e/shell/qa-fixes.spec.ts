@@ -146,7 +146,7 @@ test.describe('project context on /compare and /reviews (A45, C044)', () => {
     await gotoApp(page, `/projects/${p.slug}`);
     await expect(page.locator('[data-nav="runs"]')).toBeVisible();
     for (const path of ['/compare', '/reviews']) {
-      await page.getByRole('link', { name: 'Projects', exact: true }).first().click();
+      await page.getByRole('link', { name: 'All projects', exact: true }).click();
       await gotoApp(page, path);
       await expect(page).toHaveURL(new RegExp(`/projects/${p.slug}${path}`));
       await expect(page.locator('[data-project-switcher]')).toContainText('Context Project');
