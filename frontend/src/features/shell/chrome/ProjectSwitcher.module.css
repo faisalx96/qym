@@ -17,7 +17,8 @@
   cursor: pointer;
 }
 
-.trigger svg:last-child {
+.chevron {
+  flex: none;
   color: var(--text-muted);
 }
 .trigger[data-hovered] {
@@ -40,8 +41,75 @@
   white-space: nowrap;
 }
 
-.trigger[data-compact] .triggerName {
+/* Sidebar: the main switcher, a full-width box under "All projects". */
+.trigger[data-variant='sidebar'] {
+  display: flex;
+  width: 100%;
+  max-width: none;
+  height: 36px;
+  border-color: var(--border-subtle);
+  background: var(--bg-elevated);
+}
+.trigger[data-variant='sidebar'] .triggerName {
+  flex: 1;
+  text-align: start;
+}
+.trigger[data-variant='sidebar'][data-hovered] {
+  background: var(--bg-hover);
+  border-color: var(--border-default);
+}
+
+/* Rail: the identicon alone, centred like a rail nav item. */
+.trigger[data-variant='rail'] {
+  position: relative;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin: 0 auto;
+  padding: 0;
+  border-color: var(--border-subtle);
+  background: var(--bg-elevated);
+}
+.trigger[data-variant='rail'][data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  inset-inline-start: calc(100% + var(--space-sm));
+  top: 50%;
+  transform: translateY(-50%);
   display: none;
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--border-default);
+  border-radius: var(--control-radius);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: var(--shell-font-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: var(--shadow-popover);
+  z-index: var(--z-tooltip);
+  pointer-events: none;
+}
+.trigger[data-variant='rail'][data-hovered]::after,
+.trigger[data-variant='rail'][data-focus-visible]::after {
+  display: block;
+}
+
+/* Breadcrumb: a quiet shortcut, text and a chevron, no box. */
+.trigger[data-variant='crumb'] {
+  gap: var(--space-xs);
+  height: 26px;
+  padding: 0 var(--space-xs);
+  color: var(--text-secondary);
+}
+.trigger[data-variant='crumb'][data-hovered],
+.trigger[data-variant='crumb'][aria-expanded='true'] {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-primary);
+}
+.trigger[data-variant='crumb'][data-hovered] .chevron,
+.trigger[data-variant='crumb'][aria-expanded='true'] .chevron {
+  color: var(--text-secondary);
 }
 
 .popover {

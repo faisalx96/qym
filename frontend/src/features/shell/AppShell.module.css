@@ -97,16 +97,57 @@
 }
 
 .sidebarScroll {
+  display: flex;
+  flex-direction: column;
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding-bottom: var(--space-md);
+  padding-bottom: var(--space-sm);
 }
 
 .sidebarFooter {
   border-top: 1px solid var(--border-subtle);
   padding: var(--space-xs);
   flex: none;
+}
+
+/* Project settings, Docs and Feedback: pinned to the bottom of the scroll area, above the account's line. */
+.sidebarBottom {
+  margin-top: auto;
+  padding-top: var(--space-md);
+}
+
+/* Inside a project: "All projects", then the main project switcher. */
+.projectHead {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-sm) var(--space-sm) 0;
+}
+
+.allProjects {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--space-xs);
+  min-height: 24px;
+  padding: 0 var(--space-xs);
+  border-radius: var(--control-radius);
+  color: var(--text-muted);
+  font-size: var(--shell-font-xs);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.allProjects:hover {
+  color: var(--text-primary);
+  text-decoration: none;
+}
+
+.allProjects:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 0;
 }
 
 .navSection {
@@ -119,12 +160,24 @@
 .navTitle {
   padding: var(--space-sm) var(--space-sm) var(--space-xs);
   font-size: var(--shell-font-xs);
-  font-weight: 650;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font-weight: 600;
   color: var(--text-muted);
-  /* C177: a long project name wraps instead of ending in an ellipsis */
-  overflow-wrap: anywhere;
+}
+
+/* A project group heading sits closer to the group above it than a section title. */
+.navSection[data-group] {
+  padding-top: var(--space-xs);
+}
+
+.navSection[data-group] .navTitle {
+  padding-top: var(--space-sm);
+}
+
+/* The collapsed rail shows a thin line between groups instead of their headings. */
+.shell[data-collapsed] .navSection[data-group] {
+  margin: var(--space-sm) var(--space-sm) 0;
+  padding: var(--space-sm) 0 0;
+  border-top: 1px solid var(--border-subtle);
 }
 
 .navItem {
