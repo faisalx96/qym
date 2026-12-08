@@ -251,8 +251,7 @@ describe('FactoryListPage', () => {
     renderPage(<FactoryListPage />, {}, '/projects/demo/factory');
     const card = await screen.findByTestId('factory-card');
     expect(within(card).getByRole('heading', { name: 'Faq' })).toBeInTheDocument();
-    expect(within(card).getByText('2 rules')).toBeInTheDocument();
-    expect(within(card).getByText('1 official')).toBeInTheDocument();
+    expect(within(card).getByTestId('factory-counts')).toHaveTextContent('2rules1official2categories');
     expect(within(card).getByText('topic')).toBeInTheDocument();
     expect(screen.getByTestId('connect-dataset')).toBeInTheDocument();
     expect(screen.getByText('1 connected dataset')).toBeInTheDocument();

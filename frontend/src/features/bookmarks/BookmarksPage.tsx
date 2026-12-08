@@ -31,10 +31,10 @@ import {
   Flag,
   Icon,
   IconButton,
+  Identicon,
   PageHeader,
   SegmentedControl,
   Skeleton,
-  Tag,
   Text,
   UserName,
   useToast,
@@ -80,33 +80,40 @@ function GroupCard({
       data-pinned={group.pinned ? '' : undefined}
       data-mine={group.is_mine ? '' : undefined}
     >
-      <div className={styles.head}>
-        <Text variant="md" weight={600} as="h2" className={styles.groupName}>
+      {/* the catalog card recipe (Datasets): mark, name, flags; description; counts across the card; a footer */}
+      <div className={styles.cardHead}>
+        <Identicon seed={group.id} chip />
+        <Text variant="xl" weight={650} as="h2" className={styles.groupName}>
           <span dir="auto">{group.name}</span>
         </Text>
-        <div className={styles.flags}>
-          {group.pinned ? (
-            <Flag tone="info" icon="pin">
-              Pinned
-            </Flag>
-          ) : null}
-          {!group.is_mine ? <Flag icon="eye">Shared</Flag> : null}
-        </div>
+        {group.pinned || !group.is_mine ? (
+          <div className={styles.cardFlags}>
+            {group.pinned ? (
+              <Flag tone="info" icon="pin">
+                Pinned
+              </Flag>
+            ) : null}
+            {!group.is_mine ? <Flag icon="eye">Shared</Flag> : null}
+          </div>
+        ) : null}
       </div>
-      {group.description ? (
-        <p className={styles.description} dir="auto">
-          {group.description}
-        </p>
-      ) : null}
-      <div className={styles.tags}>
-        <Tag kind="count">{plural(group.bookmark_count, 'bookmark')}</Tag>
+      <p className={styles.description} dir="auto">
+        {group.description || <span className={styles.noDescription}>No description</span>}
+      </p>
+      {/* the count at the left, the last change at the right edge (owner 2026-12-08) */}
+      <div className={styles.stats}>
+        <span className={styles.stat} data-testid="group-count">
+          <strong className={styles.count}>{group.bookmark_count}</strong>
+          {group.bookmark_count === 1 ? 'bookmark' : 'bookmarks'}
+        </span>
+        <span className={styles.statEnd} title={group.updated_at ?? undefined}>
+          <span className={styles.statValue}>{group.updated_at ? formatAgo(group.updated_at) : '—'}</span>
+          updated
+        </span>
       </div>
       <div className={styles.foot}>
         <span className={styles.author}>
           <UserName id={group.owner.id} name={group.owner.display_name} email={group.owner.email} />
-          <span className={styles.when} title={group.updated_at ?? undefined}>
-            {group.updated_at ? formatAgo(group.updated_at) : ''}
-          </span>
         </span>
         {canEdit ? (
           <span className={styles.actions}>
@@ -309,7 +316,7 @@ export function BookmarksPage() {
         />
       ) : (
         <ul
-          className={styles.grid}
+          className={`${styles.grid} ${styles.groupGrid}`}
           aria-label="Bookmark groups"
           data-stale={list.isPlaceholderData ? '' : undefined}
         >

@@ -174,7 +174,7 @@ describe('Bookmarks page (groups)', () => {
     ]);
     expect(cards[0]).toHaveAttribute('data-pinned');
     expect(within(cards[0]!).getByText('Pinned')).toBeInTheDocument();
-    expect(within(cards[0]!).getByText('2 bookmarks')).toBeInTheDocument();
+    expect(within(cards[0]!).getByTestId('group-count')).toHaveTextContent('2bookmarks');
     expect(within(cards[1]!).getByText('Everything else')).toBeInTheDocument();
     expect(within(cards[2]!).getByText('Shared')).toBeInTheDocument();
     expect(within(cards[2]!).getByText('Them')).toBeInTheDocument();

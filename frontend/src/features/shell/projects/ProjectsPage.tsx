@@ -8,7 +8,7 @@ import { useDocumentTitle } from '../hooks';
 import { constrained } from '../layout';
 import { CreateProjectDialog } from '../dialogs';
 import styles from './ProjectsPage.module.css';
-import { formatAgo } from '@/lib/dates';
+import { formatAgo, formatDay } from '@/lib/dates';
 
 /** Freshness, then the day (lib/dates, C048). */
 function relativeDate(iso: string): string {
@@ -96,30 +96,38 @@ export function ProjectsPage() {
 function ProjectCard({ project }: { project: Project }) {
   return (
     <Card to={projectPath(project.slug)} className={styles.fill} data-project-card={project.slug}>
+      {/* the gallery card of the first dashboard: mark and role on top, name, then counts and dates */}
       <div className={styles.stack}>
-        <div className={styles.cardHead}>
-          <Identicon seed={project.slug} chip />
-          <div className={styles.cardTitle}>
-            {/* G1: a catalog card name is the card heading role (--font-lg), as on the Datasets cards */}
-            <Text variant="lg" as="span">
-              {project.name}
-            </Text>
-            <Text variant="sm" as="span" mono>
-              {project.slug}
-            </Text>
-            <Tag kind="role" className={styles.role}>
-              {project.role || 'member'}
-            </Tag>
-          </div>
+        <div className={styles.cardTop}>
+          <Identicon seed={project.slug} cell={11} gap={4} />
+          <Tag kind="role" className={styles.role}>
+            {project.role || 'member'}
+          </Tag>
         </div>
-        <div className={styles.cardMeta}>
-          <span>
-            {project.run_count} {project.run_count === 1 ? 'run' : 'runs'}
-          </span>
-          <span>
-            {project.member_count} {project.member_count === 1 ? 'member' : 'members'}
-          </span>
-          <span>updated {relativeDate(project.updated_at)}</span>
+        <div className={styles.cardTitle}>
+          <Text variant="xl" as="span" weight={650}>
+            {project.name}
+          </Text>
+          <Text variant="sm" as="span" mono>
+            {project.slug}
+          </Text>
+        </div>
+        {/* counts and dates are one group under the divider: a small gap inside, the large gap above (owner 2026-12-08) */}
+        <div className={styles.cardFoot}>
+          <div className={styles.cardStats}>
+            <span>
+              <strong className={styles.count}>{project.member_count}</strong>{' '}
+              {project.member_count === 1 ? 'member' : 'members'}
+            </span>
+            <span>
+              <strong className={styles.count}>{project.run_count}</strong>{' '}
+              {project.run_count === 1 ? 'run' : 'runs'}
+            </span>
+          </div>
+          <div className={styles.cardDates}>
+            <span>created {formatDay(project.created_at)}</span>
+            <span>updated {relativeDate(project.updated_at)}</span>
+          </div>
         </div>
       </div>
     </Card>

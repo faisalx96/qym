@@ -62,7 +62,7 @@ Runs error indicators use the original ⚠ glyph: `--error` for task failures an
 | Report section title | `--font-section` | 16px / 650 | primary | `ReportSection` only (cv4 F10): the biggest of the three report title roles, the same size as every other section heading (G1). |
 | Subsection title | `--font-subsection` | 15px / 650 | primary | `Subsection`, with its 3px accent bar (cv4 F10). In a drawer or pane, `Subsection size="compact"` is `--font-md` / 650, a step under the drawer title (G1). |
 | Card title | `--font-card-title` | 14px / 600 | primary | `CardTitle` (cv4 F10); a local card title (`ChartCard`) uses the same token. |
-| Panel / card heading, drawer title | `--font-lg` | 14px / 600 | primary | Dashboard and chart panels, catalog card names (Projects, Datasets), the `Drawer` title and the item pane prompt. |
+| Panel / card heading, drawer title | `--font-lg` | 14px / 600 | primary | Dashboard and chart panels, the `Drawer` title and the item pane prompt. A catalog card name (Projects, Datasets, Factory, Bookmarks groups and notes) is one step up, `--font-xl` 16/650 (owner 2026-12-08). |
 | Sub-header, form input | `--font-md` | 13px / 600 | primary | Also form inputs. |
 | Body / table cell / code | `--font-base` | 12px / 400 | secondary | |
 | Meta / caption / label / **table header** | `--font-sm` | 11px / 400 (labels 600–650) | muted | Uppercase labels get `letter-spacing: 0.05em`. |
@@ -897,7 +897,13 @@ Latency-sensitive or Required is a `Flag`, and no page draws its own filled pill
   under the 20px minimum: a 16px box with 4px sides on `--bg-active`, the 10px numerals unchanged (17 Nov R2, round 2).
   **Counts.** A count that describes a block sits right after its title as `Tag kind="count"` (danger for failures);
   never muted text at the far end. A signed change count (+5, −1, ~2) is `Tag kind="count"` in its tone; a phrase with
-  a count stays sans. Inside a meta line or a sentence, a count is plain text; no bold number. AI confidence is the
+  a count stays sans. Inside a meta line or a sentence, a count is plain text; no bold number. The one exception is
+  the counts of a catalog card. On a Projects card each number is `--text-primary` 650 before its muted noun. On a
+  Datasets card each number is `--font-xl` `--text-primary` 650 over its noun in `--font-sm` muted, the counts
+  spread edge to edge and the footer person at the right edge, so the card has no empty right side (owner
+  2026-12-08). The Factory and Bookmarks group cards use the Datasets card recipe: identicon chip, name and flags
+  (under the name below 440px of card width), the counts across the card, then a footer under a divider with its
+  values at the right edge; the card body fills the card, so the counts and footers of a row line up. AI confidence is the
   phrase N% confidence in muted text. A problem count in a line of counts is a count tag in its tone, the neutral
   counts stay text (cv5 M5, Z7): the Experiments Jobs cell reads "ok/total", then "N failed" (danger) and "N cancelled"
   (warning); the experiment Queue strip "N queued · N running" then "N blocked" (warning); a remote queue head "N
@@ -1684,7 +1690,8 @@ tabs (if any) -> content**, via `PageHeader`. A page with tabs may show one comp
 page-wide totals between the hero and the tabs; it is the same on every tab, so switching tabs never moves the tabs
 (admin; tab-specific numbers belong in that tab's content). Constrained pages (settings,
 admin, projects, overview, models) use the `constrained` container, capped at
-`--page-max-w` (1233px, the width the report pages fill at 1440), from
+`--page-max-w` (1480px: the 1233px the report pages fill at 1440, plus 10% at each side for a wide screen, owner
+2026-12-08), from
 `@/features/shell/layout`. Every page uses one frame: 20px top and side padding. Constrained pages are capped at
 `--page-max-w` and centred in the content area (cv4 F1, owner 2026-11-12, reverses E-42 "start at the left edge"): on a
 screen wider than the cap the free space is equal at both sides. A feature does not set its own `margin` on a
