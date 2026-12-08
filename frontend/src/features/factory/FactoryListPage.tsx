@@ -17,6 +17,7 @@ import {
   ErrorState,
   Flag,
   Icon,
+  Identicon,
   PageHeader,
   Skeleton,
   Tag,
@@ -33,29 +34,47 @@ function plural(n: number, word: string) {
 
 function FactoryCard({ factory, slug }: { factory: Factory; slug: string }) {
   const name = factory.dataset?.name ?? 'Deleted dataset';
+  const { rules, official_rules: official, categories } = factory.counts;
   return (
     <Card as="li" to={factoryPath(slug, factory.id)} className={styles.entry} data-testid="factory-card">
+      {/* the catalog card recipe (Datasets): mark, name, flags; counts across the card; a labelled footer */}
       <div className={styles.head}>
-        <Text variant="md" weight={600} as="h2" className={styles.name}>
-          <span dir="auto">{name}</span>
-        </Text>
-        <span className={styles.flags}>
-          {factory.counts.active_jobs ? (
-            <Flag tone="info" icon="clock">
-              Job running
-            </Flag>
-          ) : null}
-          {factory.access_mode === 'restricted' ? <Flag icon="lock">Restricted</Flag> : null}
-        </span>
+        <Identicon seed={factory.dataset?.slug ?? factory.id} chip />
+        <div className={styles.title}>
+          <Text variant="xl" weight={650} as="h2" className={styles.name}>
+            <span dir="auto">{name}</span>
+          </Text>
+          <Text variant="sm" as="span" mono>
+            {factory.dataset?.slug ?? 'dataset removed'}
+          </Text>
+        </div>
+        {factory.counts.active_jobs || factory.access_mode === 'restricted' ? (
+          <span className={styles.flags}>
+            {factory.counts.active_jobs ? (
+              <Flag tone="info" icon="clock">
+                Job running
+              </Flag>
+            ) : null}
+            {factory.access_mode === 'restricted' ? <Flag icon="lock">Restricted</Flag> : null}
+          </span>
+        ) : null}
       </div>
-      <div className={styles.stats}>
-        <Tag kind="count">{plural(factory.counts.rules, 'rule')}</Tag>
-        <Tag kind="count" tone={factory.counts.official_rules ? 'success' : undefined}>
-          {factory.counts.official_rules} official
-        </Tag>
-        <Tag kind="count">
-          {factory.counts.categories} {factory.counts.categories === 1 ? 'category' : 'categories'}
-        </Tag>
+      {/* three counts across the card, each number bright over its muted noun (owner 2026-12-08) */}
+      <div className={styles.stats} data-testid="factory-counts">
+        <span className={styles.stat}>
+          <strong className={styles.count}>{rules}</strong>
+          {rules === 1 ? 'rule' : 'rules'}
+        </span>
+        <span className={styles.stat}>
+          <strong className={styles.count} data-official={official ? '' : undefined}>
+            {official}
+          </strong>
+          official
+        </span>
+        <span className={styles.stat}>
+          <strong className={styles.count}>{categories}</strong>
+          {categories === 1 ? 'category' : 'categories'}
+        </span>
       </div>
       <dl className={styles.meta}>
         <dt>Grouped by</dt>

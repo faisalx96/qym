@@ -147,7 +147,7 @@
   --motion-step: 180ms;
   --motion-step-out: 140ms;
   --ease-standard: ease;
-  --page-max-w: 1233px; /* every report and settings page; the one page width */
+  --page-max-w: 1480px; /* every constrained page; the one page width (1233 + 10% a side, owner 2026-12-08) */
   --settings-prompt-rail-width: 200px;
   --settings-prompt-tab-width: 240px;
   --settings-prompt-editor-min-height: 280px;

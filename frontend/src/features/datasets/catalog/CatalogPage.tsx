@@ -229,7 +229,13 @@ function DatasetCard({ dataset: d, slug }: { dataset: Dataset; slug: string }) {
               <Identicon seed={d.slug} chip />
             </span>
             <div className={styles.cardTitle}>
-              <Text variant="lg" as="span" className={styles.cardName} data-testid="da-card-name">
+              <Text
+                variant="xl"
+                as="span"
+                weight={650}
+                className={styles.cardName}
+                data-testid="da-card-name"
+              >
                 {d.name}
               </Text>
               {/* each version with its own status mark, Production in full (C168) */}
@@ -269,13 +275,19 @@ function DatasetCard({ dataset: d, slug }: { dataset: Dataset; slug: string }) {
         <p className={styles.description} dir="auto">
           {d.description || <span className={styles.noDescription}>No description</span>}
         </p>
+        {/* three counts across the card, each number bright over its muted noun (owner 2026-12-08) */}
         <div className={styles.stats}>
-          <span>{catalogItemCount(d).toLocaleString(APP_LOCALE)} items</span>
-          <span>
-            {catalogVersionCount(d)} {catalogVersionCount(d) === 1 ? 'version' : 'versions'}
+          <span className={styles.stat}>
+            <strong className={styles.count}>{catalogItemCount(d).toLocaleString(APP_LOCALE)}</strong>
+            {catalogItemCount(d) === 1 ? 'item' : 'items'}
           </span>
-          <span>
-            {d.run_count.toLocaleString(APP_LOCALE)} {d.run_count === 1 ? 'run' : 'runs'}
+          <span className={styles.stat}>
+            <strong className={styles.count}>{catalogVersionCount(d)}</strong>
+            {catalogVersionCount(d) === 1 ? 'version' : 'versions'}
+          </span>
+          <span className={styles.stat}>
+            <strong className={styles.count}>{d.run_count.toLocaleString(APP_LOCALE)}</strong>
+            {d.run_count === 1 ? 'run' : 'runs'}
           </span>
         </div>
         {/* Two labelled lines, never cut: when and by whom it was made, then last changed (D7). */}

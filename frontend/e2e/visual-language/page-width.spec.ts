@@ -32,7 +32,7 @@ test('overview, settings and projects are as wide as the runs page at 1440px', a
   const max = await page.evaluate(() =>
     getComputedStyle(document.documentElement).getPropertyValue('--page-max-w'),
   );
-  expect(max.trim()).toBe('1233px');
+  expect(max.trim()).toBe('1480px');
 });
 
 test('the profile page uses the constrained container', async ({ page }) => {
