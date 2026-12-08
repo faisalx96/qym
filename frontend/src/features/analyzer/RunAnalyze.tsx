@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { AnalysisConfig } from '@/api/analysis';
 import { useSearchParamsState } from '@/lib/url-state';
-import { ConfirmDialog, CountTile, ErrorState, ReportSection, Skeleton, Subsection } from '@/ui';
+import { ConfirmDialog, CountTile, ErrorState, ReportSection, Subsection } from '@/ui';
 import { ActionRail } from './blocks/ActionRail';
 import { FieldsMapping } from './blocks/FieldsMapping';
 import { Instructions } from './blocks/Instructions';
@@ -12,6 +12,7 @@ import { ResultsSlot } from './blocks/ResultsSlot';
 import { PromptContents } from './blocks/PromptContents';
 import { RunActions, RunFacts } from './blocks/RunHeader';
 import { PassPicker } from './blocks/SamplePicker';
+import { RunAnalyzeSkeleton } from './RunAnalyzeSkeleton';
 import { TargetFilters, TargetList } from './blocks/Targets';
 import { useAnalysisPhase } from './useAnalysisPhase';
 import type { RunnerState } from './useAnalysisRunner';
@@ -34,16 +35,6 @@ interface Common {
   paneSlot?: HTMLElement | null;
   /** cv5 Z11: one quiet line for the pane head (the Rules tab's draft note). */
   paneNote?: string | null;
-}
-
-/** Skeleton shaped like the real page (Setup block, then ten target rows) so content lands in place. */
-function LoadingLayout() {
-  return (
-    <div className={s.loading} aria-busy="true">
-      <Skeleton kind="rows" rows={1} rowHeight={220} label="Loading setup" />
-      <Skeleton kind="rows" rows={10} rowHeight={40} label="Loading targets" />
-    </div>
-  );
 }
 
 /** Keeps the previous sample on screen (dimmed, not interactive) while another sample loads. */
@@ -96,7 +87,7 @@ export function RunAnalyze(props: Common) {
       );
     return (
       <>
-        <LoadingLayout />
+        <RunAnalyzeSkeleton />
         {placeholder('loading')}
       </>
     );

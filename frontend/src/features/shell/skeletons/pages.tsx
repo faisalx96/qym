@@ -53,6 +53,7 @@ import reviewRowStyles from '@/features/reviews/ReviewRow.module.css';
 import { parseDatasetRoute } from '@/features/datasets/lib/route';
 import analyzerStyles from '@/features/analyzer/analyzer.module.css';
 import { ProjectLanding } from '@/features/analyzer/ProjectLanding';
+import { RunAnalyzeSkeleton } from '@/features/analyzer/RunAnalyzeSkeleton';
 import { FeedbackListSkeleton } from '@/features/feedback/ListFrame';
 import { LATENCY_FILTER_LABEL } from '@/features/experiments/copy';
 import { FacetRow, SourceControl } from '@/features/reviews/FilterBar';
@@ -629,11 +630,20 @@ function AnalysisSkeleton() {
   const slug = pathname.split('/')[2] ?? '';
   const scope = params.get('scope') ?? 'run';
   const views = ['run', 'categories', 'rules', 'documents'];
+  const runView = scope === 'run' && Boolean(params.get('run'));
   return (
     <div className={`${fullWidth} ${analyzerStyles.page}`}>
       <PageHeader
         title="Auto-analysis"
-        description="Diagnose failed metric targets, and keep the project guidance the analyzer uses up to date."
+        // the loaded header's words: with a run, RunShell's line for the tab; without one, AnalyzerPage's
+        description={
+          !params.get('run')
+            ? 'Diagnose failed metric targets, and keep the project guidance the analyzer uses up to date.'
+            : runView
+              ? 'Diagnose the failed metric targets of one run.'
+              : 'Project guidance the analyzer uses for every run: categories, rules and reference documents.'
+        }
+        meta={params.get('run') ? [<Bone key="run" w="24ch" />] : undefined}
         tabs={
           <div {...INERT}>
             <Tabs
@@ -658,6 +668,8 @@ function AnalysisSkeleton() {
       />
       {scope === 'run' && !params.get('run') ? (
         <ProjectLanding slug={slug} onGuidance={noop} />
+      ) : runView ? (
+        <RunAnalyzeSkeleton />
       ) : (
         <SkeletonFrame label="Loading analysis">
           <Stack gap="md">

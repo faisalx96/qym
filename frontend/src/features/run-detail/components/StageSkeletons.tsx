@@ -3,9 +3,13 @@
  * sized from the run summary so the section keeps its height when the content arrives (CLS under 0.02). The Overview
  * skeleton reuses the Overview's own grid classes, so its columns and rows are those of the real cards.
  */
+import { useLocation } from 'react-router-dom';
 import { metricTypeFromSpec } from '@/lib/metrics';
-import { Card, ReportSection, Skeleton } from '@/ui';
+import { KEYS, readJson, writeJson } from '@/lib/storage';
+import { Bone, Card, Icon, ReportLayout, ReportSection, Skeleton, StatStrip, Subsection } from '@/ui';
+import { headerChips } from '../lib/heroModel';
 import { useRunPage } from '../RunContext';
+import type { RunPayload } from '../types';
 import panels from './panels/Panels.module.css';
 import items from './ItemsSection.module.css';
 import heroStyles from './RunHero.module.css';
@@ -30,8 +34,91 @@ export function PageHeadSkeleton() {
 }
 
 /** Measured card heights at 1440, 1000 and 700 px (score card, box-plot card). */
-const SCORE_CARD_H = 278;
+const SCORE_CARD_H = 266;
 const NUMERIC_CARD_H = 210;
+
+/**
+ * The run page's shape: score cards, box-plot cards, and whether the hero has its chip band. The last loaded run of a
+ * project leaves its shape behind, so a reload's skeleton (no summary yet) draws that project's page, not a guess.
+ */
+export interface RunShape {
+  scores: number;
+  boxes: number;
+  chips: boolean;
+}
+
+/** Most runs score a few metrics and record some config: the shape drawn before any run of the project has loaded. */
+const DEFAULT_SHAPE: RunShape = { scores: 2, boxes: 0, chips: true };
+
+export function runShape(payload: RunPayload): RunShape {
+  const names = payload.run.metric_names ?? payload.snapshot.metric_names ?? [];
+  const specs = payload.run.metric_specs ?? payload.snapshot.metric_specs ?? {};
+  const numeric = names.filter((n) => metricTypeFromSpec(specs[n]) === 'numeric').length;
+  // box-plot cards share a second grid with the per-item tokens card (trace stats) when the run has them
+  const boxes = numeric + (payload.run.trace_stats?.avg_tokens != null ? 1 : 0);
+  return { scores: names.length - numeric, boxes, chips: headerChips(payload.run).length > 0 };
+}
+
+export function writeRunShape(slug: string, shape: RunShape): void {
+  writeJson(KEYS.runLastShape(slug), shape);
+}
+
+function readRunShape(slug: string | undefined): RunShape {
+  const v = slug ? readJson<Partial<RunShape> | null>(KEYS.runLastShape(slug), null) : null;
+  if (!v || typeof v.scores !== 'number' || typeof v.boxes !== 'number') return DEFAULT_SHAPE;
+  return { scores: v.scores, boxes: v.boxes, chips: v.chips !== false };
+}
+
+/** The project slug of a run URL (/projects/:slug/runs/:id); none on the legacy /runs/:id link. */
+function useRunUrlSlug(): string | undefined {
+  const { pathname } = useLocation();
+  return /^\/projects\/([^/]+)\//.exec(pathname)?.[1];
+}
+
+const FACTS = ['Task', 'Dataset', 'Model', 'Owner', 'Project', 'Started', 'Runtime'];
+
+/**
+ * The run hero while nothing has arrived, built from the hero's own classes: the 32px identity band, the seven
+ * labelled facts at a tag's height, and the chip band when the project's runs have one. Its height is the hero's.
+ */
+function RunHeadSkeleton({ chips }: { chips: boolean }) {
+  return (
+    <>
+      <Card className={heroStyles.hero} data-part="hero-skeleton">
+        <div className={heroStyles.heroBody}>
+          <div className={heroStyles.top}>
+            <Bone w="28ch" h={24} />
+            <Bone control w={280} />
+          </div>
+          <dl className={heroStyles.facts}>
+            {FACTS.map((label) => (
+              <div key={label} className={heroStyles.fact}>
+                <dt className={heroStyles.factLabel}>{label}</dt>
+                <dd className={heroStyles.factValue}>
+                  <Bone w="10ch" />
+                </dd>
+              </div>
+            ))}
+          </dl>
+          {chips ? (
+            <div className={heroStyles.context}>
+              <div className={heroStyles.contextRow}>
+                <div className={heroStyles.flow}>
+                  {[14, 18, 12, 16].map((w, i) => (
+                    <Bone key={i} control w={`${w}ch`} />
+                  ))}
+                </div>
+              </div>
+              {/* the closed "more facts" Collapse the loaded band keeps: it is empty, but the column gap above it is not */}
+              <div />
+            </div>
+          ) : null}
+        </div>
+      </Card>
+      <div className={styles.nav} data-part="nav-skeleton" aria-hidden />
+    </>
+  );
+}
 
 function Cards({ count, height }: { count: number; height: number }) {
   if (count <= 0) return null;
@@ -46,48 +133,70 @@ function Cards({ count, height }: { count: number; height: number }) {
 
 export function OverviewSkeleton() {
   const { payload } = useRunPage();
-  const names = payload.run.metric_names ?? payload.snapshot.metric_names ?? [];
-  const specs = payload.run.metric_specs ?? payload.snapshot.metric_specs ?? {};
-  const numeric = names.filter((n) => metricTypeFromSpec(specs[n]) === 'numeric').length;
-  // box-plot cards share a second grid with the per-item tokens card (trace stats) when the run has them
-  const boxes = numeric + (payload.run.trace_stats?.avg_tokens != null ? 1 : 0);
+  const { scores, boxes } = runShape(payload);
   return (
     <div className={panels.overviewStack} role="status" aria-label="Loading scores" aria-busy="true">
-      <Cards count={names.length - numeric} height={SCORE_CARD_H} />
+      <Cards count={scores} height={SCORE_CARD_H} />
       <Cards count={boxes} height={NUMERIC_CARD_H} />
     </div>
   );
 }
 
+/** The Scores header's counts, with a dash for each value until the rows arrive (as the loaded strip shows them). */
+const COUNTS = (
+  <StatStrip
+    variant="compact-header"
+    aria-label="Run counts"
+    items={[
+      { key: 'items', label: 'Items', icon: <Icon name="list" size={12} />, value: '—' },
+      {
+        key: 'completed',
+        label: 'Completed',
+        icon: <Icon name="check" size={12} />,
+        tone: 'success',
+        value: '—',
+      },
+      { key: 'errors', label: 'Errors', icon: <Icon name="close" size={12} />, value: '—' },
+    ]}
+  />
+);
+
 /**
- * Round 25: the whole run page while nothing has arrived (no summary yet, so no metric counts): the compare page's
- * loading frame (CompareSkeleton): the shared head, then the Overview and Items section frames at the loaded heights of
- * a run with score and numeric metrics (a row of score cards, a row of box-plot cards; the filter bar and 12 rows).
+ * The whole run page while nothing has arrived (no summary yet): the sections in the loaded order (Scores, then
+ * Latency and traces) at their loaded heights. The card counts and the hero's chip band come from the last run loaded
+ * in this project (runShape), since a project's runs share their metrics.
  */
 export function RunPageSkeleton() {
+  const shape = readRunShape(useRunUrlSlug());
   return (
     <>
-      <PageHeadSkeleton />
-      <ReportSection
-        id="run-section-overview"
-        title="Scores"
-        description="Score distributions per metric. Click a bar to filter the items."
-      >
-        <div className={panels.overviewStack}>
-          <Cards count={3} height={SCORE_CARD_H} />
-          <Cards count={3} height={NUMERIC_CARD_H} />
-        </div>
-      </ReportSection>
-      <ReportSection
-        id="run-items"
-        title="Items"
-        description="Every input, outcome and metric. Filters apply to the table and to every section above."
-      >
-        <div className={items.section}>
-          <Skeleton kind="chart" height={56} label="Loading filters" />
-          <Skeleton kind="chart" height={12 * 52 + 40} label="Loading items" />
-        </div>
-      </ReportSection>
+      <RunHeadSkeleton chips={shape.chips} />
+      {/* the loaded report column (RunBody), which spaces its sections itself */}
+      <ReportLayout wide sidebarOpen={false}>
+        <ReportSection
+          id="run-section-overview"
+          title="Scores"
+          description="Score distributions per metric. Click a bar to filter the items."
+          aside={COUNTS}
+        >
+          <div className={panels.overviewStack}>
+            <Cards count={shape.scores} height={SCORE_CARD_H} />
+            <Cards count={shape.boxes} height={NUMERIC_CARD_H} />
+          </div>
+        </ReportSection>
+        <ReportSection
+          id="run-section-latency"
+          title="Latency and traces"
+          description="Response time, quality against latency, and where trace time goes."
+        >
+          <Subsection
+            title="Response time"
+            description="End-to-end latency of each item, and what speed costs in quality."
+          >
+            <Skeleton kind="chart" height={425} label="Loading latency" />
+          </Subsection>
+        </ReportSection>
+      </ReportLayout>
     </>
   );
 }

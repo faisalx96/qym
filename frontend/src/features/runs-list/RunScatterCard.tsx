@@ -13,6 +13,7 @@ import { Scatter, type ScatterPoint } from '@/features/run-detail/components/cha
 import { pearson } from '@/features/run-detail/lib/overviewModel';
 import { formatLatency } from '@/lib/format';
 import { Bone, ErrorState, Select } from '@/ui';
+import { readChartsShape, writeChartsShape } from './chartsSkeleton';
 import { ModelMark } from './cells';
 import { useRunsCtx } from './context';
 import { modelSlot, plainModelName } from './model';
@@ -69,6 +70,10 @@ export function RunScatterCard({
         : `${Math.round(v * 100)}%`;
   const items = axes.options.map((a) => ({ key: a, label: label(a) }));
   const loading = q.isPending || hasNextPage;
+  const shown = Boolean(axes.defaultY) && points.length >= 2;
+  useEffect(() => {
+    if (!loading && !q.isError) writeChartsShape(slug, { scatter: shown });
+  }, [loading, q.isError, shown, slug]);
 
   if (q.isError)
     return (
@@ -79,7 +84,9 @@ export function RunScatterCard({
         onRetry={() => q.refetch()}
       />
     );
-  if (!loading && (!axes.defaultY || points.length < 2)) return null;
+  // a project whose scatter was hidden last time keeps the place empty while it loads, so the tables do not jump
+  if (loading && !readChartsShape(slug).scatter) return null;
+  if (!loading && !shown) return null;
   return (
     <ChartCard
       title={`${label(y)} versus ${label(x)}`}

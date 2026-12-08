@@ -6,6 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import { RunPageSkeleton } from '@/features/run-detail/components/StageSkeletons';
 import { CompareSkeleton } from '../CompareSkeleton';
@@ -24,7 +25,11 @@ describe('D10b-A section names', () => {
   });
 
   it('the run page loading frame titles its first section Scores, on the old id', () => {
-    render(<RunPageSkeleton />);
+    render(
+      <MemoryRouter>
+        <RunPageSkeleton />
+      </MemoryRouter>,
+    );
     expect(screen.getByRole('region', { name: 'Scores' })).toHaveAttribute('id', 'run-section-overview');
   });
 

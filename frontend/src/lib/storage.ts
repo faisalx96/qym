@@ -12,6 +12,10 @@ export const KEYS = {
   dataTableState: (storageKey: string, scope?: string) =>
     scope ? `qym:data-table:v2:${storageKey}:${scope}` : `qym:data-table:v2:${storageKey}`,
   runsPageSize: 'qym:runs:page-size',
+  /** The shape of the last run page loaded in a project ({scores, boxes, chips}): a reload's run skeleton draws it. */
+  runLastShape: (slug: string) => `qym:run:last-shape:${slug}`,
+  /** The shape of the Charts page last loaded in a project ({scatter, tasks}): its skeleton draws the same cards. */
+  chartsLastShape: (slug: string) => `qym:charts:last-shape:${slug}`,
   /** The score and context columns the runs table last loaded with, per project: its skeleton draws the same columns. */
   runsLastColumns: (slug: string) => `qym:runs:last-columns:${slug}`,
   textMode: 'qym.textMode',

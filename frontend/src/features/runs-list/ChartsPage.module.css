@@ -159,9 +159,14 @@
   display: flex;
   align-items: center;
   gap: var(--space-lg);
-  min-height: 30px;
+  min-height: 34px;
   padding: 0 var(--space-md);
   border-bottom: 1px solid var(--border-subtle);
+}
+
+/* the loaded card's toolbar sits in a TabPanel, which pads its top */
+.tabsBone + .toolbar {
+  margin-top: var(--space-md);
 }
 
 /* The scatter plot while its runs load: the plot's own size, `clamp(220px, width / 1.78, 320px)` plus the x-axis label. */

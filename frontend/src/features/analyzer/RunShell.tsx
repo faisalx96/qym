@@ -1,4 +1,5 @@
 import { useId, useRef, useState, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
 import { Navigate, useLocation } from 'react-router-dom';
 import {
   useAnalysisConfig,
@@ -9,15 +10,17 @@ import {
   type RuleVersion,
 } from '@/api/analysis';
 import { projectPath } from '@/app/routes';
-import { ErrorState, useToast } from '@/ui';
+import { Bone, ErrorState, useToast } from '@/ui';
 import { constrained } from '@/features/shell/layout';
 import { useMediaQuery } from '@/features/shell/hooks';
 import { AnalyzerFrame } from './AnalyzerFrame';
 import { CompactJobRail } from './blocks/ActionRail';
+import { PromptPanePlaceholder } from './blocks/PromptPane';
 import { outcomeText, summarize } from './blocks/JobStatus';
 import { GuidanceArea } from './GuidanceArea';
 import { PaneResizer, usePaneWidth } from './PaneResizer';
 import { RunAnalyze } from './RunAnalyze';
+import { RunAnalyzeSkeleton } from './RunAnalyzeSkeleton';
 import { useAnalysisPhase } from './useAnalysisPhase';
 import { useAnalysisRunner } from './useAnalysisRunner';
 import type { useAnalyzerRoute } from './useAnalyzerRoute';
@@ -69,7 +72,11 @@ export function RunShell({
   const slotId = useId();
   const [openRule, setOpenRule] = useState<RuleVersion | null>(null);
   const rules = useRuleVersions(scope, pane && route.scope === 'rules');
-  const paneNote = rulesNote(route.scope === 'rules' ? openRule : null, rules.data?.versions ?? [], rules.data);
+  const paneNote = rulesNote(
+    route.scope === 'rules' ? openRule : null,
+    rules.data?.versions ?? [],
+    rules.data,
+  );
 
   // A run opened under another project's slug lands under its own project (as run detail does).
   const ownSlug = summary.data?.run?.project?.slug;
@@ -106,7 +113,10 @@ export function RunShell({
           ? 'Diagnose the failed metric targets of one run.'
           : 'Project guidance the analyzer uses for every run: categories, rules and reference documents.'
       }
-      meta={run ? [run.run_name || run.run_id] : undefined}
+      // the run's name line holds its place while the run loads, so the tabs do not move down when it arrives
+      meta={
+        run ? [run.run_name || run.run_id] : summary.isPending ? [<Bone key="run" w="24ch" />] : undefined
+      }
       live={phase.live}
       // The frame stays wide on every tab, so a tab click never moves the header, the tabs or the pane.
       wide={pane}
@@ -136,7 +146,13 @@ export function RunShell({
                 paneSlot={pane ? paneSlot : null}
                 paneNote={paneNote}
               />
-            ) : null}
+            ) : (
+              // the config is on its way: the workspace's frame, and the pane's, as RunAnalyze draws them
+              <>
+                <RunAnalyzeSkeleton />
+                {pane && paneSlot ? createPortal(<PromptPanePlaceholder state="loading" />, paneSlot) : null}
+              </>
+            )}
           </div>
           {route.scope !== 'run' ? (
             // The guidance tabs are the left column, as the settings are on Analyze run (cv5 Z11).

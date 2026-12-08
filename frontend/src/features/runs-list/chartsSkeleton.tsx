@@ -3,6 +3,7 @@
  * account, the project or the chunk has loaded: the toolbar, the heading, the scatter card and the task cards.
  */
 import { useMemo } from 'react';
+import { KEYS, readJson, writeJson } from '@/lib/storage';
 import { useSearchParams } from 'react-router-dom';
 import { ChartCard } from '@/features/run-detail/components/charts/ChartCard';
 import { Bone, Card, DataTable, SkeletonFrame, Text, type Column } from '@/ui';
@@ -13,6 +14,44 @@ import { parseView } from './urlState';
 import styles from './ChartsPage.module.css';
 
 const noop = () => undefined;
+
+/** What the Charts page last drew in a project: whether the scatter card showed, and how many task cards. */
+export interface ChartsShape {
+  scatter: boolean;
+  tasks: number;
+  /** Table rows of the first task card. */
+  rows: number;
+}
+
+const DEFAULT_CHARTS_SHAPE: ChartsShape = { scatter: true, tasks: 2, rows: 4 };
+
+export function readChartsShape(slug: string): ChartsShape {
+  const v = readJson<Partial<ChartsShape> | null>(KEYS.chartsLastShape(slug), null);
+  return {
+    scatter: typeof v?.scatter === 'boolean' ? v.scatter : DEFAULT_CHARTS_SHAPE.scatter,
+    tasks: typeof v?.tasks === 'number' && v.tasks >= 1 ? Math.min(v.tasks, 4) : DEFAULT_CHARTS_SHAPE.tasks,
+    rows: typeof v?.rows === 'number' && v.rows >= 1 ? Math.min(v.rows, 20) : DEFAULT_CHARTS_SHAPE.rows,
+  };
+}
+
+/** Record one part of the loaded shape (the scatter and the task cards settle at different times). */
+export function writeChartsShape(slug: string, part: Partial<ChartsShape>): void {
+  const cur = readChartsShape(slug);
+  if (Object.entries(part).every(([k, v]) => cur[k as keyof ChartsShape] === v)) return;
+  writeJson(KEYS.chartsLastShape(slug), { ...cur, ...part });
+}
+
+/** The task cards while the overview loads, as many as the project last showed. */
+export function TaskCardsSkeleton({ slug }: { slug: string }) {
+  const { tasks, rows } = readChartsShape(slug);
+  return (
+    <>
+      {Array.from({ length: tasks }, (_, i) => (
+        <TaskCardSkeleton key={i} rows={i === 0 ? rows : DEFAULT_CHARTS_SHAPE.rows} />
+      ))}
+    </>
+  );
+}
 
 /** The heading over the cards (also used by the loaded page, so the two cannot drift). */
 export function ChartsIntro({ filtered }: { filtered: number | null }) {
@@ -63,7 +102,7 @@ export function ScatterCardSkeleton() {
 }
 
 /** One task card while the overview loads: the real card frame, with bones for its name, tabs and rows. */
-export function TaskCardSkeleton() {
+export function TaskCardSkeleton({ rows = DEFAULT_CHARTS_SHAPE.rows }: { rows?: number }) {
   return (
     <Card as="section" flush className={styles.card} aria-hidden="true">
       <header className={styles.cardHead}>
@@ -92,7 +131,7 @@ export function TaskCardSkeleton() {
         rows={[]}
         rowKey={(r) => r.id}
         loading
-        skeletonRows={4}
+        skeletonRows={rows}
       />
     </Card>
   );
@@ -137,9 +176,8 @@ export function ChartsSkeleton({ slug }: { slug: string }) {
           <ChartsIntro filtered={null} />
         </div>
         <SkeletonFrame label="Loading charts">
-          <ScatterCardSkeleton />
-          <TaskCardSkeleton />
-          <TaskCardSkeleton />
+          {readChartsShape(slug).scatter ? <ScatterCardSkeleton /> : null}
+          <TaskCardsSkeleton slug={slug} />
         </SkeletonFrame>
       </div>
     </RunsCtx.Provider>
