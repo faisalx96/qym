@@ -246,7 +246,7 @@
   flex: 1;
   block-size: 12px;
   border-radius: var(--control-radius);
-  background: var(--bg-elevated);
+  background: var(--chip-fill);
 }
 
 .fill {
@@ -336,7 +336,7 @@
 .valueCard .track {
   flex: none;
   block-size: 6px;
-  background: var(--bg-active);
+  background: var(--chip-fill-strong);
 }
 
 .valueCard .tick {

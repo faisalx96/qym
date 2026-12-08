@@ -1020,7 +1020,7 @@
   height: 10px;
   min-width: 24px;
   border-radius: 3px;
-  background: var(--bg-elevated);
+  background: var(--chip-fill);
   vertical-align: middle;
 }
 .bone::after {

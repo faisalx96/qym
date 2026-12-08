@@ -206,7 +206,7 @@
   padding: 0 var(--space-xs);
   margin-inline-start: auto;
   border-radius: var(--control-radius);
-  background: var(--bg-active);
+  background: var(--chip-fill-strong);
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);

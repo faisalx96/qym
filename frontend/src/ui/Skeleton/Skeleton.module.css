@@ -16,7 +16,7 @@
 .card {
   position: relative;
   overflow: hidden;
-  background: var(--bg-elevated);
+  background: var(--chip-fill);
   isolation: isolate;
 }
 

@@ -15,7 +15,7 @@
 
 .code {
   font-family: var(--font-mono);
-  background: var(--bg-elevated);
+  background: var(--chip-fill);
   border: 1px solid var(--border-subtle);
   border-radius: var(--control-radius);
   padding: var(--space-sm) var(--space-md);
@@ -34,7 +34,7 @@
 
 .block :global(.qym-text__code) {
   font-family: var(--font-mono);
-  background: var(--bg-elevated);
+  background: var(--chip-fill);
   border-radius: 3px;
   padding: 0 var(--space-xs);
 }

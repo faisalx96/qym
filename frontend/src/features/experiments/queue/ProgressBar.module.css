@@ -5,7 +5,7 @@
   height: var(--space-sm);
   overflow: hidden;
   border-radius: var(--radius-pill);
-  background: var(--bg-active);
+  background: var(--chip-fill-strong);
 }
 
 .fill {

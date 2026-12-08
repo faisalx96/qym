@@ -3,12 +3,12 @@ import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useProject } from '@/api/projects';
 import type { Me } from '@/api/types';
 import { Icon, IconButton, Kbd } from '@/ui';
-import { toggleTheme, useTheme } from '@/lib/theme';
 import { useAuth } from './AuthContext';
 import { useContentScrollRestoration, useSidebarCollapsed } from './hooks';
 import { Breadcrumbs } from './chrome/Breadcrumbs';
 import { UserMenu, UserMenuSkeleton } from './chrome/UserMenu';
 import { CommandPalette } from './chrome/CommandPalette';
+import { ThemeToggle } from './chrome/ThemeToggle';
 import { ProjectSwitcher, ProjectSwitcherSkeleton } from './chrome/ProjectSwitcher';
 import {
   GLOBAL_NAV,
@@ -62,7 +62,6 @@ function ShellView({ me, children }: { me: Me | null; children?: ReactNode }) {
   const [collapsed, toggleCollapsed, narrow] = useSidebarCollapsed();
   const [overlayOpen, setOverlayOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const theme = useTheme();
   const contentRef = useRef<HTMLElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);
@@ -233,12 +232,7 @@ function ShellView({ me, children }: { me: Me | null; children?: ReactNode }) {
           />
           <Breadcrumbs route={route} project={project} projectPending={projectPending} />
           <div className={styles.topbarEnd}>
-            <IconButton
-              label={theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'}
-              icon={<Icon name={theme === 'light' ? 'moon' : 'sun'} size={16} />}
-              onPress={toggleTheme}
-              data-theme-toggle
-            />
+            <ThemeToggle />
             <button
               type="button"
               className={styles.paletteButton}

@@ -8,7 +8,7 @@
   padding: 0 var(--space-xs);
   margin-inline-start: var(--space-xs);
   border-radius: var(--control-radius);
-  background: var(--bg-active);
+  background: var(--chip-fill-strong);
   color: var(--text-muted);
   font-family: var(--font-mono);
   font-size: var(--font-sm);

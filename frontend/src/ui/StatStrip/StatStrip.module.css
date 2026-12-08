@@ -88,7 +88,7 @@
   width: 24px;
   height: 24px;
   border-radius: var(--control-radius);
-  background: var(--bg-elevated);
+  background: var(--chip-fill);
   color: var(--text-muted);
 }
 
@@ -168,7 +168,7 @@
   min-block-size: 20px;
   padding-inline: var(--space-sm);
   border-radius: var(--radius-pill);
-  background: var(--bg-elevated);
+  background: var(--chip-fill);
   color: var(--text-muted);
   font-family: var(--font-mono);
   font-size: var(--font-sm);
@@ -258,7 +258,7 @@
   inline-size: 100%;
   block-size: 2px;
   border-radius: var(--radius-pill);
-  background: var(--bg-active);
+  background: var(--chip-fill-strong);
   overflow: hidden;
 }
 

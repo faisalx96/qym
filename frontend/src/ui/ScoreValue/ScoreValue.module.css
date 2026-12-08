@@ -28,7 +28,7 @@
   padding-inline: var(--space-sm);
   border-inline-start: 0;
   border-radius: var(--radius-pill);
-  background: var(--bg-elevated);
+  background: var(--chip-fill);
   font-weight: 650;
 }
 

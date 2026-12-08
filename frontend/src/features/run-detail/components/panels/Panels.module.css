@@ -42,7 +42,7 @@
   flex: none;
   padding: 0 var(--space-sm);
   border-radius: var(--radius-pill);
-  background: var(--bg-elevated);
+  background: var(--chip-fill);
   font-family: var(--font-mono);
   font-size: var(--font-sm);
   color: var(--text-muted);
@@ -851,7 +851,7 @@
   display: block;
   height: 4px;
   border-radius: 2px;
-  background: var(--bg-active);
+  background: var(--chip-fill-strong);
 }
 
 .errShare > span {

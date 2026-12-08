@@ -728,7 +728,7 @@
   inline-size: 3.5rem;
   block-size: var(--badge-height);
   border-radius: var(--control-radius);
-  background: var(--bg-elevated);
+  background: var(--chip-fill);
 }
 
 .srOnly {
@@ -854,7 +854,7 @@
   max-inline-size: 100%;
   block-size: var(--control-height);
   border-radius: var(--control-radius);
-  background: var(--bg-active);
+  background: var(--chip-fill-strong);
 }
 
 .avail {

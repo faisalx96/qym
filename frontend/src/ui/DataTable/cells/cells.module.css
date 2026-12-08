@@ -38,7 +38,7 @@
   inline-size: var(--track-w, 48px);
   block-size: 6px;
   border-radius: var(--radius-pill);
-  background: var(--bg-elevated);
+  background: var(--chip-fill);
   overflow: hidden;
 }
 

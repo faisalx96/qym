@@ -381,6 +381,9 @@
   --inset-bg: var(--bg-elevated); /* an inset card inside a ReportSection body */
   --inset-edge: transparent; /* its outline: none in dark (owner decision H6); a hairline in light */
   --stat-bg: var(--bg-elevated); /* a small number box (label over value) inside a card */
+  --chip-fill: var(--bg-elevated); /* a small neutral chip, tag, pill, track or placeholder bone inside a card */
+  --chip-fill-strong: var(--bg-active); /* a count badge, a meter track or a bone that must stand out a little more than a chip */
+  --switch-thumb: var(--bg-active); /* the knob of a two-state switch (the theme toggle) */
   /* Fill hues: the score and chart colours for marks only (bars, dots, lines, keys), never for text. In dark they are
      the hues themselves; the light theme makes them brighter, because a mark needs 3:1 where text needs 4.5:1. */
   --score-1-fill: var(--score-1);
@@ -461,74 +464,77 @@
   --bg-void: #eef0f4;
   --bg-base: #f5f6f9;
   --bg-surface: #ffffff;
-  --bg-elevated: #e7e9ef;
-  --bg-hover: #dee1e8;
-  --bg-active: #d5d9e2;
+  --bg-elevated: #f3f4f7; /* a whisper below the white card: wells, table heads and chips read as paper, not grey blocks */
+  --bg-hover: #eceef2;
+  --bg-active: #e3e6ec;
 
   /* Controls (cv5 depth by fill) on paper: a well is a soft fill with an edge that reads, a neutral button one fill
      step up with a white top highlight and a faint shade under it (the dark recipe's light-on-top, inverted grounds). */
   --control-edge: color-mix(in srgb, var(--text-primary) 12%, transparent);
   --control-edge-hover: color-mix(in srgb, var(--text-primary) 22%, transparent);
-  --button-fill: #e4e7ed;
-  --button-fill-hover: #dadee6;
-  --button-fill-pressed: #d2d6df;
+  --button-fill: #f1f2f5;
+  --button-fill-hover: #e8eaef;
+  --button-fill-pressed: #dfe2e8;
   --button-highlight: rgba(255, 255, 255, 0.85);
   --button-lowlight: rgba(24, 24, 40, 0.12);
-  --button-text: #363646; /* 9.6:1 on --button-fill, 8.4:1 on --bg-active */
+  --button-text: #363646; /* 10.6:1 on --button-fill, 9.6:1 on --bg-active */
   --role-admin: #8a6500; /* 5.3:1 on --bg-surface, 4.5:1 on its own 12% wash */
 
   /* An inset card is near-white with a hairline: a grey fill under charts and figures read heavy on paper. */
   --inset-bg: #fafbfc;
   --inset-edge: var(--border-subtle);
   /* A number box inside a card: a soft wash, lighter than a chip, so a row of them does not read as grey blocks. */
-  --stat-bg: #f0f2f5;
+  --stat-bg: #f8f9fb;
+  --chip-fill: #ebedf1; /* one step under --bg-elevated: a small chip still reads as a chip on white */
+  --chip-fill-strong: #e6e8ed; /* tracks and counts: visible on white without the old #d5d9e2 slab */
+  --switch-thumb: #ffffff;
 
   /* Mark fills: the brightest hue at each role that still keeps about 3:1 on white (the text hues above stay at 4.5:1). */
-  --score-1-fill: #ef4444;
-  --score-2-fill: #ea580c;
-  --score-3-fill: #ca8a04;
-  --score-4-fill: #16a34a;
-  --score-5-fill: #047857;
-  --chart-1-fill: #0b8ee0;
-  --chart-2-fill: #ec4899;
-  --chart-3-fill: #ea580c;
-  --chart-4-fill: #d97706;
-  --chart-5-fill: #6366f1;
-  --chart-6-fill: #65a30d;
-  --chart-7-fill: #0891b2;
+  --score-1-fill: #f5333d;
+  --score-2-fill: #f8600e;
+  --score-3-fill: #e09b00;
+  --score-4-fill: #0fad4f;
+  --score-5-fill: #009a71;
+  --chart-1-fill: #0596ef;
+  --chart-2-fill: #f2369f;
+  --chart-3-fill: #f8600e;
+  --chart-4-fill: #eda000;
+  --chart-5-fill: #5b50f6;
+  --chart-6-fill: #5eae08;
+  --chart-7-fill: #03a3c9;
   --chart-8-fill: #64748b;
   --dot-opacity: 0.95;
   --identicon-filter: brightness(0.86) saturate(1.15);
 
   --text-primary: #1b1b26; /* 17.1:1 on --bg-surface */
   --text-secondary: #474759; /* 9.1:1 */
-  --text-muted: #5c5c70; /* 6.5:1 on --bg-surface, 5.6:1 on --bg-hover */
+  --text-muted: #5c5c70; /* 6.5:1 on --bg-surface, 5.8:1 on --bg-hover */
   --text-dim: #9a9aad; /* 2.8:1, decorative only */
 
   --accent-primary: #007663; /* 5.6:1; 4.7:1 on its own 12% wash */
   --accent-secondary: #0369a1;
-  --accent-tertiary: #8b3fd9;
-  --accent-tertiary-soft: #7e22ce;
+  --accent-tertiary: #8a1ee6;
+  --accent-tertiary-soft: #8318dd;
 
   --success: #047857;
   --success-dim: #d1fae5;
   --warning: #b45309;
   --warning-dim: #fef3c7;
   --metric-error: #a16207;
-  --error: #dc2626;
+  --error: #d0101e;
   --error-dim: #fee2e2;
 
-  --score-1: #dc2626;
+  --score-1: #d0101e;
   --score-2: #c2410c;
   --score-3: #9a6b00;
   --score-4: #16803c;
   --score-5: #036b4e;
 
   --chart-1: #0272b8;
-  --chart-2: #c0267a;
+  --chart-2: #bd0a78;
   --chart-3: #c2410c;
   --chart-4: #9a6b00;
-  --chart-5: #4f46e5;
+  --chart-5: #4a32e6;
   --chart-6: #4d7c0f;
   --chart-7: #0e7490;
   --chart-8: #475569;
@@ -538,9 +544,11 @@
   --border-strong: #b3b7c6;
 
   --accent-primary-hover: #00634f;
-  --accent-ink: #005a4a; /* 5.2:1 on a 20% accent wash over --bg-elevated, 4.9:1 over --bg-hover */
+  --accent-ink: #005a4a; /* 5.6:1 on a 20% accent wash over --bg-elevated, 5.3:1 over --bg-hover */
   --text-on-fill: #ffffff; /* 4.7:1 or more on every light --score-N */
-  --error-hover: #b91c1c;
+  --error-hover: #b0000e;
+  --error-text: #b8000f; /* 5.3:1 on a 14% error wash; a clean red, not the dark-theme mix towards the ink */
+  --tint-soft: 14%; /* a little more colour in every tag, pill and chip on paper */
   --focus-ring: 0 0 0 2px rgba(0, 118, 99, 0.2);
   --shadow-popover: 0 12px 28px rgba(24, 24, 40, 0.14);
   --shadow-dialog: 0 20px 60px rgba(24, 24, 40, 0.22);

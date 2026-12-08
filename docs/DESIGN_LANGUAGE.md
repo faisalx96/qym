@@ -185,15 +185,26 @@ Enforced by `npm run test:design` (vitest), ESLint (TSX rules) and Stylelint.
    browser draws itself (form controls, `<dialog>`, scrollbars, native popups)
    comes up dark even before a stylesheet has loaded. No stylesheet paints a
    surface in raw `#fff`/`white`; use `var(--bg-*)`.
-   **Light theme.** The sun/moon button in the top bar (and "Switch to light
-   theme" in the command palette) sets `data-theme="light"` on `<html>` through
+   **Light theme.** The sun/moon switch in the top bar (`ThemeToggle`, a
+   `role="switch"` named "Light theme": a sliding thumb under the active
+   icon; where the browser has View Transitions and motion is allowed, the new
+   theme opens in a circle from the switch) and "Switch to light theme" in the
+   command palette set `data-theme="light"` on `<html>` through
    `lib/theme.ts`; the choice is kept in `localStorage['qym:theme']` and an
    inline script in `index.html` applies it before first paint. The light
    palette is one block in `tokens.css`, `:root[data-theme='light']`, which
    re-values every colour token and nothing else; no other file may branch on
    the theme. Roles keep their meaning in both themes: void is the page ground,
-   surface the card, elevated the fill of chips, tags, inputs, table heads and
-   resting buttons and must stay visibly distinct from void and surface. A card
+   surface the card, elevated the fill of inputs, table heads, code wells and
+   resting buttons. Light keeps that ladder shallow (`--bg-elevated` #f3f4f7,
+   `--bg-hover` #eceef2, `--bg-active` #e3e6ec) so no table head, well or
+   selected row reads as a grey slab. A small resting chip, tag, pill, kv tag,
+   meter track or skeleton bone paints `--chip-fill`; a count badge, a
+   progress or share track, a readonly field or a head inside the item pane
+   paints `--chip-fill-strong`. Both equal elevated / active in dark and sit
+   one step deeper than elevated in light, so a chip still reads as a chip on
+   white. `--bg-hover` and `--bg-active` are for state only (hover, pressed);
+   a selected row paints the accent wash `--row-selected`. A card
    inside a panel body paints `--inset-bg` / `--inset-edge` (dark: elevated, no
    outline; light: near-white with a hairline) and a small number box inside a
    card paints `--stat-bg`, so light pages never stack grey blocks. Every hue
