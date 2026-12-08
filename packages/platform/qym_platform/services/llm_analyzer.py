@@ -25,6 +25,7 @@ from qym_platform.llm_endpoint_security import (
     validate_llm_base_url,
 )
 from qym_platform.settings import PlatformSettings
+from qym_platform.services.span_semconv import kind_was_derived, span_io_value
 from qym_platform.services.issue_reviews import (
     filter_explicitly_approved_issue_corrections,
 )
@@ -1324,8 +1325,8 @@ def _trace_messages_from_value(value: Any, direction: str) -> list[dict[str, Any
 def _trace_span_parts(span: dict[str, Any]) -> dict[str, Any]:
     attrs = span.get("attributes") if isinstance(span, dict) else {}
     attrs = attrs if isinstance(attrs, dict) else {}
-    input_value = attrs.get("input.value")
-    output_value = attrs.get("output.value")
+    input_value = span_io_value(attrs, "input")
+    output_value = span_io_value(attrs, "output")
     input_messages = _trace_messages_from_attrs(attrs, "llm.input_messages")
     output_messages = _trace_messages_from_attrs(attrs, "llm.output_messages")
     if not input_messages:
@@ -1532,7 +1533,10 @@ def _organize_trace_content(trace_content: Any) -> str:
         "evaluation": [],
     }
     for span in ordered_spans:
-        if _trace_semantic_kind(span) == "CHAIN":
+        # qym's own chain spans repeat their children's I/O. A chain derived
+        # from another convention (a generic Langfuse span) is a step with its
+        # own I/O, so it stays when it has any.
+        if _trace_semantic_kind(span) == "CHAIN" and not kind_was_derived(span.get("attributes")):
             continue
         parts = _trace_span_parts(span)
         kind = _trace_semantic_kind(span)

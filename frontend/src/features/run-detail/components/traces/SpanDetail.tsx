@@ -27,7 +27,9 @@ import {
   formatCost,
   extractReasoning,
   extractScores,
+  readableIO,
   spanCost,
+  spanIO,
   spanKind,
   spanModel,
   spanReasoningTokens,
@@ -174,8 +176,8 @@ function PayloadBlock({
   json?: boolean;
 }) {
   const [raw, setRaw] = useState(json);
-  // a text stored as a JSON string literal (quotes, \uXXXX escapes) reads as its text; the Raw tab keeps the stored value
-  const value = useMemo(() => decodeJsonString(stored), [stored]);
+  // a text stored as a JSON string literal (quotes, \uXXXX escapes), or JSON the SDK cut, reads as its text; the Raw tab keeps the stored value
+  const value = useMemo(() => decodeJsonString(readableIO(stored).value), [stored]);
   const structured = isStructuredValue(value);
   // a tool's value that is not JSON still goes through the JSON view: a query text there is the formatted query
   const asJson = structured ? raw : json;
@@ -200,7 +202,8 @@ export function rawSpan(node: object): Record<string, unknown> {
 
 /** The usage, the model facts, the settings and the tools of an LLM call, then its full response and request. */
 function Response({ node }: { node: SpanNode }) {
-  const a = node.attributes ?? {};
+  const input = spanIO(node, 'input');
+  const output = spanIO(node, 'output');
   const usage = spanUsage(node);
   const meta = spanResponseMeta(node);
   const settings = spanInvocation(node);
@@ -254,11 +257,11 @@ function Response({ node }: { node: SpanNode }) {
           </ul>
         </Panel>
       ) : null}
-      {a['output.value'] != null ? (
-        <PayloadBlock title="Output" tone={out} value={a['output.value']} label="Response" />
+      {output != null ? (
+        <PayloadBlock title="Output" tone={out} value={output} label="Response" />
       ) : null}
-      {a['input.value'] != null ? (
-        <PayloadBlock title="Input" tone="info" value={a['input.value']} label="Request" />
+      {input != null ? (
+        <PayloadBlock title="Input" tone="info" value={input} label="Request" />
       ) : null}
     </div>
   );
@@ -331,7 +334,7 @@ function DocumentCard({ doc, n }: { doc: RetrievedDoc; n: number }) {
 /** A retriever's documents as the pre-React viewer showed them: a head with the count, the query, a card per document. */
 function Documents({ node, docs }: { node: SpanNode; docs: RetrievedDoc[] }) {
   const [open, setOpen] = useState(false);
-  const query = node.attributes?.['input.value'];
+  const query = spanIO(node, 'input');
   const all = docs
     .map((d, i) => `Document ${i + 1}${d.title ? `: ${d.title}` : ''}\n${d.content}`)
     .join('\n\n');
@@ -403,7 +406,8 @@ export interface SpanDetailProps {
 }
 
 export function SpanDetail({ node, nodes, onOpenSpan }: SpanDetailProps) {
-  const a = useMemo(() => node.attributes ?? {}, [node.attributes]);
+  const input = spanIO(node, 'input');
+  const output = spanIO(node, 'output');
   const kind = spanKind(node);
   const own = useMemo(() => {
     const th = spanThread(node);
@@ -524,7 +528,7 @@ export function SpanDetail({ node, nodes, onOpenSpan }: SpanDetailProps) {
             ) : null}
           </p>
         ) : null;
-      if (a['input.value'] == null && a['output.value'] == null)
+      if (input == null && output == null)
         return (
           <div className={styles.stack}>
             {call}
@@ -534,22 +538,22 @@ export function SpanDetail({ node, nodes, onOpenSpan }: SpanDetailProps) {
       return (
         <div className={styles.stack}>
           {call}
-          {a['input.value'] != null ? (
+          {input != null ? (
             <PayloadBlock
               title="Input"
               tone="info"
-              value={a['input.value']}
+              value={input}
               label="Span input"
               json={kind === 'TOOL'}
             />
           ) : (
             <p className={styles.note}>No input was recorded for this step.</p>
           )}
-          {a['output.value'] != null ? (
+          {output != null ? (
             <PayloadBlock
               title="Output"
               tone={out}
-              value={a['output.value']}
+              value={output}
               label="Span output"
               json={kind === 'TOOL'}
             />
