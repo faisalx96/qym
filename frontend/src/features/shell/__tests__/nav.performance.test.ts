@@ -51,8 +51,9 @@ describe('Performance project navigation', () => {
 
   it('puts Performance directly after Live and keeps it active for its pages, including archived projects', () => {
     const nav = projectNav('p');
-    expect(nav.map((item) => item.id).slice(0, 4)).toEqual(['overview', 'live', 'performance', 'charts']);
-    const item = nav[2]!;
+    const ids = nav.map((item) => item.id);
+    expect(ids.indexOf('performance')).toBe(ids.indexOf('live') + 1);
+    const item = nav.find((i) => i.id === 'performance')!;
     expect(item).toMatchObject({
       id: 'performance',
       label: 'Performance',
