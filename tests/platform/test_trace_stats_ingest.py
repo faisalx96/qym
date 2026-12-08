@@ -1912,3 +1912,107 @@ def test_duplicate_span_event_does_not_double_count_live_trace_stats():
     finally:
         app.dependency_overrides.clear()
         engine.dispose()
+
+
+def test_langfuse_spans_count_in_trace_stats_at_ingest():
+    """Spans captured from a Langfuse instrumentation carry no OpenInference
+    keys; ingest derives them, so the LLM, tool and token counts include them."""
+    import json
+
+    run_id = "00000000-0000-0000-0000-000000000301"
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    app = create_app()
+
+    def override_get_db():
+        db = SessionLocal()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+
+    def event(seq, kind, payload):
+        return json.dumps(
+            {
+                "schema_version": 1,
+                "event_id": f"00000000-0000-0000-0000-{seq:012d}",
+                "sequence": seq,
+                "sent_at": "2026-04-10T00:00:00Z",
+                "type": kind,
+                "run_id": run_id,
+                "payload": payload,
+            }
+        )
+
+    def span(seq, span_id, name, attributes, parent="root"):
+        return event(
+            seq,
+            "span_completed",
+            {
+                "trace_id": "trace-1",
+                "span_id": span_id,
+                "parent_span_id": parent,
+                "name": name,
+                "kind": "INTERNAL",
+                "start_time_ns": seq,
+                "end_time_ns": seq + 1,
+                "duration_ms": 1.0,
+                "status": "OK",
+                "attributes": attributes,
+                "events": [],
+                "links": [],
+            },
+        )
+
+    try:
+        with SessionLocal() as session:
+            _seed_owner_and_run(session, token="test-token", run_id=run_id)
+        body = "\n".join(
+            [
+                event(1, "item_started", {"item_id": "item-1", "index": 0, "input": {}, "expected": None, "item_metadata": {}}),
+                event(
+                    2,
+                    "item_attempt_started",
+                    {"item_id": "item-1", "index": 0, "attempt_number": 1, "trace_id": "trace-1", "trace_url": None, "task_started_at_ms": 1},
+                ),
+                span(3, "root", "agent.request", {"langfuse.observation.type": "span"}, parent=None),
+                span(
+                    4,
+                    "gen",
+                    "llm.call",
+                    {
+                        "langfuse.observation.type": "generation",
+                        "langfuse.observation.model.name": "gpt-4.1",
+                        "langfuse.observation.usage_details": '{"input": 100, "output": 20, "total": 120}',
+                        "langfuse.observation.cost_details": '{"total": 0.5}',
+                    },
+                ),
+                span(5, "tool", "search", {"langfuse.observation.type": "tool"}),
+            ]
+        ) + "\n"
+        with TestClient(app) as client:
+            response = client.post(
+                f"/v1/runs/{run_id}/events",
+                headers={**_auth_headers("test-token"), "Content-Type": "application/x-ndjson"},
+                content=body,
+            )
+            assert response.status_code == 200
+
+        with SessionLocal() as session:
+            spans = {s.span_id: s for s in session.query(Span).filter(Span.run_id == run_id)}
+            assert spans["root"].oi_kind == "CHAIN"
+            assert (spans["gen"].oi_kind, spans["gen"].model_name, spans["gen"].token_total) == ("LLM", "gpt-4.1", 120)
+            assert spans["gen"].attributes["qym.derived_attributes"]
+            assert spans["tool"].oi_kind == "TOOL"
+            stats = session.get(Run, run_id).run_metadata["trace_stats"]
+            assert stats["avg_llm_calls"] == 1
+            assert stats["avg_tool_calls"] == 1
+            assert stats["avg_tokens"] == 120
+            # the derived root chain is not the trace: no item span, no trace latency
+            assert stats["avg_top_level_chain_ms"] is None
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()
