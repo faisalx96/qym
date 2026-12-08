@@ -58,12 +58,13 @@
   max-inline-size: 100%;
 }
 
-/* Inset cards (C-sec-A4): inside a panel body a card is --bg-elevated with no visible outline. One mechanism for
-   both pages: the grouping surfaces paint var(--card-bg) and var(--card-edge), and the body redefines both. */
+/* Inset cards (C-sec-A4): inside a panel body a card is --inset-bg with --inset-edge (dark: --bg-elevated, no
+   visible outline; light: a near-white fill with a hairline). One mechanism for both pages: the grouping surfaces
+   paint var(--card-bg) and var(--card-edge), and the body redefines both. */
 .body {
-  --card-bg: var(--bg-elevated);
-  --card-edge: transparent;
-  /* cv5 H1: depth by fill. A body holds controls on its own ground (--bg-surface) and on inset cards (--bg-elevated):
+  --card-bg: var(--inset-bg);
+  --card-edge: var(--inset-edge);
+  /* cv5 H1: depth by fill. A body holds controls on its own ground (--bg-surface) and on inset cards (--inset-bg):
      translucent fills put a well one step and a button two steps over whichever ground it sits on, so a control never
      melts into a card and is never brighter on the section ground than before cv4. */
   --control-fill: color-mix(in srgb, var(--text-primary) 4%, transparent);

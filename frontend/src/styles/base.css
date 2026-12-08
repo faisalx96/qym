@@ -160,3 +160,10 @@ table,
 [role='treegrid'] {
   font-variant-numeric: tabular-nums;
 }
+
+/* A theme switch (lib/theme.ts) repaints in one frame: no control animates its colours to the new palette. */
+[data-theme-switching] *,
+[data-theme-switching] *::before,
+[data-theme-switching] *::after {
+  transition: none !important;
+}

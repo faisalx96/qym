@@ -43,7 +43,7 @@
 }
 
 .side[data-ready] {
-  color: var(--accent-primary);
+  color: var(--accent-ink);
   background: color-mix(in srgb, var(--accent-primary) var(--tint-soft), transparent);
 }
 

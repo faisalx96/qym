@@ -8,6 +8,7 @@ import { projectPath, runPath } from '@/app/routes';
 import { fetchRunsPage } from '@/api/dashboard';
 import { api } from '@/lib/http';
 import { KEYS, writeLocal } from '@/lib/storage';
+import { toggleTheme, useTheme } from '@/lib/theme';
 import { Flag, Icon, Identicon, type IconName } from '@/ui';
 import { useAuth } from '../AuthContext';
 import { CreateProjectDialog } from '../dialogs';
@@ -37,6 +38,7 @@ const ALIASES: Record<string, string> = {
   charts: 'models scatter',
   queue: 'jobs experiments queue',
   environments: 'environment presets',
+  'action:theme': 'theme dark light mode appearance colours colors',
 };
 
 /** C043: the current project's runs, datasets and experiments that match the query (2+ characters), 5 of each. */
@@ -94,6 +96,7 @@ export interface CommandPaletteProps {
 export function CommandPalette({ open, onOpenChange, project }: CommandPaletteProps) {
   const { me, isAdmin } = useAuth();
   const navigate = useNavigate();
+  const theme = useTheme();
   const [query, setQuery] = useState('');
   // -1 = the default pick (the current project's first page); a key or the mouse sets an index.
   const [active, setActive] = useState(-1);
@@ -170,6 +173,16 @@ export function CommandPalette({ open, onOpenChange, project }: CommandPalettePr
         icon: 'feedback',
         run: go('/feedback/new'),
       },
+      {
+        id: 'action:theme',
+        group: 'Actions',
+        label: theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme',
+        icon: theme === 'light' ? 'moon' : 'sun',
+        run: () => {
+          close();
+          toggleTheme();
+        },
+      },
     ];
     if (canCreateProject(me))
       actions.push({
@@ -202,7 +215,7 @@ export function CommandPalette({ open, onOpenChange, project }: CommandPalettePr
     }
     return [...projects, ...pages, ...actions];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [me, project, isAdmin, navigate]);
+  }, [me, project, isAdmin, navigate, theme]);
 
   const server = useServerResults(project?.slug, project?.id, query);
   const filtered = useMemo(() => {

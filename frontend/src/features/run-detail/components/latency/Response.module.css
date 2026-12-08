@@ -556,12 +556,12 @@
 /* the page's outcome colours (DESIGN_LANGUAGE §3.5, as the Deep analysis scatter): pass band 5, fail band 1; the
    legacy sky blue would read as the LLM kind colour in the same section */
 .dot[data-outcome='pass'] {
-  fill: var(--score-5);
+  fill: var(--score-5-fill);
   fill-opacity: 0.85;
 }
 
 .dot[data-outcome='fail'] {
-  fill: var(--score-1);
+  fill: var(--score-1-fill);
   fill-opacity: 0.85;
 }
 

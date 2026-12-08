@@ -41,10 +41,10 @@ export function useMeasuredWidth<T extends HTMLElement>(fallback: number): [Reac
 }
 
 const SEGMENT_TONE: Record<BoolSegment['tone'], string> = {
-  pass: 'var(--score-5)',
-  fail: 'var(--score-1)',
-  true: 'var(--chart-2)',
-  false: 'var(--chart-5)',
+  pass: 'var(--score-5-fill)',
+  fail: 'var(--score-1-fill)',
+  true: 'var(--chart-2-fill)',
+  false: 'var(--chart-5-fill)',
   error: 'var(--metric-error)',
 };
 

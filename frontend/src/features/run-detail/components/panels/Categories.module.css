@@ -253,7 +253,7 @@
   display: block;
   block-size: 100%;
   border-radius: var(--control-radius);
-  background: var(--tone, var(--text-muted));
+  background: var(--tone-fill, var(--tone, var(--text-muted)));
 }
 
 /* The overall average: a 2 x 18px tick at the same x on every bar of the card. */

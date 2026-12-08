@@ -55,22 +55,22 @@
 }
 .timingBar > span,
 .stageMark {
-  background: var(--chart-8);
+  background: var(--chart-8-fill);
 }
 .timings [data-stage='enrichment'] {
-  background: var(--chart-1);
+  background: var(--chart-1-fill);
 }
 .timings [data-stage='metrics'] {
-  background: var(--chart-2);
+  background: var(--chart-2-fill);
 }
 .timings [data-stage='judges'] {
-  background: var(--chart-3);
+  background: var(--chart-3-fill);
 }
 .timings [data-stage='replay'] {
-  background: var(--chart-4);
+  background: var(--chart-4-fill);
 }
 .timings [data-stage='manifest'] {
-  background: var(--chart-5);
+  background: var(--chart-5-fill);
 }
 .legend {
   display: flex;

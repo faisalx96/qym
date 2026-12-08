@@ -367,19 +367,19 @@ export function metricCardModel(ctx: FilterContext, rows: Row[], metric: string)
 
 /** Bucket colour token by position (getDistSegmentColor); neutral without a direction. */
 export function bucketTone(bucketIdx: number, direction: MetricDirection): string {
-  if (direction !== 'maximize' && direction !== 'minimize') return 'var(--chart-2)';
+  if (direction !== 'maximize' && direction !== 'minimize') return 'var(--chart-2-fill)';
   const i = direction === 'minimize' ? 10 - bucketIdx : bucketIdx;
   const tones = [
-    'var(--score-1)',
-    'var(--score-1)',
-    'var(--score-2)',
-    'var(--score-2)',
-    'var(--score-3)',
-    'var(--score-3)',
-    'var(--score-4)',
-    'var(--score-4)',
-    'var(--score-4)',
-    'var(--score-5)',
+    'var(--score-1-fill)',
+    'var(--score-1-fill)',
+    'var(--score-2-fill)',
+    'var(--score-2-fill)',
+    'var(--score-3-fill)',
+    'var(--score-3-fill)',
+    'var(--score-4-fill)',
+    'var(--score-4-fill)',
+    'var(--score-4-fill)',
+    'var(--score-5-fill)',
     'var(--accent-primary)',
   ];
   return tones[Math.min(i, tones.length - 1)]!;

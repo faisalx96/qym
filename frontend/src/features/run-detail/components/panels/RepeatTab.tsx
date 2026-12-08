@@ -84,9 +84,9 @@ export function RepeatTab() {
       high: band[String(kk)]?.uncertainty?.cumulative_avg?.high,
     }));
     return {
-      pass_at_k: { name: 'Pass@k', tone: 'var(--chart-1)', points: pt('pass_at_k') },
-      pass_hat_k: { name: 'Pass^k', tone: 'var(--chart-5)', dash: true, points: pt('pass_hat_k') },
-      cumulative_avg: { name: 'Average', tone: 'var(--chart-2)', points: average },
+      pass_at_k: { name: 'Pass@k', tone: 'var(--chart-1-fill)', points: pt('pass_at_k') },
+      pass_hat_k: { name: 'Pass^k', tone: 'var(--chart-5-fill)', dash: true, points: pt('pass_hat_k') },
+      cumulative_avg: { name: 'Average', tone: 'var(--chart-2-fill)', points: average },
     };
   }, [g]);
 

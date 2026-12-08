@@ -228,7 +228,7 @@
   display: block;
   width: 100%;
   min-height: 2px;
-  background: var(--tone, var(--accent-primary));
+  background: var(--tone-fill, var(--tone, var(--accent-primary)));
   opacity: 0.6;
   transition: opacity var(--transition-fast);
 }
@@ -326,7 +326,7 @@
 .errorBar > span {
   display: block;
   block-size: 100%;
-  background: var(--tone, var(--text-muted));
+  background: var(--tone-fill, var(--tone, var(--text-muted)));
 }
 
 .errorNum {
