@@ -73,7 +73,8 @@ jobs:
 
   # Both packages declare requires-python >=3.9: import every module and run the SDK tests there.
   python-3-9:
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest is Ubuntu 26.04, and setup-python has no Python 3.9 build for it.
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
       QYM_DATABASE_URL: 'sqlite:///:memory:'
