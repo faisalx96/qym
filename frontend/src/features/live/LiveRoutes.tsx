@@ -3,11 +3,11 @@ import { useLiveSources } from '@/api/live';
 import { useProjectContext } from '@/features/shell/ProjectContext';
 import { useDocumentTitle } from '@/features/shell/hooks';
 import { fullWidth } from '@/features/shell/layout';
-import { useDelayedPending } from '@/lib/pending';
 import { useSearchParamsState } from '@/lib/url-state';
-import { ErrorState, PageHeader, Skeleton, Text } from '@/ui';
+import { ErrorState, PageHeader, Text } from '@/ui';
 import { ActivityLine } from './components/ActivityLine';
 import { LiveEmptyState } from './LiveEmptyState';
+import { LiveRouteSkeleton } from './LiveSkeleton';
 import { LiveOverviewPage } from './LiveOverviewPage';
 import { LiveTurnPage } from './LiveTurnPage';
 import { LiveWorkerPage } from './LiveWorkerPage';
@@ -19,7 +19,8 @@ function LiveRoute({ title }: { title: string }) {
   const { slug, project } = useProjectContext();
   useDocumentTitle(`${project.name} · ${title}`);
   const query = useLiveSources(slug);
-  const showSkeleton = useDelayedPending(query.isPending);
+  // While the sources load, the URL's page frame: the same one the route chunk and the page draw.
+  if (query.isPending) return <LiveRouteSkeleton />;
 
   return (
     <div className={`${fullWidth} ${styles.page}`}>
@@ -30,10 +31,6 @@ function LiveRoute({ title }: { title: string }) {
           title="Couldn’t load live sources"
           onRetry={() => void query.refetch()}
         />
-      ) : query.isPending || showSkeleton ? (
-        showSkeleton ? (
-          <Skeleton kind="lines" rows={3} label="Loading live sources" />
-        ) : null
       ) : query.data.sources.length === 0 ? (
         <LiveEmptyState />
       ) : (
