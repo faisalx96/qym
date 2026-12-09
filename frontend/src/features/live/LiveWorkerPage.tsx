@@ -18,7 +18,7 @@ import {
 import { useDocumentTitle } from '@/features/shell/hooks';
 import { fullWidth } from '@/features/shell/layout';
 import { actionErrorMessage } from '@/lib/http';
-import { ErrorState, InlineNotice, PageHeader, Skeleton, useToast } from '@/ui';
+import { Bone, ErrorState, InlineNotice, PageHeader, Skeleton, useToast } from '@/ui';
 import { SourceControl } from './components/SourceControl';
 import { StatusStrip } from './components/worker/StatusStrip';
 import { SettingsForm } from './components/worker/SettingsForm';
@@ -208,20 +208,7 @@ function WorkerPage({ slug, source }: { slug: string; source: string }) {
             onRetry={() => void query.refetch()}
           />
         ) : (
-          <div className={styles.grid} data-live-loading="worker">
-            {(
-              [
-                ['status', 180],
-                ['problems', 360],
-                ['jobs', 260],
-                ['settings', 400],
-              ] as const
-            ).map(([name, height]) => (
-              <div key={name} data-live-block={`worker-${name}`}>
-                <Skeleton reserve kind="chart" height={height} label={`Loading worker ${name}`} />
-              </div>
-            ))}
-          </div>
+          <WorkerLoading />
         )}
       </div>
     );
@@ -266,5 +253,35 @@ function WorkerPage({ slug, source }: { slug: string; source: string }) {
         onJobsLimit={setJobsLimit}
       />
     </>
+  );
+}
+
+/** The worker blocks at their first-load heights while the worker read loads. */
+function WorkerLoading() {
+  return (
+    <div className={styles.grid} data-live-loading="worker">
+      {(
+        [
+          ['status', 180],
+          ['problems', 360],
+          ['jobs', 260],
+          ['settings', 400],
+        ] as const
+      ).map(([name, height]) => (
+        <div key={name} data-live-block={`worker-${name}`}>
+          <Skeleton reserve kind="chart" height={height} label={`Loading worker ${name}`} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The worker page before the live sources are known: the real header and the loading blocks. */
+export function LiveWorkerSkeleton() {
+  return (
+    <div className={`${fullWidth} ${liveStyles.page} ${styles.page}`}>
+      <PageHeader title="Worker" meta={[<Bone key="source" w="20ch" />]} />
+      <WorkerLoading />
+    </div>
   );
 }

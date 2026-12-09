@@ -195,3 +195,16 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* The loading frame's Questions tab: the label and a bone where the count tag goes. */
+.countLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+/* The log's loading lines: the same grid as a log line, in the flow (no virtual list places them). */
+.logLoading .logLine {
+  position: static;
+  min-block-size: 1lh;
+}

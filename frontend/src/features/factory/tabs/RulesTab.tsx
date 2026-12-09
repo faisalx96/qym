@@ -20,6 +20,7 @@ import { formatAgo } from '@/lib/dates';
 import { actionErrorMessage } from '@/lib/http';
 import { tableLoading, useDelayedPending } from '@/lib/pending';
 import {
+  Bone,
   Button,
   ConfirmDialog,
   DataTable,
@@ -288,11 +289,9 @@ export function RulesTab({
           options={STATUS}
         />
         <span className={styles.toolbarEnd}>
-          {list.data ? (
-            <Text as="span" variant="sm" tone="muted" data-testid="rules-count">
-              {list.data.total} rule{list.data.total === 1 ? '' : 's'}
-            </Text>
-          ) : null}
+          <Text as="span" variant="sm" tone="muted" data-testid={list.data ? 'rules-count' : undefined}>
+            {list.data ? `${list.data.total} rule${list.data.total === 1 ? '' : 's'}` : <Bone w="6ch" />}
+          </Text>
           {canModify ? (
             <Button
               variant="neutral"
