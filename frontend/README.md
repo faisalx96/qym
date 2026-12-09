@@ -33,7 +33,7 @@ Scripts (`package.json`):
 | `npm run dev` | Vite dev server at the root path (port 5800; `QYM_VITE_PORT`, `QYM_PLATFORM_PORT` override) |
 | `npm run build` | `tsc -b` + Vite build → `packages/platform/qym_platform/_static/app/` (gitignored) |
 | `npm run build:sdk` / `npm run dev:sdk` | Offline SDK viewer (`src/sdk-viewer/`, `vite.sdk.config.ts`) → flat `packages/sdk/qym/_static/ui/` (gitignored); dev proxies `/api` to the SDK server on 8818 |
-| `npm run check` | typecheck + eslint + stylelint + vitest + design-language test — run before every commit |
+| `npm run check` | typecheck + eslint + stylelint + vitest + design-language test — what CI runs on every PR; locally run only the parts for your change (`AGENTS.md`, "How much to test") |
 | `npm test` / `npm run test:design` | Vitest (jsdom, Testing Library, axe) / only the design-language lint |
 | `npm run e2e` / `npm run e2e:ui` | Playwright: boots the platform (SQLite, `QYM_AUTH_MODE=none`) on 8800 and Vite on 5800, runs `e2e/**` (headless / UI mode) |
 | `npm run e2e:sdk` | Playwright against the built SDK viewer (`playwright.sdk.config.ts`, `e2e/sdk-viewer/`) |
