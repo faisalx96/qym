@@ -3,50 +3,13 @@ import { useBlocker } from 'react-router-dom';
 import { useAnalysisPrompts, useSavePrompt } from '@/api/projectSettings';
 import { formatAgo } from '@/lib/dates';
 import { ApiError } from '@/lib/http';
-import {
-  Button,
-  ConfirmDialog,
-  Dialog,
-  ErrorState,
-  Icon,
-  Bone,
-  SkeletonFrame,
-  Tag,
-  Text,
-  Textarea,
-  useToast,
-  type IconName,
-} from '@/ui';
+import { Button, ConfirmDialog, Dialog, ErrorState, Icon, Tag, Text, Textarea, useToast } from '@/ui';
 import { wordDiff as boundedWordDiff, type DiffOp } from '@/features/datasets/lib/wordDiff';
 import { useProjectContext } from '../ProjectContext';
+import { PROMPTS_DESCRIPTION } from './copy';
+import { PROMPT_TYPES, PromptsLoadingFrame, editorRows, labelOf } from './PromptsFrame';
 import styles from './settings.module.css';
 import { SaveFooter, SettingsCard } from './SettingsCard';
-
-/** Each prompt type: its name, one line on what it does, and an icon (the old settings page's list, round 10). */
-const PROMPT_TYPES: Record<string, { label: string; description: string; icon: IconName }> = {
-  llm_analyzer: {
-    label: 'LLM analyzer',
-    description: 'Diagnoses why an item got its result for a metric.',
-    icon: 'sparkles',
-  },
-  aggregator: {
-    label: 'Aggregator',
-    description: 'Merges root-cause labels that name the same diagnosis.',
-    icon: 'chain',
-  },
-  rules_writer: {
-    label: 'Rules writer',
-    description: 'Writes reusable diagnostic rules from documents and approved examples.',
-    icon: 'book',
-  },
-};
-const labelOf = (k: string) => PROMPT_TYPES[k]?.label ?? k;
-
-/** The editor grows with the prompt, so most prompts show in full with no inner scroll (round 11: "expand"). */
-function editorRows(text: string): number {
-  const lines = text.split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 110)), 0);
-  return Math.min(48, Math.max(16, lines + 1));
-}
 
 function relative(iso: string | null | undefined, now: number): string {
   return iso ? formatAgo(iso, now) : 'never';
@@ -109,12 +72,7 @@ export function PromptsTab() {
         compact
       />
     );
-  if (prompts.isPending || !key)
-    return (
-      <SkeletonFrame label="Loading prompts">
-        <Bone block card w="100%" h={480} />
-      </SkeletonFrame>
-    );
+  if (prompts.isPending || !key) return <PromptsLoadingFrame readOnly={readOnly} />;
 
   const current = prompts.data.prompts[key] ?? '';
   const shipped = prompts.data.defaults[key] ?? '';
@@ -137,11 +95,7 @@ export function PromptsTab() {
   }
 
   return (
-    <SettingsCard
-      title="AI prompts"
-      description="The instructions the analysis pipeline sends to the LLM. A change applies to new analysis, aggregation and rules-writer requests; saved results are not rerun."
-      data-prompts
-    >
+    <SettingsCard title="AI prompts" description={PROMPTS_DESCRIPTION} data-prompts>
       <div className={styles.promptLayout}>
         <div className={styles.promptRail} role="tablist" aria-label="Prompts" aria-orientation="vertical">
           {keys.map((k, idx) => (

@@ -33,7 +33,7 @@ import {
 } from '@/ui';
 import { useAuth } from '../AuthContext';
 import { useProjectContext } from '../ProjectContext';
-import { EXPERIMENT_DELETED } from './copy';
+import { API_KEYS_DESCRIPTION, API_KEYS_GUIDE, EXPERIMENT_DELETED, READ_TOKENS_DESCRIPTION } from './copy';
 import { SecretRevealDialog } from '../dialogs';
 import styles from './settings.module.css';
 
@@ -181,8 +181,7 @@ function KeysCard({
               API keys
             </Text>
             <Text variant="sm">
-              Used by the SDK (QYM_API_KEY) to push runs into this project.{' '}
-              <TextLink to="/docs/get-started/api-keys">Read the guide</TextLink>
+              {API_KEYS_DESCRIPTION} <TextLink to={API_KEYS_GUIDE}>Read the guide</TextLink>
             </Text>
           </div>
         </div>
@@ -396,10 +395,7 @@ function ReadTokensCard({ projectId, readOnly }: { projectId: string; readOnly: 
             <Text variant="md" id="tokens-title">
               Dataset read tokens
             </Text>
-            <Text variant="sm">
-              Admin-issued; lets a service read private test sets (QYM_DATASET_READ_TOKEN). Experiment tokens
-              are issued at launch and revoked when the experiment settles.
-            </Text>
+            <Text variant="sm">{READ_TOKENS_DESCRIPTION}</Text>
           </div>
         </div>
       }
