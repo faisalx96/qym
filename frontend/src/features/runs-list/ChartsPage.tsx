@@ -22,9 +22,16 @@ import {
 } from '@/ui';
 import { useAuth, useDocumentTitle, useProjectContext } from '@/features/shell';
 import { formatAgo } from '@/lib/dates';
+import { useRememberCount } from '@/lib/lastCount';
 import { Mono, ModelMark } from './cells';
 import { ChartsTable } from './ChartsTable';
-import { ChartsIntro, TaskCardsSkeleton, writeChartsShape } from './chartsSkeleton';
+import {
+  CHARTS_MODELS,
+  ChartsIntro,
+  LegendSkeleton,
+  TaskCardsSkeleton,
+  writeChartsShape,
+} from './chartsSkeleton';
 import { ColumnsMenu } from './ColumnsMenu';
 import { RunsCtx, type RunsCtxValue } from './context';
 import { buildColumns, GROUP_DISPLAY_COLUMNS, type ColumnSet } from './columns';
@@ -142,6 +149,8 @@ export function ChartsPage() {
       ...view.models.filter((m) => m !== '__none__'),
     ]),
   ];
+  // the next cold load draws a legend of this many models (LegendSkeleton)
+  useRememberCount(CHARTS_MODELS, slug, overview ? models.length : undefined);
   const shown = new Set(view.models.length ? view.models : models);
   const setModels = (keys: string[]) => setView({ models: keys.length === models.length ? [] : keys });
   const toggleModel = (key: string) => {
@@ -206,7 +215,9 @@ export function ChartsPage() {
                 Double-click a model to show only it.
               </Text>
             </div>
-          ) : null}
+          ) : overview ? null : (
+            <LegendSkeleton slug={slug} />
+          )}
         </div>
         {d.overviewQ.isError && !overview ? (
           <ErrorState
@@ -574,7 +585,7 @@ function TaskCard({
             ) : (
               <ChartsTable
                 key={`${epoch}:${groupMode}`}
-                loading={!seen || !loaded}
+                loading={!loaded}
                 skeletonRows={rowCount}
                 slug={slug}
                 task={task}

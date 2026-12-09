@@ -11,10 +11,20 @@ type IdleWindow = Window & {
   cancelIdleCallback?: (id: number) => void;
 };
 
-/** False for the first paint, true from the next idle moment (at most 400 ms later). */
-export function useAfterFirstPaint(): boolean {
-  const [done, setDone] = useState(false);
+/** The reports painted whole in this tab: a return to one (cached data) mounts every section at once. */
+const painted = new Set<string>();
+
+/**
+ * False for the first paint, true from the next idle moment (at most 400 ms later). `key` names the report: on a
+ * return to a report already painted whole, it is true from the first render, so a warm return shows no placeholder.
+ */
+export function useAfterFirstPaint(key?: string): boolean {
+  const [done, setDone] = useState(() => key !== undefined && painted.has(key));
   useEffect(() => {
+    if (done) {
+      if (key !== undefined) painted.add(key);
+      return undefined;
+    }
     const w = window as IdleWindow;
     if (w.requestIdleCallback) {
       const id = w.requestIdleCallback(() => setDone(true), { timeout: 400 });
@@ -22,7 +32,7 @@ export function useAfterFirstPaint(): boolean {
     }
     const t = window.setTimeout(() => setDone(true), 50);
     return () => window.clearTimeout(t);
-  }, []);
+  }, [done, key]);
   return done;
 }
 

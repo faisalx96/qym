@@ -5,15 +5,16 @@
  * metric picker, no slider and no readout of its own (cv4 C1-5: the nav already shows both). The score spread by pass
  * lives in Deep analysis.
  */
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useGroupMetricsQuery, usePassesQuery } from '@/api/runs';
 import { formatPercent, passThresholdLabel, type MetricDirection, type MetricType } from '@/lib/metrics';
+import { readLastCount, writeLastCount } from '@/lib/lastCount';
 import {
+  Bone,
   DataTable,
   EmptyState,
   ErrorState,
   SegmentedControl,
-  Skeleton,
   ScoreValue,
   Subsection,
   type Column,
@@ -27,11 +28,20 @@ import { Curve, CurveLegend, type CurvePoint } from '../charts/Charts';
 import { ChartCard } from '../charts/ChartCard';
 import { PassCountCard } from '../charts/PassCountCard';
 import { PassTable } from './PassTable';
-import { RepeatTiles } from './RepeatTiles';
+import { RepeatTiles, RepeatTilesSkeleton } from './RepeatTiles';
+import { REPEAT_H } from '../StageSkeletons';
 import styles from './Repeat.module.css';
 
+/** Last-count hint (lib/lastCount.ts) of the "Repeat performance" cards' height in px, per project. */
+const REPEAT_PERF_H = 'run-repeat-perf-h';
+
+const PERF_DESCRIPTION =
+  'Compare the chance of any success with the chance of consistent success as attempts increase.';
+
 export function RepeatTab() {
-  const { runId, model, api, basePath } = useRunPage();
+  const { runId, model, api, basePath, payload } = useRunPage();
+  const perfSlug = payload.run.project?.slug ?? null;
+  const perfRef = useRef<HTMLDivElement>(null);
   const [rootRef, step] = useColumnStep<HTMLDivElement>();
   // The page's analysis metric (?metric=, default the primary metric) is the one that drives this section.
   const metric = api.selectedMetric ?? model.metricNames[0] ?? '';
@@ -116,10 +126,29 @@ export function RepeatTab() {
   const hasBand = shownSeries.some((sr) =>
     sr.points.some((p) => p.low !== undefined && p.high !== undefined),
   );
+  const hasPerf = !!(g?.band || g?.distribution?.length);
+  // the next loading frame of this project's repeat runs holds the cards' room (the skeleton below)
+  const waiting = group.isPending && !local;
+  const settled = !waiting && !passes.isPending;
+  useLayoutEffect(() => {
+    const h = perfRef.current?.getBoundingClientRect().height;
+    if (h) writeLastCount(REPEAT_PERF_H, perfSlug, Math.round(h));
+    const all = settled ? rootRef.current?.getBoundingClientRect().height : 0;
+    if (all) writeLastCount(REPEAT_H, perfSlug, Math.round(all));
+  }, [hasPerf, settled, perfSlug, view, statistic, donePasses.length, rootRef]);
   if (model.metricNames.length === 0) return null;
   return (
     <div className={styles.root} ref={rootRef} data-testid="repeat-analysis" data-step={step}>
-      {group.isPending && !local ? <Skeleton kind="cards" count={1} label="Loading consistency" /> : null}
+      {waiting ? (
+        <RepeatTilesSkeleton
+          k={k}
+          metric={metric}
+          metricType={model.metricTypes[metric]}
+          direction={direction}
+          passBased={passBased}
+          copy={copy}
+        />
+      ) : null}
       {group.isError ? (
         <ErrorState
           compact
@@ -158,12 +187,15 @@ export function RepeatTab() {
           compact
         />
       ) : null}
-      {g?.band || g?.distribution?.length ? (
-        <Subsection
-          title="Repeat performance"
-          description="Compare the chance of any success with the chance of consistent success as attempts increase."
-        >
-          <div className={styles.twoUp}>
+      {waiting ? (
+        <Subsection title="Repeat performance" description={PERF_DESCRIPTION}>
+          <div role="status" aria-label="Loading repeat performance" aria-busy="true">
+            <Bone block card w="100%" h={(perfSlug && readLastCount(REPEAT_PERF_H, perfSlug)) || 380} />
+          </div>
+        </Subsection>
+      ) : hasPerf ? (
+        <Subsection title="Repeat performance" description={PERF_DESCRIPTION}>
+          <div className={styles.twoUp} ref={perfRef}>
             {g?.band ? (
               <ChartCard
                 title="Performance across attempts"

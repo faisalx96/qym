@@ -3,7 +3,7 @@
  * gaps, 4px rounded data ends, every mark a real button with an accessible
  * name, a text legend next to colour). All colours are design tokens.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { MetricDirection } from '@/lib/metrics';
 import { metricBand } from '@/lib/metrics';
 import { plural } from '@/features/shell/plural';
@@ -25,7 +25,8 @@ import styles from './Charts.module.css';
 export function useMeasuredWidth<T extends HTMLElement>(fallback: number): [React.RefObject<T>, number] {
   const ref = useRef<T>(null);
   const [width, setWidth] = useState(fallback);
-  useEffect(() => {
+  // measured before the first paint: a chart drawn from cached data never shows at the fallback width first
+  useLayoutEffect(() => {
     const el = ref.current;
     if (!el || typeof ResizeObserver === 'undefined') return undefined;
     const measure = () => {

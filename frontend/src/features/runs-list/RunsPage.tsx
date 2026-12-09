@@ -10,6 +10,7 @@ import { useAnalyzingRuns } from '@/api/analysis';
 import { readPersisted } from '@/ui/DataTable/model';
 import { useAuth, useDocumentTitle, useMediaQuery, useProjectContext } from '@/features/shell';
 import { ROUTES, runPath, projectPath } from '@/app/routes';
+import { useRememberCount } from '@/lib/lastCount';
 import { useDelayedPending } from '@/lib/pending';
 import { KEYS, readLocal, writeLocal } from '@/lib/storage';
 import { runHref } from '@/lib/runs-order';
@@ -17,6 +18,7 @@ import { RunDialogs, type DialogState } from './RunDialogs';
 import { pruneExpanded, readExpanded, writeExpanded } from './passes/expandedStorage';
 import { RunsCtx, type RunsCtxValue } from './context';
 import { RunsTable } from './RunsTable';
+import { RUNS_COUNT, runsSkeletonRows } from './RunsPageSkeleton';
 import { useRunsToolbarParts } from './RunsToolbar';
 import { SelectionBar } from './SelectionBar';
 import { ShortcutsDialog } from './ShortcutsDialog';
@@ -149,6 +151,9 @@ export function RunsPage({ scope }: { scope?: RunsScope } = {}) {
     [readOnly, canManage, isAdmin, me.id],
   );
   const showSkeleton = useDelayedPending(d.runsQ.isPending && !d.runsQ.isError);
+  // The rows this page shows, for the next cold load's bones (a scoped table knows its count from the scope)
+  const [skeletonRows] = useState(() => runsSkeletonRows(slug, pageSize, scope?.runIds.length));
+  useRememberCount(RUNS_COUNT, scope ? null : slug, d.data ? rows.length : undefined);
   const stale = d.runsQ.isError && Boolean(d.data);
   const totalPages = Math.max(1, Math.ceil(d.total / pageSize));
   const page = Math.min(view.page, totalPages);
@@ -407,6 +412,7 @@ export function RunsPage({ scope }: { scope?: RunsScope } = {}) {
       onAction={onAction}
       onSignalDetails={(row, metric) => setDialog({ kind: 'errors', row, metric })}
       loading={loadPending && !loadError ? (showSkeleton ? true : 'quiet') : false}
+      skeletonRows={skeletonRows}
       error={loadError}
       onRetry={() => d.runsQ.refetch()}
       dimmed={stale || d.runsQ.isPlaceholderData}

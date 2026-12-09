@@ -5,6 +5,7 @@
  * here say the same before the button is pressed.
  */
 import { useContext, useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   isPerformanceSwitchedOff,
@@ -29,6 +30,7 @@ import { AuthContext } from '@/features/shell/AuthContext';
 import { useDocumentTitle } from '@/features/shell/hooks';
 import { fullWidth } from '@/features/shell/layout';
 import {
+  Bone,
   Card,
   CardTitle,
   EmptyState,
@@ -60,6 +62,7 @@ import {
   type StepNumber,
 } from './components/new/model';
 import styles from './components/new/newRun.module.css';
+import { cachedRunnerState } from './lib/cached';
 import { KINDS } from './lib/format';
 import { computePlan } from './lib/plan';
 
@@ -89,6 +92,9 @@ export function NewRunView({ slug, initial }: { slug: string; initial?: NewRunIn
   const setup = useMixedPerformanceSetup(slug);
   const navigate = useNavigate();
   const cancel = () => navigate(performancePath(slug));
+  const client = useQueryClient();
+  // With no runner connected the loaded page opens with a notice that no run can start: the frame keeps its line.
+  const [runner] = useState(() => cachedRunnerState(client, slug));
   return (
     <div className={styles.page} data-performance-block="content" data-performance-page="new-run">
       <PageHeader
@@ -118,7 +124,7 @@ export function NewRunView({ slug, initial }: { slug: string; initial?: NewRunIn
             onRetry={() => void setup.refetch()}
           />
         ) : (
-          <NewRunFrame onCancel={cancel} />
+          <NewRunFrame onCancel={cancel} blocked={runner === 'none' || runner === 'offline'} />
         )}
       </div>
     </div>
@@ -131,10 +137,15 @@ const STEPPER_STEPS = STEPS.map(({ id, label }) => ({ id, label }));
  * The loading frame is the loaded layout of step 1 (DESIGN_LANGUAGE §7): the same steps, step card, summary and bar,
  * with Skeleton shapes where the targets and their sign-in will be. Only Cancel works until the settings are read.
  */
-function NewRunFrame({ onCancel }: { onCancel: () => void }) {
+function NewRunFrame({ onCancel, blocked }: { onCancel: () => void; blocked: boolean }) {
   const first = STEPS[0]!;
   return (
     <>
+      {blocked ? (
+        <InlineNotice tone="warning" lead="A run cannot be started right now.">
+          <Bone w="min(50ch, 60%)" />
+        </InlineNotice>
+      ) : null}
       <Stepper
         aria-label="New run steps"
         steps={STEPPER_STEPS}

@@ -9,7 +9,7 @@ import type { ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocation } from 'react-router-dom';
 import { evalEnvironmentsKey, type EvalEnvironment } from '@/api/evalCommon';
-import { KEYS, readJson } from '@/lib/storage';
+import { readLastCount } from '@/lib/lastCount';
 import {
   Bone,
   Button,
@@ -128,8 +128,8 @@ const EXPERIMENTS_PAGE_SIZE = 50;
 function useLastListCount(list: string, slug: string | undefined, plainOnly = true): number | undefined {
   const { search } = useLocation();
   if (!slug || (plainOnly && new URLSearchParams(search).size)) return undefined;
-  const v = readJson<unknown>(KEYS.listLastCount(list, slug), null);
-  return typeof v === 'number' && Number.isInteger(v) && v > 0 ? v : undefined;
+  const v = readLastCount(list, slug);
+  return v !== null && v > 0 ? v : undefined;
 }
 
 /** The experiments table while the list loads: the page's toolbar with its default filters, header and bone rows. */

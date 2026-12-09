@@ -1,5 +1,6 @@
 /** The Targets list: every target of the project, archived ones too. A manager adds, changes, archives, restores. */
 import { useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   isPerformanceSwitchedOff,
   performanceError,
@@ -33,6 +34,7 @@ import { TargetKindDialog } from './components/platform/TargetKindDialog';
 import { MixedTargetsTable } from './components/platform/MixedTargetsTable';
 import { SwitchedOff } from './components/home/SwitchedOff';
 import { MANAGER_ONLY, TargetsTable, type TargetActions } from './components/targets/TargetsTable';
+import { cachedTargetCount } from './lib/cached';
 import { count, span } from './lib/format';
 import styles from './components/targets/targets.module.css';
 
@@ -65,6 +67,8 @@ export function TargetsPage({ slug }: { slug: string }) {
   const [refusal, setRefusal] = useState<{ name: string; message: string } | null>(null);
 
   const read = query.data;
+  const client = useQueryClient();
+  const [expected] = useState(() => cachedTargetCount(client, slug));
   const canManage = read?.can_manage ?? false;
 
   const actions = useMemo<TargetActions>(
@@ -126,7 +130,7 @@ export function TargetsPage({ slug }: { slug: string }) {
           ) : (
             // The loaded layout with skeleton values (§7): the table's own loading rows, then the limits line.
             <div className={styles.frame} data-performance-loading="targets">
-              <TargetsTable slug={slug} targets={[]} actions={actions} loading />
+              <TargetsTable slug={slug} targets={[]} actions={actions} loading expected={expected} />
               <Limits />
             </div>
           )}

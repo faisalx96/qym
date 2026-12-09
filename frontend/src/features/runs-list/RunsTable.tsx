@@ -36,6 +36,7 @@ import {
   VersionCell,
   type RowPermissions,
 } from './cells';
+import { KEYS, readJson, writeJson } from '@/lib/storage';
 import type { ColumnDef } from './columns';
 import { useRunsCtx } from './context';
 import { isActiveRun } from './polling';
@@ -95,6 +96,8 @@ export interface RunsTableProps {
   onAction: (id: string, row: RunRow) => void;
   onSignalDetails: (row: RunRow, metric?: string) => void;
   loading?: boolean | 'quiet';
+  /** Bone rows while loading: the rows the page last showed, capped at the page size (lib/lastCount.ts). */
+  skeletonRows?: number;
   error?: unknown;
   onRetry?: () => void;
   dimmed?: boolean;
@@ -387,6 +390,17 @@ export function RunsTable(p: RunsTableProps) {
     [p.columns, anyAnalysis],
   );
   const hostRef = useRef<HTMLDivElement>(null);
+  // Skeleton redesign: until this table has shown rows, its bones sit in the column widths the project's table last
+  // drew (its content fit), so the loaded cells land where the bones were. A reload inside the page keeps the table's
+  // own fit, so the remembered widths apply to the first load only.
+  const [settled, setSettled] = useState(false);
+  const loaded = !p.loading && p.rows.length > 0;
+  if (loaded && !settled) setSettled(true);
+  const lastWidths = useMemo(
+    () => readJson<Record<string, number> | null>(KEYS.runsLastWidths(p.slug), null),
+    [p.slug],
+  );
+  const boneWidths = !settled && p.loading ? lastWidths : null;
   // The pass rows of an opened run are drawn when their data arrives, after the run rows: re-observe then, and
   // when a pass changes status (its cell can change from "items 3/40" to "run 40/40 · scored 3/40").
   const passStatuses = (runId: string) =>
@@ -413,7 +427,7 @@ export function RunsTable(p: RunsTableProps) {
         hint: def.label,
         group: bandOf(def),
         sort: def.sortKey ? { key: def.sortKey, first: defaultDirection(def.sortKey) } : undefined,
-        width: def.width,
+        width: boneWidths?.[def.id] || def.width,
         minWidth: def.id === 'status' && statusFloor ? statusFloor : undefined,
         align: def.align,
         // the identity columns pin at the start. The Actions column pins at the end, so the row's menu handle is in
@@ -446,7 +460,23 @@ export function RunsTable(p: RunsTableProps) {
     p.onSignalDetails,
     p.onToggleExpand,
     statusFloor,
+    boneWidths,
   ]);
+
+  // Remember the drawn widths once the loaded rows have their fit (a frame later), for the next first load.
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!loaded || !host) return undefined;
+    const frame = requestAnimationFrame(() => {
+      const out: Record<string, number> = {};
+      host.querySelectorAll<HTMLElement>('thead th[data-col]').forEach((th) => {
+        const w = Math.round(th.getBoundingClientRect().width);
+        if (th.dataset.col && w > 0) out[th.dataset.col] = w;
+      });
+      if (Object.keys(out).length) writeJson(KEYS.runsLastWidths(p.slug), out);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [loaded, runRows, columns, p.slug]);
 
   // The DataTable's selection: checked runs, plus every picked pass (and the passes of a run picked whole).
   const selected = useMemo(() => {
@@ -520,7 +550,7 @@ export function RunsTable(p: RunsTableProps) {
         virtualize={runRows.length > 30 ? { overscan: 16 } : false}
         rowKey={(r) => r.key}
         loading={p.loading}
-        skeletonRows={20}
+        skeletonRows={p.skeletonRows ?? 8}
         refreshing={p.dimmed}
         refitKey={p.refitKey}
         empty={p.emptyState ?? <EmptyState compact title="No runs match these filters" />}

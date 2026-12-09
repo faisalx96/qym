@@ -1,6 +1,6 @@
 /** Performance home: the runner in one line, the run in progress, the capacity of one target, and every run. */
-import { useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useMemo, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Key } from 'react-aria-components';
 import {
   isPerformanceSwitchedOff,
@@ -16,7 +16,17 @@ import { readOnlyReason, useOptionalProject } from '@/features/shell/ProjectCont
 import { useDocumentTitle } from '@/features/shell/hooks';
 import { fullWidth } from '@/features/shell/layout';
 import { useSearchParamsState } from '@/lib/url-state';
-import { Card, EmptyState, ErrorState, Icon, InlineNotice, LinkButton, PageHeader, StaleBanner } from '@/ui';
+import {
+  Bone,
+  Card,
+  EmptyState,
+  ErrorState,
+  Icon,
+  InlineNotice,
+  LinkButton,
+  PageHeader,
+  StaleBanner,
+} from '@/ui';
 import { ActiveRunCard } from './components/home/ActiveRunCard';
 import { CapacityBlock, CapacityFrame } from './components/home/CapacityBlock';
 import { FirstRunCard } from './components/home/FirstRunCard';
@@ -24,6 +34,7 @@ import { RunnerLine } from './components/home/RunnerLine';
 import { SwitchedOff } from './components/home/SwitchedOff';
 import { ALL_TARGETS, RunsTable } from './components/home/RunsTable';
 import { RUNS_PAGE_SIZE, defaultTargetId } from './components/home/model';
+import { cachedRunnerState } from './lib/cached';
 import { span } from './lib/format';
 import styles from './components/home/home.module.css';
 
@@ -68,6 +79,8 @@ function Header({
 export function PerformanceHomePage({ slug }: { slug: string }) {
   useDocumentTitle('Performance');
   const query = useMixedPerformanceHome(slug);
+  const client = useQueryClient();
+  const [offline] = useState(() => cachedRunnerState(client, slug) === 'offline');
   if (query.isError && isPerformanceSwitchedOff(query.error))
     return (
       <div className={`${fullWidth} ${styles.page}`} data-performance-block="content">
@@ -92,6 +105,12 @@ export function PerformanceHomePage({ slug }: { slug: string }) {
           ) : (
             // The loaded layout with skeleton values (§7): the runner line, the capacity block, the runs table.
             <div className={styles.frame} data-performance-loading="home">
+              {offline ? (
+                // A cached read says the runner is silent: the loaded page opens with this notice, so keep its line.
+                <InlineNotice tone="danger" lead="Not connected.">
+                  <Bone w="min(80ch, 80%)" />
+                </InlineNotice>
+              ) : null}
               <RunnerLine slug={slug} />
               <div className={styles.sections}>
                 <CapacityFrame />

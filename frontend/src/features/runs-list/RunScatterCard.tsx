@@ -13,7 +13,7 @@ import { Scatter, type ScatterPoint } from '@/features/run-detail/components/cha
 import { pearson } from '@/features/run-detail/lib/overviewModel';
 import { formatLatency } from '@/lib/format';
 import { Bone, ErrorState, Select } from '@/ui';
-import { readChartsShape, writeChartsShape } from './chartsSkeleton';
+import { readChartsShape, ScatterKeySkeleton, writeChartsShape } from './chartsSkeleton';
 import { ModelMark } from './cells';
 import { useRunsCtx } from './context';
 import { modelSlot, plainModelName } from './model';
@@ -129,14 +129,18 @@ export function RunScatterCard({
             {rows.length >= SCATTER_MAX_RUNS ? ` (the newest ${SCATTER_MAX_RUNS})` : ''}. Select a dot to open
             its run.
           </p>
-          <ul className={styles.scatterKey} aria-label="Models">
-            {models.map((m) => (
-              <li key={m}>
-                <ModelMark modelKey={m} />
-                {plainModelName(m)}
-              </li>
-            ))}
-          </ul>
+          {loading ? (
+            <ScatterKeySkeleton slug={slug} />
+          ) : (
+            <ul className={styles.scatterKey} aria-label="Models">
+              {models.map((m) => (
+                <li key={m}>
+                  <ModelMark modelKey={m} />
+                  {plainModelName(m)}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       }
     >

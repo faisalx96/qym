@@ -8,6 +8,7 @@ import { useSearchParams } from 'react-router-dom';
 import { readPersisted } from '@/ui/DataTable/model';
 import { useMediaQuery } from '@/features/shell/hooks';
 import { Button, Text } from '@/ui';
+import { hintedRows, readLastCount } from '@/lib/lastCount';
 import { KEYS, readLocal } from '@/lib/storage';
 import { buildColumns } from './columns';
 import { EMPTY_CTX, RunsCtx } from './context';
@@ -23,15 +24,28 @@ const noop = () => undefined;
 const NONE = new Set<string>();
 const PERM = { readOnly: true, canManage: false, isAdmin: false, meId: '' };
 
+/** Last-count hint name of the runs table (lib/lastCount.ts). */
+export const RUNS_COUNT = 'runs';
+
+/**
+ * The bone rows of the runs table: a scoped table's run count, else the rows the project's table last showed (8 when
+ * it never loaded here), never more than a page. At least one row: an empty page has its empty line there.
+ */
+export function runsSkeletonRows(slug: string, pageSize: number, scoped?: number): number {
+  return Math.max(1, hintedRows(scoped ?? readLastCount(RUNS_COUNT, slug), pageSize, 8));
+}
+
+/**
+ * `scoped`: the table of a bookmark group (RunsPage `scope`) holding that many runs: no page title, and that many rows.
+ */
 export function RunsPageSkeleton({
   slug,
   userId,
-  scoped = false,
+  scoped,
 }: {
   slug: string;
   userId?: string | null;
-  /** Inside a host page (a bookmark group), as RunsPage with a `scope`: no page heading, the host's padding. */
-  scoped?: boolean;
+  scoped?: number;
 }) {
   const [params] = useSearchParams();
   const view = useMemo(() => parseView(params), [params]);
@@ -66,15 +80,15 @@ export function RunsPageSkeleton({
     <RunsCtx.Provider value={{ ...EMPTY_CTX, slug }}>
       <div
         className={styles.runs}
-        data-scoped={scoped ? '' : undefined}
+        data-scoped={scoped === undefined ? undefined : ''}
         aria-busy="true"
         {...({ inert: '' } as Record<string, string>)}
       >
-        {scoped ? null : (
+        {scoped === undefined ? (
           <Text variant="title" as="h1" className={styles.srOnly}>
             Runs
           </Text>
-        )}
+        ) : null}
         <RunsTable
           slug={slug}
           rows={[]}
@@ -96,6 +110,7 @@ export function RunsPageSkeleton({
           onAction={noop}
           onSignalDetails={noop}
           loading
+          skeletonRows={runsSkeletonRows(slug, pageSize, scoped)}
           className={styles.table}
           toolbar={{
             search: parts.search,

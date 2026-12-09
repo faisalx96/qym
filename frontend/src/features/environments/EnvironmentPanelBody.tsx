@@ -4,14 +4,15 @@
  * Experiments and the Project settings entries).
  */
 import { useState } from 'react';
-import { useEvalEnvironment } from '@/api/evalEnvironments';
 import { useProjectContext } from '@/features/shell';
 import { environmentsPath } from '@/features/experiments/paths';
-import { ErrorState, Skeleton } from '@/ui';
+import { ErrorState } from '@/ui';
 import styles from './EnvironmentPage.module.css';
 import { SchemaSection, SlotsSection, StatusSection, TasksSection } from './EnvironmentSections';
 import { PresetsSection } from './PresetsSection';
 import { SettingsForm } from './SettingsForm';
+import { EnvironmentBodySkeleton } from './EnvironmentSkeletons';
+import { useEnvironmentRecord } from './useEnvironmentRecord';
 
 export interface EnvironmentPanelBodyProps {
   environmentId: string;
@@ -20,7 +21,7 @@ export interface EnvironmentPanelBodyProps {
 
 export function EnvironmentPanelBody({ environmentId, onDeleted }: EnvironmentPanelBodyProps) {
   const { project, slug, canManage, readOnly } = useProjectContext();
-  const query = useEvalEnvironment(project.id, environmentId);
+  const { query, env } = useEnvironmentRecord(project.id, environmentId);
   const [slotsOpen, setSlotsOpen] = useState(false);
   const canEdit = canManage && !readOnly;
 
@@ -36,9 +37,9 @@ export function EnvironmentPanelBody({ environmentId, onDeleted }: EnvironmentPa
       />
     );
   }
-  if (query.isPending) return <Skeleton kind="cards" count={3} label="Loading environment" reserve />;
+  // The record from a cached environments list draws the real sections at once; only a cold load shows the frame.
+  if (!env) return <EnvironmentBodySkeleton canEdit={canEdit} />;
 
-  const env = query.data;
   return (
     <div className={styles.body} data-env-body={env.id} data-part="env-page">
       <StatusSection projectId={project.id} env={env} canEdit={canEdit} />

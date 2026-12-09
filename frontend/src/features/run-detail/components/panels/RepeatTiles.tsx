@@ -6,7 +6,7 @@ import {
   type MetricDirection,
   type MetricType,
 } from '@/lib/metrics';
-import { StatTiles, type StatTile } from '@/ui';
+import { Bone, StatTiles, type StatTile } from '@/ui';
 import type { GroupMetricsPayload } from '../../types';
 import { tileMeaning, type RepeatCopy } from '../../lib/repeatCopy';
 
@@ -114,4 +114,19 @@ export function repeatTileItems({
 
 export function RepeatTiles(props: RepeatTilesProps) {
   return <StatTiles aria-label="Repeat run statistics" items={repeatTileItems(props)} />;
+}
+
+/** The tiles before the statistics arrive: the same tiles and labels, a bone for each value. */
+export function RepeatTilesSkeleton(props: Omit<RepeatTilesProps, 'stats' | 'avgLatencyMs' | 'errors'>) {
+  const items = repeatTileItems({ ...props, stats: {}, avgLatencyMs: null, errors: 0 }).map((t) => ({
+    ...t,
+    value: <Bone w="5ch" />,
+    band: undefined,
+    danger: false,
+  }));
+  return (
+    <div role="status" aria-label="Loading consistency" aria-busy="true">
+      <StatTiles aria-label="Repeat run statistics" items={items} />
+    </div>
+  );
 }

@@ -11,7 +11,8 @@ import { useDisconnectFactory, useUpdateFactory, type FactoryDetail } from '@/ap
 import { actionErrorMessage } from '@/lib/http';
 import { CardHead } from '@/features/datasets/detail/SettingsTab';
 import { SaveFooter } from '@/features/shell/settings/SettingsCard';
-import { Button, Card, ConfirmDialog, Select, Text, Textarea, useToast } from '@/ui';
+import { INERT } from '@/features/shell/skeletons/parts';
+import { Bone, Button, Card, ConfirmDialog, Select, SkeletonFrame, Text, Textarea, useToast } from '@/ui';
 import { factoryPath } from '../lib/route';
 import styles from '../FactoryDetailPage.module.css';
 
@@ -38,6 +39,73 @@ export function FactorySettingsTab({
 }) {
   return (
     <SettingsBody key={settingsSignature(factory)} factory={factory} slug={slug} canModify={canModify} />
+  );
+}
+
+const GROUPING_HELP =
+  'The item metadata key whose value groups the rules. A rule applies to the items of its group; rules without a group apply to every item. A key holding a list (the tables a query reads) files the item in every group it lists.';
+const MODEL_HELP = 'The project LLM connection the agents use. Connections are managed in Project settings.';
+const INSTRUCTIONS_HELP =
+  'Extra guidance appended to the prompts: the domain, the language, what to leave alone.';
+
+/** The tab while the factory loads: its cards (real titles and labels) with empty, disabled controls. */
+export function SettingsTabSkeleton() {
+  const none = () => undefined;
+  return (
+    <SkeletonFrame label="Loading the settings">
+      <div className={styles.tab} {...INERT}>
+        <Card
+          as="section"
+          header={<CardHead id="factory-grouping-skeleton" title="Grouping" description={GROUPING_HELP} />}
+        >
+          <div className={styles.cardBody}>
+            <Select
+              label="Group rules by"
+              items={[]}
+              value={null}
+              onChange={none}
+              isDisabled
+              placeholder=""
+              width="100%"
+              help={<Bone w="44ch" />}
+            />
+          </div>
+        </Card>
+        <Card
+          as="section"
+          header={<CardHead id="factory-model-skeleton" title="Model" description={MODEL_HELP} />}
+        >
+          <div className={styles.cardBody}>
+            <Select
+              label="LLM connection"
+              items={[]}
+              value={null}
+              onChange={none}
+              isDisabled
+              placeholder=""
+              width="100%"
+            />
+          </div>
+        </Card>
+        <Card
+          as="section"
+          header={
+            <CardHead
+              id="factory-instructions-skeleton"
+              title="Agent instructions"
+              description={INSTRUCTIONS_HELP}
+            />
+          }
+        >
+          <div className={styles.cardBody}>
+            <div className={styles.fields}>
+              <Textarea label="Rule analysis" value="" onChange={none} rows={5} isDisabled />
+              <Textarea label="Data generation" value="" onChange={none} rows={5} isDisabled />
+            </div>
+          </div>
+        </Card>
+      </div>
+    </SkeletonFrame>
   );
 }
 
@@ -106,13 +174,7 @@ function SettingsBody({
       <Card
         as="section"
         aria-labelledby="factory-grouping"
-        header={
-          <CardHead
-            id="factory-grouping"
-            title="Grouping"
-            description="The item metadata key whose value groups the rules. A rule applies to the items of its group; rules without a group apply to every item. A key holding a list (the tables a query reads) files the item in every group it lists."
-          />
-        }
+        header={<CardHead id="factory-grouping" title="Grouping" description={GROUPING_HELP} />}
       >
         <div className={styles.cardBody}>
           <Select
@@ -145,13 +207,7 @@ function SettingsBody({
       <Card
         as="section"
         aria-labelledby="factory-model"
-        header={
-          <CardHead
-            id="factory-model"
-            title="Model"
-            description="The project LLM connection the agents use. Connections are managed in Project settings."
-          />
-        }
+        header={<CardHead id="factory-model" title="Model" description={MODEL_HELP} />}
       >
         <div className={styles.cardBody}>
           <Select
@@ -180,11 +236,7 @@ function SettingsBody({
         as="section"
         aria-labelledby="factory-instructions"
         header={
-          <CardHead
-            id="factory-instructions"
-            title="Agent instructions"
-            description="Extra guidance appended to the prompts: the domain, the language, what to leave alone."
-          />
+          <CardHead id="factory-instructions" title="Agent instructions" description={INSTRUCTIONS_HELP} />
         }
       >
         <div className={styles.cardBody}>
