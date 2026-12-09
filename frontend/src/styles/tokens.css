@@ -524,12 +524,12 @@
   --text-muted: #5c5c70; /* 6.5:1 on --bg-surface, 5.8:1 on --bg-hover */
   --text-dim: #9a9aad; /* 2.8:1, decorative only */
 
-  --accent-primary: #007663; /* 5.6:1; 4.7:1 on its own 12% wash */
+  --accent-primary: #06735b; /* the dark teal darkened in OKLCH to 5.8:1, the same lightness as --success; 4.7:1 on its own 14% wash */
   --accent-secondary: #0369a1;
   --accent-tertiary: #8a1ee6;
   --accent-tertiary-soft: #8318dd;
 
-  --success: #047857;
+  --success: #03744f; /* the dark green darkened in OKLCH to 5.8:1; 4.7:1 on its own 14% wash */
   --success-dim: #d1fae5;
   --warning: #b45309;
   --warning-dim: #fef3c7;
@@ -541,7 +541,7 @@
   --score-2: #c2410c;
   --score-3: #9a6b00;
   --score-4: #16803c;
-  --score-5: #036b4e;
+  --score-5: var(--success); /* a 90% score and a pass read as one green, as they do in dark */
 
   --chart-1: #0272b8;
   --chart-2: #bd0a78;

@@ -124,3 +124,9 @@
     --tone-text: oklch(from var(--tone) calc(l - 0.05) c h);
   }
 }
+
+/* The greens and the brand teal already clear 4.7:1 on their own wash, so their text stays the tone itself: the
+   Completed status, a 90% score and the Pass if value then share one lightness, as they do in dark. */
+:root[data-theme='light'] :is([data-tone='success'], [data-tone='accent'], [data-band='5']) {
+  --tone-text: var(--tone);
+}

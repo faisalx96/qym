@@ -260,7 +260,7 @@
 
 .ringFill {
   fill: none;
-  stroke: var(--tone-fill, var(--tone, var(--text-muted)));
+  stroke: var(--tone-text, var(--tone, var(--text-muted))); /* the ring is drawn in its number's colour */
   stroke-width: 4;
   stroke-linecap: round;
 }
