@@ -32,7 +32,7 @@
   inline-size: var(--space-sm);
   block-size: var(--space-sm);
   border-radius: var(--radius-xs);
-  background: var(--tone);
+  background: var(--tone-fill, var(--tone));
 }
 
 .swatch[data-shape='line'] {
@@ -146,13 +146,13 @@
 }
 
 .seriesDot {
-  fill: var(--tone);
+  fill: var(--tone-fill, var(--tone));
   stroke: var(--card-bg);
   stroke-width: 1.5;
 }
 
 .bar {
-  fill: var(--tone);
+  fill: var(--tone-fill, var(--tone));
 }
 
 /* The 24px hit area of a small mark: painted transparent, so it takes the pointer and shows nothing. */

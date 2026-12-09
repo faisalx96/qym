@@ -147,10 +147,10 @@
   block-size: 100%;
 }
 .part[data-part='ok'] {
-  background: var(--success);
+  background: var(--success-fill);
 }
 .part[data-part='failed'] {
-  background: var(--error);
+  background: var(--error-fill);
 }
 /* B-35: with the two-part track the count is the experiments jobs text: grey, body weight. */
 .partsText {

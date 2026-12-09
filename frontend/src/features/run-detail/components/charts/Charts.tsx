@@ -45,7 +45,7 @@ const SEGMENT_TONE: Record<BoolSegment['tone'], string> = {
   fail: 'var(--score-1-fill)',
   true: 'var(--chart-2-fill)',
   false: 'var(--chart-5-fill)',
-  error: 'var(--metric-error)',
+  error: 'var(--metric-error-fill)',
 };
 
 /** One column of the bar plot: a count on top of a bar, an axis label under it, an optional sub label. */

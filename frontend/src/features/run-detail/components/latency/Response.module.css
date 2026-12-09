@@ -131,8 +131,8 @@
   background: linear-gradient(
     90deg,
     color-mix(in srgb, var(--text-secondary) 52%, transparent) 0 var(--p90),
-    color-mix(in srgb, var(--score-3) 92%, transparent) var(--p90) var(--p95),
-    color-mix(in srgb, var(--score-2) 95%, transparent) var(--p95) 100%
+    color-mix(in srgb, var(--score-3-fill) 92%, transparent) var(--p90) var(--p95),
+    color-mix(in srgb, var(--score-2-fill) 95%, transparent) var(--p95) 100%
   );
 }
 
@@ -302,13 +302,13 @@
 
 /* One colour per bar: the band of its slowest item (p95 and up orange, p90 to p95 yellow, else neutral). */
 .bar[data-tone='p90'] {
-  --top: color-mix(in srgb, var(--score-3) 92%, transparent);
-  --base: color-mix(in srgb, var(--score-3) 50%, transparent);
+  --top: color-mix(in srgb, var(--score-3-fill) 92%, transparent);
+  --base: color-mix(in srgb, var(--score-3-fill) 50%, transparent);
 }
 
 .bar[data-tone='p95'] {
-  --top: color-mix(in srgb, var(--score-2) 95%, transparent);
-  --base: color-mix(in srgb, var(--score-2) 55%, transparent);
+  --top: color-mix(in srgb, var(--score-2-fill) 95%, transparent);
+  --base: color-mix(in srgb, var(--score-2-fill) 55%, transparent);
 }
 
 .bar:not([data-empty]) {

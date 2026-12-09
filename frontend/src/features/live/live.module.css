@@ -130,7 +130,7 @@
   min-inline-size: 0;
   padding: 0;
   border: 0;
-  background: var(--tone);
+  background: var(--tone-fill, var(--tone));
 }
 
 .mixLink {
@@ -160,7 +160,7 @@
   inline-size: var(--space-sm);
   block-size: var(--space-sm);
   border-radius: calc(var(--space-xs) / 2);
-  background: var(--tone);
+  background: var(--tone-fill, var(--tone));
 }
 
 .received {

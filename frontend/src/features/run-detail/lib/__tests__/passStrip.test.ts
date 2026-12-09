@@ -107,9 +107,9 @@ describe('pass strip: the marks', () => {
       const m = css.match(new RegExp(`\\.seg\\[data-seg='${seg}'\\]\\s*\\{([^}]*)\\}`));
       return (m?.[1] ?? '').replace(/\s+/g, ' ').trim();
     };
-    expect(rule('pass')).toBe('background: var(--success);');
-    expect(rule('fail')).toBe('background: var(--error);');
-    expect(rule('error')).toBe('background: var(--metric-error);');
+    expect(rule('pass')).toBe('background: var(--success-fill);');
+    expect(rule('fail')).toBe('background: var(--error-fill);');
+    expect(rule('error')).toBe('background: var(--metric-error-fill);');
     expect(rule('not-received')).toBe('background: transparent; box-shadow: inset 0 0 0 1px var(--warning);');
     expect(rule('running')).toBe('background: var(--info);');
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b/i);

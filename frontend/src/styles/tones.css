@@ -5,6 +5,7 @@
 [data-tone='success'] {
   --tone: var(--success);
   --tone-text: var(--success);
+  --tone-fill: var(--success-fill);
 }
 [data-tone='info'] {
   --tone: var(--accent-secondary);
@@ -13,10 +14,12 @@
 [data-tone='warning'] {
   --tone: var(--warning);
   --tone-text: var(--warning);
+  --tone-fill: var(--warning-fill);
 }
 [data-tone='danger'] {
   --tone: var(--error);
   --tone-text: var(--error-text);
+  --tone-fill: var(--error-fill);
 }
 [data-tone='accent'] {
   --tone: var(--accent-primary);
@@ -36,7 +39,8 @@
 }
 
 /* A mark (dot, bar) paints --tone-fill: the brighter fill hue for bands and series, the tone itself otherwise. */
-[data-tone] {
+/* :where() so the status tones above, and the bands and series below, set their own fill. */
+:where([data-tone]) {
   --tone-fill: var(--tone);
 }
 

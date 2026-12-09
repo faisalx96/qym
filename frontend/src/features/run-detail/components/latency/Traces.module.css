@@ -137,7 +137,7 @@
   min-width: 3px;
   padding: 0 var(--space-sm);
   overflow: hidden;
-  background: var(--tone);
+  background: var(--tone-fill, var(--tone));
   opacity: 0.9;
   transition: opacity var(--transition-fast);
 }
@@ -191,7 +191,7 @@
   width: 10px;
   height: 10px;
   border-radius: 2px;
-  background: var(--tone);
+  background: var(--tone-fill, var(--tone));
 }
 
 .budgetLegend b {
@@ -288,7 +288,7 @@
   left: 10px;
   height: 2px;
   border-radius: 1px;
-  background: var(--tone);
+  background: var(--tone-fill, var(--tone));
   content: '';
 }
 
@@ -418,7 +418,7 @@
   width: calc(var(--w) * 1%);
   height: 100%;
   border-radius: 3px;
-  background: var(--tone);
+  background: var(--tone-fill, var(--tone));
   opacity: 0.85;
 }
 

@@ -186,11 +186,11 @@
 }
 
 .status[data-state='changed'] .dot {
-  background: var(--warning);
+  background: var(--warning-fill);
 }
 
 .status[data-state='same'] .dot {
-  background: var(--success);
+  background: var(--success-fill);
 }
 
 .status[data-state='error'] {
@@ -198,7 +198,7 @@
 }
 
 .status[data-state='error'] .dot {
-  background: var(--error);
+  background: var(--error-fill);
 }
 
 .pre {

@@ -306,7 +306,7 @@ button.label[aria-expanded='true'] .chev {
   left: calc(var(--a) * 1%);
   width: calc((var(--b) - var(--a)) * 1%);
   height: 1.5px;
-  background: var(--tone);
+  background: var(--tone-fill, var(--tone));
   opacity: 0.6;
 }
 
@@ -317,7 +317,7 @@ button.label[aria-expanded='true'] .chev {
   width: max(2px, calc((var(--b) - var(--a)) * 1%));
   height: 12px;
   border-radius: 3px;
-  background: var(--tone);
+  background: var(--tone-fill, var(--tone));
   opacity: 0.8;
 }
 

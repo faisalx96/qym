@@ -391,6 +391,11 @@
   --score-3-fill: var(--score-3);
   --score-4-fill: var(--score-4);
   --score-5-fill: var(--score-5);
+  --accent-primary-fill: var(--accent-primary); /* the brand teal as a chart mark (the 100% bucket) */
+  --metric-error-fill: var(--metric-error); /* the errored-items bar of a pass/fail chart */
+  --success-fill: var(--success); /* a status mark: bar segment, dot, strip (text keeps --success) */
+  --warning-fill: var(--warning);
+  --error-fill: var(--error);
   --chart-1-fill: var(--chart-1);
   --chart-2-fill: var(--chart-2);
   --chart-3-fill: var(--chart-3);
@@ -495,6 +500,11 @@
   --score-3-fill: #e09b00;
   --score-4-fill: #0fad4f;
   --score-5-fill: #009a71;
+  --accent-primary-fill: #00a88a; /* the brand teal as a mark, as vivid as the score fills (text keeps #007663) */
+  --metric-error-fill: #c98200; /* amber as a mark, a step deeper than --score-3-fill (text keeps #a16207) */
+  --success-fill: #009a71; /* status marks as vivid as the score fills; 3:1 or more on white */
+  --warning-fill: #d97e00;
+  --error-fill: #f5333d;
   --chart-1-fill: #0596ef;
   --chart-2-fill: #f2369f;
   --chart-3-fill: #f8600e;

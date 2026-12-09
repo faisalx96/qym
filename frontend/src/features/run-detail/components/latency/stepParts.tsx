@@ -3,6 +3,7 @@
  * legend keys and the file download helpers. The run page and the compare page draw a step the same way.
  */
 import { useLayoutEffect, useRef, useState } from 'react';
+import { toneFill } from '@/lib/toneFill';
 import { useMarkTip } from '@/ui';
 import {
   durText,
@@ -102,7 +103,11 @@ export function StepTrack({
     >
       <TrackGrid axis={axis} />
       {timed ? (
-        <div className={styles.iv} style={cssVars({ '--tone': stepTone(node) })} aria-hidden="true">
+        <div
+          className={styles.iv}
+          style={cssVars({ '--tone': stepTone(node), '--tone-fill': toneFill(stepTone(node)) })}
+          aria-hidden="true"
+        >
           <span className={styles.whisker} style={cssVars({ '--a': axis.x(st.p5), '--b': axis.x(st.p95) })} />
           <span className={styles.ivBox} style={cssVars({ '--a': axis.x(st.p25), '--b': axis.x(st.p75) })} />
           {Number.isFinite(st.mean) ? (

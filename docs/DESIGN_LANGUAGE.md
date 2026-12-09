@@ -209,9 +209,13 @@ Enforced by `npm run test:design` (vitest), ESLint (TSX rules) and Stylelint.
    outline; light: near-white with a hairline) and a small number box inside a
    card paints `--stat-bg`, so light pages never stack grey blocks. Every hue
    read as text clears 4.5:1 on `--bg-surface`; a mark (bar, dot, line, legend
-   key) paints the `--score-N-fill` / `--chart-N-fill` twin, or `--tone-fill`
-   under a band or series, which light makes brighter (about 3:1, as a mark
-   needs). `tones.css` derives the light `--tone-text` by lowering the tone's
+   key, strip segment, status dot) paints the `-fill` twin of its hue:
+   `--score-N-fill`, `--chart-N-fill`, `--success-fill`, `--warning-fill`,
+   `--error-fill`, `--metric-error-fill`, `--accent-primary-fill`, or
+   `--tone-fill` under a tone, band or series (`toneFill()` maps an inline
+   tone). Light makes each brighter (about 3:1, as a mark needs); a bar never
+   paints the darker text hue, so the same meaning keeps one colour across
+   charts (the Pass bar and the 90% bucket share one green). `tones.css` derives the light `--tone-text` by lowering the tone's
    OKLCH lightness with its chroma kept, so a tinted pill stays AA on its own
    wash without greying. Accent text on an accent wash (a selected segment,
    an active filter, the accent button) uses `--accent-ink`, and text printed

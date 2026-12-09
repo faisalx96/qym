@@ -44,7 +44,7 @@ import {
 import { singleKeyShortcutsEnabled } from '@/features/runs-list/useRunsKeyboard';
 import { CopyAct } from '../items/pane/actions';
 import { ResizeHandle, WidthAct, clampWidth, useStoredWidth } from '../items/pane/resize';
-import { KIND_ICON, KIND_LABEL, KIND_TONE } from './spanKinds';
+import { KIND_FILL, KIND_ICON, KIND_LABEL, KIND_TONE } from './spanKinds';
 import { withFactIcons } from './factIcons';
 import { SpanDetail } from './SpanDetail';
 import styles from './TraceDrawer.module.css';
@@ -193,7 +193,7 @@ function Row({
           style={{
             insetInlineStart: `${Math.min(100, start)}%`,
             width: `${Math.min(100 - Math.min(100, start), width)}%`,
-            background: err ? 'var(--error)' : KIND_TONE[kind],
+            background: err ? 'var(--error-fill)' : KIND_FILL[kind],
           }}
         />
       </span>
