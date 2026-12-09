@@ -19,10 +19,11 @@ import {
 } from '@/api/bookmarks';
 import { formatAgo } from '@/lib/dates';
 import { actionErrorMessage } from '@/lib/http';
-import { useDelayedPending } from '@/lib/pending';
+import { useRememberCount } from '@/lib/lastCount';
 import { useDocumentTitle, useProjectContext } from '@/features/shell';
 import { constrained } from '@/features/shell/layout';
 import {
+  Bone,
   Button,
   Card,
   ConfirmDialog,
@@ -34,11 +35,11 @@ import {
   Identicon,
   PageHeader,
   SegmentedControl,
-  Skeleton,
   Text,
   UserName,
   useToast,
 } from '@/ui';
+import { GROUPS_COUNT, GroupGridSkeleton } from './BookmarkSkeletons';
 import { GroupDialog } from './GroupDialog';
 import { bookmarksPath } from './lib/route';
 import styles from './BookmarksPage.module.css';
@@ -215,7 +216,6 @@ export function BookmarksPage() {
   const qc = useQueryClient();
   const list = useBookmarkGroups(slug, scope);
   const create = useCreateGroup(slug);
-  const showSkeleton = useDelayedPending(list.isPending);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<BookmarkGroup | null>(null);
   const [removing, setRemoving] = useState<BookmarkGroup | null>(null);
@@ -224,6 +224,7 @@ export function BookmarksPage() {
   const mine = groups.filter((g) => g.is_mine);
   const pinned = mine.filter((g) => g.pinned).length;
   const acting = editing ?? removing;
+  useRememberCount(GROUPS_COUNT(scope), slug, list.data ? groups.length : undefined);
 
   function setScope(next: BookmarkScope) {
     setParams(
@@ -262,7 +263,8 @@ export function BookmarksPage() {
                 <span key="count">{plural(groups.length, 'group')}</span>,
                 ...(pinned ? [<span key="pinned">{pinned} pinned</span>] : []),
               ]
-            : []
+            : // the meta line keeps its place while the list loads
+              [<Bone key="count" w="8ch" />]
         }
         actions={
           <>
@@ -288,9 +290,7 @@ export function BookmarksPage() {
       {list.isError ? (
         <ErrorState error={list.error} title="Couldn’t load the bookmarks" onRetry={() => list.refetch()} />
       ) : list.isPending ? (
-        showSkeleton ? (
-          <Skeleton kind="lines" rows={6} label="Loading bookmarks" />
-        ) : null
+        <GroupGridSkeleton slug={slug} scope={scope} canEdit={!readOnly} />
       ) : groups.length === 0 ? (
         <EmptyState
           icon={<Icon name="bookmark" size={20} />}

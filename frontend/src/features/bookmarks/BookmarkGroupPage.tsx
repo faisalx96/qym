@@ -18,7 +18,6 @@ import {
   type BookmarkWrite,
 } from '@/api/bookmarks';
 import { useCrumbLabel } from '@/lib/crumb-label';
-import { useDelayedPending } from '@/lib/pending';
 import { useDocumentTitle, useProjectContext } from '@/features/shell';
 import { constrained } from '@/features/shell/layout';
 import { RunsPage } from '@/features/runs-list/RunsPage';
@@ -32,12 +31,12 @@ import {
   IconButton,
   PageHeader,
   SegmentedControl,
-  Skeleton,
   UserName,
   useToast,
 } from '@/ui';
 import { BookmarkCard, runLabel } from './BookmarkCard';
 import { BookmarkDialog } from './BookmarkDialog';
+import { BookmarkGroupSkeleton } from './BookmarkSkeletons';
 import { GroupDialog } from './GroupDialog';
 import { bookmarksPath } from './lib/route';
 import styles from './BookmarksPage.module.css';
@@ -119,17 +118,12 @@ export function BookmarkGroupPage({ groupId }: { groupId: string }) {
   const navigate = useNavigate();
   const detail = useBookmarkGroup(groupId);
   const group = detail.data;
-  const showSkeleton = useDelayedPending(detail.isPending);
   useCrumbLabel(group?.name);
   useDocumentTitle(group ? `${group.name} · Bookmarks` : `${project.name} · Bookmarks`);
   const missing = detail.error instanceof ApiError && detail.error.status === 404;
 
-  if (showSkeleton && !group)
-    return (
-      <div className={constrained}>
-        <Skeleton kind="lines" rows={3} label="Loading the group" />
-      </div>
-    );
+  // Skeleton redesign: the header and the runs table frame at once (their bones wait out the shared reveal clock)
+  if (detail.isPending) return <BookmarkGroupSkeleton groupId={groupId} />;
   if (detail.isError)
     return (
       <div className={constrained} data-testid="group-missing">
