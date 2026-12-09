@@ -9,7 +9,9 @@ import {
   type AnalysisDocument,
 } from '@/api/analysis';
 import { ApiError } from '@/lib/http';
+import { INERT } from '@/features/shell/skeletons/parts';
 import {
+  Bone,
   Button,
   ConfirmDialog,
   EmptyState,
@@ -17,7 +19,7 @@ import {
   Icon,
   IconButton,
   SectionHeader,
-  Skeleton,
+  SkeletonFrame,
   Switch,
   Text,
   useToast,
@@ -38,10 +40,13 @@ export function DocumentsPanel({
   scope,
   canManage,
   uploadLimitBytes,
+  knownCount,
 }: {
   scope: AnalysisScope;
   canManage: boolean;
   uploadLimitBytes?: number | null;
+  /** The enabled documents the config counts: the number of rows drawn while the library loads. */
+  knownCount?: number;
 }) {
   const docs = useAnalysisDocuments(scope);
   const upload = useUploadDocument(scope);
@@ -183,7 +188,30 @@ export function DocumentsPanel({
           compact
         />
       ) : docs.isPending ? (
-        <Skeleton kind="lines" rows={3} label="Loading documents" reserve />
+        <SkeletonFrame label="Loading documents" className={s.docLoading}>
+          <ul className={s.docList} {...INERT}>
+            {Array.from({ length: Math.max(1, knownCount ?? 1) }, (_, i) => (
+              <li key={i} className={s.doc}>
+                <Icon name="book" size={14} />
+                <div className={s.docMain}>
+                  <Text variant="md" weight={600}>
+                    <Bone w={`${18 + ((i * 7) % 12)}ch`} />
+                  </Text>
+                  <Text variant="sm" tone="muted">
+                    <Bone w="16ch" />
+                  </Text>
+                </div>
+                <Switch isSelected isDisabled={!canManage} aria-label="Included">
+                  Included
+                </Switch>
+                {canManage ? <IconButton tile tone="danger" icon="trash" label="Delete" /> : null}
+              </li>
+            ))}
+          </ul>
+          <Text variant="sm" tone="muted" as="p">
+            <Bone w="60ch" />
+          </Text>
+        </SkeletonFrame>
       ) : documents.length === 0 ? (
         <EmptyState
           compact
