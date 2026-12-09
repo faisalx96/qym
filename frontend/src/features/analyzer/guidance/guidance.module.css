@@ -26,6 +26,13 @@
   background: var(--bg-hover);
 }
 
+/* the document rows while the library loads: the list and its total line, spaced as in .docs */
+.docLoading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
 .docList {
   display: flex;
   flex-direction: column;

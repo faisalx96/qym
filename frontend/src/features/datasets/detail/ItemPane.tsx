@@ -8,8 +8,9 @@ import {
   ConfirmDialog,
   ErrorState,
   IconButton,
+  Bone,
   LinkButton,
-  Skeleton,
+  SkeletonFrame,
   Text,
   useToast,
   Flag,
@@ -19,9 +20,12 @@ import { ConflictNotice } from '../components/ConflictNotice';
 import { FieldEditor } from '../components/FieldEditor';
 import { DisabledBanner, EnableButton, useItemStateActions } from '../components/ItemStateUi';
 import { useItemEditor } from '../item/useItemEditor';
+import { useCachedListItem } from '../lib/cachedItem';
 import { formatJson } from '../lib/itemValue';
+import fieldStyles from '../components/FieldEditor.module.css';
 import { datasetPath } from '../lib/route';
 import { SaveFooter } from '@/features/shell/settings/SettingsCard';
+import { INERT } from '@/features/shell/skeletons/parts';
 import styles from './ItemPane.module.css';
 import { APP_LOCALE } from '@/lib/dates';
 
@@ -66,7 +70,9 @@ export function ItemPane({
 }: ItemPaneProps) {
   const toast = useToast();
   const q = useDatasetItem(slug, dataset.slug, version.version, itemId);
-  const item: DatasetItem | undefined = q.data;
+  // The row the user opened is in the items list: draw it from there while the item request runs (no skeleton).
+  const listItem = useCachedListItem(slug, dataset.slug, version.version, itemId);
+  const item: DatasetItem | undefined = q.data ?? (q.isPending ? listItem : undefined);
   const editor = useItemEditor(slug, dataset.slug, version.version, item);
   const state = useItemStateActions(slug, dataset.slug, version);
   const [disableOpen, setDisableOpen] = useState(false);
@@ -111,7 +117,9 @@ export function ItemPane({
         labels: it.labels,
       }),
     ).then((ok) =>
-      ok ? toast.show('Copied item as JSON', { tone: 'success' }) : toast.show('Copy failed', { tone: 'error' }),
+      ok
+        ? toast.show('Copied item as JSON', { tone: 'success' })
+        : toast.show('Copy failed', { tone: 'error' }),
     );
 
   // cv4 E7: the pane reaches down to the bottom of the viewport, and the field editors grow into the free height.
@@ -166,7 +174,12 @@ export function ItemPane({
         </div>
         <div className={styles.headActions}>
           {item ? (
-            <IconButton label="Copy as JSON" icon="copy" onPress={() => copyItem(item)} data-testid="pane-copy-json" />
+            <IconButton
+              label="Copy as JSON"
+              icon="copy"
+              onPress={() => copyItem(item)}
+              data-testid="pane-copy-json"
+            />
           ) : null}
           <IconButton label="Previous item" icon="chevron-up" onPress={() => onNavigate(-1)} />
           <IconButton label="Next item" icon="chevron-down" onPress={() => onNavigate(1)} />
@@ -182,7 +195,7 @@ export function ItemPane({
         </div>
       </header>
       <div className={styles.scroll}>
-        {q.isPending ? <Skeleton kind="lines" rows={5} label="Loading item" /> : null}
+        {q.isPending && !item ? <ItemFieldsSkeleton /> : null}
         {q.isError ? (
           <ErrorState
             compact
@@ -301,5 +314,40 @@ export function ItemPane({
         onConfirm={() => answerTypeChange(true)}
       />
     </aside>
+  );
+}
+
+/** The pane's field list while the item loads: the three field cards (label, type, actions) with bones for values. */
+function ItemFieldsSkeleton() {
+  return (
+    <SkeletonFrame label="Loading item" className={styles.fields}>
+      {(
+        [
+          ['Input', [42, 30]],
+          ['Expected output', [24]],
+          ['Metadata', [4, 20, 16, 4]],
+        ] as const
+      ).map(([label, lines]) => (
+        <section key={label} className={fieldStyles.panel} data-compact="" data-fill="">
+          <header className={fieldStyles.head}>
+            <div className={fieldStyles.headLeft}>
+              <span className={fieldStyles.label}>{label}</span>
+              <Bone w="6ch" />
+            </div>
+            <div className={fieldStyles.headActions} {...INERT}>
+              <IconButton label={`Expand ${label}`} icon="expand" />
+              <IconButton label={`Copy ${label}`} icon="copy" />
+            </div>
+          </header>
+          <div className={fieldStyles.pre}>
+            {lines.map((w, i) => (
+              <div key={i}>
+                <Bone w={`${w}ch`} />
+              </div>
+            ))}
+          </div>
+        </section>
+      ))}
+    </SkeletonFrame>
   );
 }

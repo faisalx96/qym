@@ -12,8 +12,10 @@ import {
   type RuleVersionsResponse,
 } from '@/api/analysis';
 import { ApiError } from '@/lib/http';
+import { INERT } from '@/features/shell/skeletons/parts';
 import {
   ActionTile,
+  Bone,
   Button,
   Checkbox,
   ConfirmDialog,
@@ -24,8 +26,9 @@ import {
   Flag,
   Icon,
   IconButton,
+  SearchField,
   SectionHeader,
-  Skeleton,
+  SkeletonFrame,
   Text,
   TextLink,
   UserName,
@@ -79,7 +82,7 @@ export function RulesPanel({
         compact
       />
     );
-  if (!versions.data || !config.data) return <Skeleton kind="lines" rows={6} label="Loading rules" reserve />;
+  if (!versions.data || !config.data) return <RulesSkeleton canManage={canManage} />;
   return (
     <RulesView
       scope={scope}
@@ -88,6 +91,85 @@ export function RulesPanel({
       canManage={canManage && config.data.can_manage_analysis_rules}
       onOpenVersion={onOpenVersion}
     />
+  );
+}
+
+/**
+ * The rules while the versions load (skeleton polish): the version rail as a timeline and the open version's header,
+ * search row and rule rows, in the loaded classes, with bones for the names.
+ */
+function RulesSkeleton({ canManage }: { canManage: boolean }) {
+  const versions: TimelineItem[] = [0, 1].map((i) => ({
+    key: `bone-${i}`,
+    title: (
+      <span className={s.versionTop}>
+        <Bone w="3ch" />
+        <Bone w="10ch" />
+      </span>
+    ),
+    meta: (
+      <span className={s.versionMeta}>
+        <Bone w="22ch" />
+      </span>
+    ),
+  }));
+  return (
+    <SkeletonFrame label="Loading rules">
+      <div className={s.layout} {...INERT}>
+        <aside className={s.versions}>
+          <Text variant="md" weight={600} as="h3" className={s.versionsTitle}>
+            Versions
+          </Text>
+          <Timeline markAlign="start" items={versions} />
+        </aside>
+        <div className={s.main}>
+          <SectionHeader
+            title={
+              <>
+                Rules in <Bone w="3ch" />
+              </>
+            }
+            description={<Bone w="44ch" />}
+            aside={
+              <Button size="sm">
+                <Bone w="7ch" />
+              </Button>
+            }
+          />
+          <div className={s.editor}>
+            <div className={s.ruleTools}>
+              <SearchField
+                label="Search rules"
+                placeholder="Search rules"
+                value=""
+                width="var(--search-width)"
+              />
+              {canManage ? (
+                <>
+                  <span className={s.spacer} />
+                  <Button size="sm" variant="primary" icon={<Icon name="plus" size={12} />}>
+                    Add rule
+                  </Button>
+                </>
+              ) : null}
+            </div>
+            <span className={s.saveState} />
+            <ul className={s.ruleList}>
+              {[24, 30, 18].map((w) => (
+                <li key={w} className={s.rule}>
+                  <div className={s.ruleHead}>
+                    <span className={s.ruleToggle}>
+                      <Icon name="expand" size={12} />
+                      <Bone w={`${w}ch`} />
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </div>
+    </SkeletonFrame>
   );
 }
 

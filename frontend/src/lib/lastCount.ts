@@ -3,7 +3,7 @@
  * loaded, per project. A cold load's skeleton draws that many rows, capped at what the list can show, so the loaded
  * rows land where the bones were (no shift, no invented count: an unknown list draws a small default).
  */
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { KEYS, readLocal, writeLocal } from './storage';
 
 /** The count `what` last loaded with in `scope` (a project slug, a group id), or null when it never loaded here. */
@@ -34,4 +34,18 @@ export function useRememberCount(
   useEffect(() => {
     if (count !== undefined) writeLastCount(what, scope, count);
   }, [what, scope, count]);
+}
+
+/**
+ * `count` once known (and remembered), else the count the last load remembered, else null (never loaded here). For a
+ * list that draws its skeleton rows (or reserves its empty state) from the last count.
+ */
+export function useLastCount(
+  what: string,
+  scope: string | null | undefined,
+  count: number | undefined,
+): number | null {
+  const stored = useMemo(() => readLastCount(what, scope), [what, scope]);
+  useRememberCount(what, scope, count);
+  return count ?? stored;
 }

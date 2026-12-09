@@ -271,7 +271,7 @@ function Loaded({ detail: x }: { detail: ExperimentDetail }) {
             : []),
         ]}
       />
-      <QueueStrip projectId={project.id} slug={slug} experimentId={x.id} live={live} />
+      <QueueStrip projectId={project.id} slug={slug} experimentId={x.id} live={live} jobs={x.jobs} />
       {x.jobs.length ? (
         <MatrixCard
           slug={slug}

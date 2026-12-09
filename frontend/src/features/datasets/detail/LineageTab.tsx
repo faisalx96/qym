@@ -6,8 +6,9 @@ import {
   ErrorState,
   type IconName,
   LinkButton,
+  Bone,
   Section,
-  Skeleton,
+  SkeletonFrame,
   Tag,
   Text,
   Card,
@@ -25,14 +26,16 @@ export function LineageTab({
   slug,
   datasetRef,
   openVersionId,
+  knownVersions,
 }: {
   slug: string;
   datasetRef: string;
+  /** The page's version list (cached): while the lineage loads, the version tree is drawn from it at once. */
+  knownVersions?: DatasetVersion[];
   /** The version open on the page: its card takes the selected outline (cv4 X15, as the first qym). */
   openVersionId?: string | null;
 }) {
   const query = useDatasetLineage(slug, datasetRef);
-  if (query.isPending) return <Skeleton kind="list" rows={4} label="Loading lineage" reserve />;
   if (query.isError)
     return (
       <ErrorState
@@ -41,8 +44,10 @@ export function LineageTab({
         onRetry={() => void query.refetch()}
       />
     );
-  if (!query.data) return null;
-  const { versions, changes } = query.data;
+  const data =
+    query.data ?? (query.isPending && knownVersions ? { versions: knownVersions, changes: null } : null);
+  if (!data) return null;
+  const { versions, changes } = data;
   if (!versions.length)
     return <EmptyState title="No versions yet" body="Create the first draft to start the version history." />;
   const byId = new Map(versions.map((v) => [v.id, v] as const));
@@ -139,7 +144,13 @@ export function LineageTab({
         <ul className={styles.tree}>{roots.map((v) => renderNode(v, 0))}</ul>
       </Section>
       <Section title="Change log" description="Every change to this dataset’s versions, oldest first.">
-        {changes.length ? (
+        {changes === null ? (
+          <Card>
+            <SkeletonFrame label="Loading the change log">
+              <Timeline items={changeLogBones(versions)} />
+            </SkeletonFrame>
+          </Card>
+        ) : changes.length ? (
           // cv4 E10, cv5 H5: the shared Timeline, one mark on the rail for each event, then the time, what happened
           // and, directly after it (cv4 Y8), who did it
           <Card>
@@ -165,6 +176,21 @@ export function LineageTab({
       </Section>
     </div>
   );
+}
+
+/**
+ * Bone rows for the change log while it loads, one per event the versions imply: each version was created, each
+ * published one was published, and the production alias was set once.
+ */
+function changeLogBones(versions: DatasetVersion[]) {
+  const published = versions.filter((v) => v.published_at).length;
+  const count = versions.length + published + (published ? 1 : 0);
+  return Array.from({ length: Math.max(1, count) }, (_, i) => ({
+    key: `bone-${i}`,
+    time: <Bone w="9ch" />,
+    title: <Bone w={`${14 + ((i * 7) % 10)}ch`} />,
+    meta: <Bone w="10ch" />,
+  }));
 }
 
 /** The mark of a change log event (cv4 E10). */
