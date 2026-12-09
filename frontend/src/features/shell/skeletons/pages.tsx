@@ -77,7 +77,6 @@ import { readOnlySettingsNote } from '../settings/copy';
 import { AdminSkeleton } from './admin';
 import { ExperimentsTableSkeleton, NewExperimentButtonSkeleton, QueueBodySkeleton } from './experiments';
 
-export { QueueBodySkeleton };
 /** The admin tabs import their loading frames from here. */
 export {
   AdminMaintenanceSkeleton,
@@ -122,12 +121,13 @@ function ExperimentsListSkeleton() {
         actions={readOnly ? undefined : <NewExperimentButtonSkeleton />}
         tabs={<ExperimentsTabsSkeleton current="experiments" />}
       />
-      <ExperimentsTableSkeleton projectId={project?.project.id} />
+      <ExperimentsTableSkeleton slug={project?.slug} />
     </div>
   );
 }
 
 function QueueSkeleton() {
+  const project = useOptionalProject();
   return (
     <div className={fullWidth}>
       <SkeletonHeader
@@ -135,7 +135,7 @@ function QueueSkeleton() {
         description="Jobs waiting for or running on this project’s Evaluation Service environments, in dispatch order."
         tabs={<ExperimentsTabsSkeleton current="queue" />}
       />
-      <QueueBodySkeleton />
+      <QueueBodySkeleton projectId={project?.project.id} slug={project?.slug} />
     </div>
   );
 }
@@ -957,5 +957,6 @@ export const ROOT_SKELETONS: PageSkeletonEntry[] = [
 /** /feedback/:ref: a submitted request (FB-…) or a draft's chat, as the route's own pending branch draws them. */
 function FeedbackItemSkeleton() {
   const { pathname } = useLocation();
-  return /^\/feedback\/FB-/i.test(pathname) ? <RequestLoadingFrame /> : <ChatLoadingFrame />;
+  const ref = pathname.replace(/^\/feedback\//, '').replace(/\/$/, '');
+  return /^FB-/i.test(ref) ? <RequestLoadingFrame refId={ref} /> : <ChatLoadingFrame />;
 }

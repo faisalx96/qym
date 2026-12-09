@@ -7,7 +7,9 @@
  */
 import type { ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { ExperimentList } from '@/api/experiments';
+import { useLocation } from 'react-router-dom';
+import { evalEnvironmentsKey, type EvalEnvironment } from '@/api/evalCommon';
+import { KEYS, readJson } from '@/lib/storage';
 import {
   Bone,
   Button,
@@ -21,7 +23,6 @@ import {
   Select,
   SkeletonFrame,
   StatStrip,
-  Tag,
   Text,
   type Column,
 } from '@/ui';
@@ -58,9 +59,10 @@ function SkeletonTable({
   minWidth,
   selectable,
   toolbar,
-  rows,
+  known,
 }: {
-  rows?: number;
+  /** The count the list last loaded with (lib/lastCount): bone rows and the footer's pagination, as the page draws. */
+  known?: { rows: number; total: number; pageSize: number; noun: string };
   label: string;
   storageKey: string;
   columns: Col[];
@@ -81,10 +83,22 @@ function SkeletonTable({
         minWidth={minWidth}
         density="regular"
         loading
-        skeletonRows={rows}
+        skeletonRows={known?.rows}
       >
         {toolbar}
-        <DataTable.Footer />
+        <DataTable.Footer
+          pagination={
+            known
+              ? {
+                  total: known.total,
+                  page: 1,
+                  pageSize: known.pageSize,
+                  noun: known.noun,
+                  onPageChange: noop,
+                }
+              : undefined
+          }
+        />
       </DataTable>
     </div>
   );
@@ -104,29 +118,35 @@ const EXPERIMENT_COLUMNS: Col[] = [
   { id: 'age', header: 'Created', type: 'date', width: 120, priority: 2 },
 ];
 
-/** The experiments table while the list loads: the page's toolbar with its default filters, header and bone rows. */
 /** The list's page size (ExperimentsPage PAGE_SIZE). */
 const EXPERIMENTS_PAGE_SIZE = 50;
 
-/** Rows of the newest cached list of this project's experiments, so a return visit draws the length it will have. */
-function useCachedExperimentRows(projectId: string | undefined): number | undefined {
-  const qc = useQueryClient();
-  if (!projectId) return undefined;
-  const lists = qc.getQueriesData<ExperimentList>({ queryKey: ['experiments', projectId, 'list'] });
-  let newest: { at: number; n: number } | null = null;
-  for (const [key, data] of lists) {
-    if (!data) continue;
-    const at = qc.getQueryState(key)?.dataUpdatedAt ?? 0;
-    if (!newest || at > newest.at) newest = { at, n: data.experiments.length };
-  }
-  return newest && newest.n > 0 ? Math.min(newest.n, EXPERIMENTS_PAGE_SIZE) : undefined;
+/**
+ * The count a list last loaded with (lib/lastCount, the key the page writes). The experiments list uses it only on
+ * its unfiltered first page (`plainOnly`); the queue uses it under any filter, as each page does.
+ */
+function useLastListCount(list: string, slug: string | undefined, plainOnly = true): number | undefined {
+  const { search } = useLocation();
+  if (!slug || (plainOnly && new URLSearchParams(search).size)) return undefined;
+  const v = readJson<unknown>(KEYS.listLastCount(list, slug), null);
+  return typeof v === 'number' && Number.isInteger(v) && v > 0 ? v : undefined;
 }
 
-export function ExperimentsTableSkeleton({ projectId }: { projectId?: string }) {
-  const rows = useCachedExperimentRows(projectId);
+/** The experiments table while the list loads: the page's toolbar with its default filters, header and bone rows. */
+export function ExperimentsTableSkeleton({ slug }: { slug?: string }) {
+  const total = useLastListCount('experiments', slug);
   return (
     <SkeletonTable
-      rows={rows}
+      known={
+        total === undefined
+          ? undefined
+          : {
+              rows: Math.min(total, EXPERIMENTS_PAGE_SIZE),
+              total,
+              pageSize: EXPERIMENTS_PAGE_SIZE,
+              noun: 'experiments',
+            }
+      }
       label="Experiments"
       storageKey="experiments.list.v2"
       columns={EXPERIMENT_COLUMNS}
@@ -179,19 +199,19 @@ const QUEUE_COLUMNS: Col[] = [
   { id: 'progress', header: 'Run progress', width: 170, priority: 2 },
 ];
 
-function EnvCardSkeleton() {
+/** QueuePage's EnvCardSkeleton: the name when the environments are cached, bones for the health tag and counts. */
+function EnvCardSkeleton({ name }: { name: string | null }) {
   return (
-    <Card as="section" compact className={queueStyles.envCard}>
+    <Card as="section" compact tone="neutral" className={queueStyles.envCard}>
       <div className={queueStyles.envBody}>
         <div className={queueStyles.envHead}>
           <Text variant="lg" as="span">
-            <Bone w="14ch" />
+            {name ?? <Bone w="12ch" />}
           </Text>
-          <Tag>
-            <Bone w="5ch" />
-          </Tag>
+          <Bone w="8ch" />
         </div>
         <StatStrip
+          aria-label="Jobs"
           items={[
             { key: 'inflight', label: 'In flight', icon: <Icon name="play" />, value: <Bone w="2ch" /> },
             { key: 'queued', label: 'Queued', icon: <Icon name="clock" />, value: <Bone w="2ch" /> },
@@ -203,14 +223,26 @@ function EnvCardSkeleton() {
   );
 }
 
+/** The environment names QueuePage draws while it loads: the cached environments (under the URL's filter), else 2. */
+function useQueueEnvNames(projectId: string | undefined): (string | null)[] {
+  const qc = useQueryClient();
+  const { search } = useLocation();
+  const envs = projectId ? qc.getQueryData<EvalEnvironment[]>(evalEnvironmentsKey(projectId)) : undefined;
+  if (!envs?.length) return [null, null];
+  const only = new URLSearchParams(search).get('environment');
+  return envs.filter((e) => !only || e.id === only).map((e) => e.name);
+}
+
 /** The Queue page under its header: environment cards, the jobs table with its toolbar, the remote-queue section. */
-export function QueueBodySkeleton() {
+export function QueueBodySkeleton({ projectId, slug }: { projectId?: string; slug?: string }) {
+  const names = useQueueEnvNames(projectId);
+  const jobs = useLastListCount('queue-jobs', slug, false);
   return (
     <SkeletonFrame label="Loading queue">
       <ul className={queueStyles.envCards} {...INERT}>
-        {[0, 1].map((i) => (
+        {names.map((name, i) => (
           <li key={i}>
-            <EnvCardSkeleton />
+            <EnvCardSkeleton name={name} />
           </li>
         ))}
       </ul>
@@ -221,6 +253,7 @@ export function QueueBodySkeleton() {
           columns={QUEUE_COLUMNS}
           minWidth={1050}
           selectable
+          known={jobs ? { rows: jobs, total: jobs, pageSize: jobs, noun: 'jobs' } : undefined}
           toolbar={
             <DataTable.Toolbar
               search={
