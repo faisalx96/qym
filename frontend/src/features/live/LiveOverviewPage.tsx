@@ -7,7 +7,8 @@ import { useDelayedPending } from '@/lib/pending';
 import { formatShortDayKey } from '@/lib/dates';
 import { useSearchParamsState } from '@/lib/url-state';
 import { projectPath } from '@/app/routes';
-import { ErrorState, InlineNotice, LinkButton, PageHeader, Skeleton } from '@/ui';
+import { INERT } from '@/features/shell/skeletons/parts';
+import { Bone, ErrorState, InlineNotice, LinkButton, PageHeader, Skeleton } from '@/ui';
 import { staleText } from './lib/stale';
 import { SourceControl } from './components/SourceControl';
 import { DaySwitcher } from './components/DaySwitcher';
@@ -26,11 +27,14 @@ export function LiveOverviewPage({
   source,
   day,
   zone: sourceZone,
+  revealed = false,
 }: {
   slug: string;
   source: string;
   day: string;
   zone?: string;
+  /** The sources gate before this page showed its bones: show the loading frames at once, with no hidden gap. */
+  revealed?: boolean;
 }) {
   const { project } = useProjectContext();
   useDocumentTitle(`Live · ${project.name}`);
@@ -78,26 +82,10 @@ export function LiveOverviewPage({
         />
       ) : null}
       {!query.isError && (query.isPending || showSkeleton) ? (
-        <div
-          className={styles.loading}
-          style={overviewFrames(cachedOverview, daysPage)}
-          data-live-loading="true"
-          data-visible={showSkeleton ? 'true' : 'false'}
-        >
-          <Skeleton kind="chart" height="var(--live-status-height)" label="Loading worker status" />
-          <Skeleton kind="chart" height="var(--live-tiles-height)" label="Loading day numbers" />
-          <div className={styles.mixRow}>
-            <Skeleton kind="chart" height="var(--live-mix-height)" label="Loading diagnosis mix" />
-            <Skeleton kind="chart" height="var(--live-means-height)" label="Loading average scores" />
-          </div>
-          <Skeleton
-            kind="chart"
-            height="var(--live-services-height)"
-            label="Loading service health and canaries"
-          />
-          <Skeleton kind="chart" height="var(--live-trend-height)" label="Loading turns over time" />
-          <Skeleton kind="chart" height="var(--live-days-height)" label="Loading days" />
-        </div>
+        <OverviewLoading
+          frames={overviewFrames(cachedOverview, daysPage)}
+          visible={showSkeleton || revealed}
+        />
       ) : overview ? (
         <>
           {overview.status.stale ? (
@@ -137,6 +125,61 @@ export function LiveOverviewPage({
           />
         </>
       ) : null}
+    </div>
+  );
+}
+
+/** The overview's sections at their loaded heights while the overview loads (`frames` from `overviewFrames`). */
+export function OverviewLoading({ frames, visible }: { frames: Record<string, string>; visible: boolean }) {
+  return (
+    <div
+      className={styles.loading}
+      style={frames}
+      data-live-loading="true"
+      data-visible={visible ? 'true' : 'false'}
+    >
+      <Skeleton kind="chart" height="var(--live-status-height)" label="Loading worker status" />
+      <Skeleton kind="chart" height="var(--live-tiles-height)" label="Loading day numbers" />
+      <div className={styles.mixRow}>
+        <Skeleton kind="chart" height="var(--live-mix-height)" label="Loading diagnosis mix" />
+        <Skeleton kind="chart" height="var(--live-means-height)" label="Loading average scores" />
+      </div>
+      <Skeleton
+        kind="chart"
+        height="var(--live-services-height)"
+        label="Loading service health and canaries"
+      />
+      <Skeleton kind="chart" height="var(--live-trend-height)" label="Loading turns over time" />
+      <Skeleton kind="chart" height="var(--live-days-height)" label="Loading days" />
+    </div>
+  );
+}
+
+/**
+ * The overview before the live sources are known (the source picks the overview): the real header with bones for the
+ * source and day controls, and the sections at their first-load heights.
+ */
+export function LiveOverviewSkeleton({ slug, visible }: { slug: string; visible: boolean }) {
+  return (
+    <div className={`${fullWidth} ${styles.page}`}>
+      <div className={styles.overviewHeader} data-live-block="header">
+        <PageHeader
+          title="Live evaluation"
+          description="Every real user turn, evaluated as it happens"
+          meta={[
+            <span key="controls" className={styles.headerControls}>
+              <Bone w="16ch" />
+              <Bone control w={190} />
+            </span>,
+          ]}
+          actions={
+            <div {...INERT}>
+              <LinkButton to={projectPath(slug, 'live/worker')}>Manage worker</LinkButton>
+            </div>
+          }
+        />
+      </div>
+      <OverviewLoading frames={overviewFrames(undefined, 1)} visible={visible} />
     </div>
   );
 }

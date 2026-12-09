@@ -6,6 +6,7 @@ import { useDocumentTitle } from '@/features/shell/hooks';
 import { fullWidth } from '@/features/shell/layout';
 import { useDelayedPending } from '@/lib/pending';
 import { useSearchParamsState } from '@/lib/url-state';
+import { INERT } from '@/features/shell/skeletons/parts';
 import { Card, ErrorState, Skeleton, StatStrip, TabPanel, Tabs } from '@/ui';
 import { AnswerSqlTab } from './components/turn/AnswerSqlTab';
 import { ChartsTab } from './components/turn/ChartsTab';
@@ -38,7 +39,18 @@ const tabs = [
   { id: 'evaluator', label: 'Evaluator' },
 ];
 
-export function LiveTurnPage({ slug, source, turnId }: { slug: string; source: string; turnId: string }) {
+export function LiveTurnPage({
+  slug,
+  source,
+  turnId,
+  revealed = false,
+}: {
+  slug: string;
+  source: string;
+  turnId: string;
+  /** The sources gate before this page showed its bones: show the loading frame at once, with no hidden gap. */
+  revealed?: boolean;
+}) {
   const queryClient = useQueryClient();
   const query = useLiveTurn(slug, turnId, source);
   const modelIndex = useModelIndex(slug);
@@ -71,82 +83,7 @@ export function LiveTurnPage({ slug, source, turnId }: { slug: string; source: s
         />
       ) : null}
       {query.isPending ? (
-        <div className={styles.loading} data-visible={showSkeleton ? 'true' : 'false'} aria-busy="true">
-          <Skeleton kind="chart" height="var(--turn-header-height)" label="Loading turn header" />
-          <Card compact>
-            <Skeleton kind="lines" rows={2} label="Loading verdict reason" />
-          </Card>
-          <StatStrip
-            variant="compact"
-            aria-label="Loading turn numbers"
-            items={['Agent success', 'Compliance A', 'Compliance B', 'Latency', 'Result rows', 'Charts'].map(
-              (label) => ({
-                key: label,
-                label,
-                value: <Skeleton kind="value" width="3ch" label={`Loading ${label.toLowerCase()}`} />,
-              }),
-            )}
-          />
-          <Skeleton kind="chart" height="var(--tab-height)" label="Loading turn sections" />
-          {tab === 'charts' ? (
-            <div className={styles.panel} data-live-block="charts-loading" data-chart-slots={chartSlots}>
-              <div className={styles.stack}>
-                {Array.from({ length: chartSlots }, (_, index) => (
-                  <EvidenceCard key={index} title={`Chart ${index + 1}`}>
-                    <div className={styles.loadingChart}>
-                      <Skeleton kind="chart" height="100%" label={`Loading chart screenshot ${index + 1}`} />
-                    </div>
-                    <Skeleton kind="lines" rows={3} label={`Loading chart evidence ${index + 1}`} />
-                  </EvidenceCard>
-                ))}
-              </div>
-            </div>
-          ) : tab === 'judges' ? (
-            <JudgesLoading />
-          ) : tab === 'diagnosis' ? (
-            <div className={styles.panel}>
-              <EvidenceCard title="How we got here">
-                <Skeleton kind="lines" rows={6} label="Loading how we got here" />
-              </EvidenceCard>
-              <EvidenceCard title="Insightor rules behind this verdict">
-                <Skeleton kind="lines" rows={1} label="Loading Insightor rules" />
-              </EvidenceCard>
-              <EvidenceCard title="What Insightor did">
-                <Skeleton kind="lines" rows={4} label="Loading turn facts" />
-              </EvidenceCard>
-            </div>
-          ) : (
-            <div className={styles.panel}>
-              {(tab === 'conversation'
-                ? [['Turns in this conversation', 6]]
-                : tab === 'evaluator'
-                  ? [
-                      ['How this turn was evaluated', 8],
-                      ['Scores', 8],
-                      ['Problems during evaluation', 2],
-                      ['Raw evaluation detail', 1],
-                    ]
-                  : tab === 'services'
-                    ? [
-                        ['Services', 8],
-                        ['Tool calls', 6],
-                      ]
-                    : [
-                        ['Final answer', 5],
-                        ['SQL comparison', 12],
-                      ]
-              ).map(([title, rows]) => (
-                <EvidenceCard key={title} title={String(title)}>
-                  <Skeleton
-                    kind="lines"
-                    rows={Number(rows)}
-                    label={`Loading ${String(title).toLowerCase()}`}
-                  />
-                </EvidenceCard>
-              ))}
-            </div>
-          )}
-        </div>
+        <TurnLoading tab={tab} chartSlots={chartSlots} visible={showSkeleton || revealed} />
       ) : data ? (
         <ExplanationLanguageProvider>
           <TurnHeader
@@ -194,6 +131,117 @@ export function LiveTurnPage({ slug, source, turnId }: { slug: string; source: s
           </div>
         </ExplanationLanguageProvider>
       ) : null}
+    </div>
+  );
+}
+
+/** The turn page's sections at their loaded heights while the turn loads; the selected tab's cards under the strip. */
+export function TurnLoading({
+  tab,
+  chartSlots,
+  visible,
+}: {
+  tab: string;
+  chartSlots: number;
+  visible: boolean;
+}) {
+  return (
+    <div className={styles.loading} data-visible={visible ? 'true' : 'false'} aria-busy="true">
+      <Skeleton kind="chart" height="var(--turn-header-height)" label="Loading turn header" />
+      <Card compact>
+        <Skeleton kind="lines" rows={2} label="Loading verdict reason" />
+      </Card>
+      <StatStrip
+        variant="compact"
+        aria-label="Loading turn numbers"
+        items={['Agent success', 'Compliance A', 'Compliance B', 'Latency', 'Result rows', 'Charts'].map(
+          (label) => ({
+            key: label,
+            label,
+            value: <Skeleton kind="value" width="3ch" label={`Loading ${label.toLowerCase()}`} />,
+          }),
+        )}
+      />
+      <div data-live-block="tabs" {...INERT}>
+        <Tabs label="Turn sections" items={tabs} selected={tab} onSelect={() => undefined}>
+          <TabPanel id={tab} className={styles.panel}>
+            {tab === 'charts' ? (
+              <div data-live-block="charts-loading" data-chart-slots={chartSlots}>
+                <div className={styles.stack}>
+                  {Array.from({ length: chartSlots }, (_, index) => (
+                    <EvidenceCard key={index} title={`Chart ${index + 1}`}>
+                      <div className={styles.loadingChart}>
+                        <Skeleton
+                          kind="chart"
+                          height="100%"
+                          label={`Loading chart screenshot ${index + 1}`}
+                        />
+                      </div>
+                      <Skeleton kind="lines" rows={3} label={`Loading chart evidence ${index + 1}`} />
+                    </EvidenceCard>
+                  ))}
+                </div>
+              </div>
+            ) : tab === 'judges' ? (
+              <JudgesLoading />
+            ) : tab === 'diagnosis' ? (
+              <>
+                <EvidenceCard title="How we got here">
+                  <Skeleton kind="lines" rows={6} label="Loading how we got here" />
+                </EvidenceCard>
+                <EvidenceCard title="Insightor rules behind this verdict">
+                  <Skeleton kind="lines" rows={1} label="Loading Insightor rules" />
+                </EvidenceCard>
+                <EvidenceCard title="What Insightor did">
+                  <Skeleton kind="lines" rows={4} label="Loading turn facts" />
+                </EvidenceCard>
+              </>
+            ) : (
+              <>
+                {(tab === 'conversation'
+                  ? [['Turns in this conversation', 6]]
+                  : tab === 'evaluator'
+                    ? [
+                        ['How this turn was evaluated', 8],
+                        ['Scores', 8],
+                        ['Problems during evaluation', 2],
+                        ['Raw evaluation detail', 1],
+                      ]
+                    : tab === 'services'
+                      ? [
+                          ['Services', 8],
+                          ['Tool calls', 6],
+                        ]
+                      : [
+                          ['Final answer', 5],
+                          ['SQL comparison', 12],
+                        ]
+                ).map(([title, rows]) => (
+                  <EvidenceCard key={title} title={String(title)}>
+                    <Skeleton
+                      kind="lines"
+                      rows={Number(rows)}
+                      label={`Loading ${String(title).toLowerCase()}`}
+                    />
+                  </EvidenceCard>
+                ))}
+              </>
+            )}
+          </TabPanel>
+        </Tabs>
+      </div>
+    </div>
+  );
+}
+
+/** The turn page before the live sources are known: the loading frame of the selected tab. */
+export function LiveTurnSkeleton({ visible }: { visible: boolean }) {
+  const { get } = useSearchParamsState();
+  const selected = get('tab', 'diagnosis');
+  const tab = tabs.some((item) => item.id === selected) ? selected : 'diagnosis';
+  return (
+    <div className={`${fullWidth} ${styles.page}`}>
+      <TurnLoading tab={tab} chartSlots={tab === 'charts' ? 1 : 0} visible={visible} />
     </div>
   );
 }

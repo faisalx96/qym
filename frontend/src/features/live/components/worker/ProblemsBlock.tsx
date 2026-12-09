@@ -21,7 +21,6 @@ import {
   ErrorState,
   LinkButton,
   MultiSelect,
-  Skeleton,
   StatusMark,
   Tag,
   Text,
@@ -306,11 +305,12 @@ export function ProblemsBlock({
           title="Couldn’t load worker problems"
           onRetry={onEventsRetry}
         />
-      ) : eventsPending ? (
-        <Skeleton reserve kind="rows" rows={PROBLEMS_PAGE_SIZE} label="Loading worker problems" />
-      ) : rows.length ? (
+      ) : eventsPending || rows.length ? (
+        // While a page loads, the same table draws bone rows under its real header, so nothing moves on arrival.
         <DataTable<LiveWorkerEvent>
-          aria-label="Worker problems"
+          aria-label={eventsPending ? 'Loading worker problems' : 'Worker problems'}
+          loading={eventsPending}
+          skeletonRows={PROBLEMS_PAGE_SIZE}
           variant="embedded"
           density="regular"
           verticalAlign="top"
