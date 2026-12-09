@@ -7,7 +7,8 @@
  * This module is in the main chunk (the skeletons render before a page's chunk loads), so it imports only '@/ui',
  * the layout classes and small CSS modules.
  */
-import { Fragment, useContext, type ComponentType } from 'react';
+import { Fragment, useContext, useLayoutEffect, useRef, type ComponentType, type CSSProperties } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import {
   Bone,
@@ -16,13 +17,12 @@ import {
   Checkbox,
   Icon,
   IconButton,
-  Identicon,
   KeyValueGrid,
   PageHeader,
   SearchField,
-  SegmentedControl,
   Section,
   Select,
+  Skeleton,
   SkeletonFrame,
   Stack,
   StatStrip,
@@ -31,9 +31,6 @@ import {
   Text,
 } from '@/ui';
 import docsStyles from '@/features/docs/DocsPage.module.css';
-import { STATE_OPTIONS } from '@/features/datasets/lib/itemState';
-import itemStyles from '@/features/datasets/item/ItemPage.module.css';
-import fieldStyles from '@/features/datasets/components/FieldEditor.module.css';
 import docsArticleStyles from '@/features/docs/DocsArticle.module.css';
 import { FIRST_PAGE, findPage, type DocsPageRef } from '@/features/docs/content';
 import { DocsNav } from '@/features/docs/DocsNav';
@@ -46,7 +43,11 @@ import reviewsStyles from '@/features/reviews/ReviewsPage.module.css';
 import reviewRowStyles from '@/features/reviews/ReviewRow.module.css';
 import { parseDatasetRoute } from '@/features/datasets/lib/route';
 import analyzerStyles from '@/features/analyzer/analyzer.module.css';
+import paneStyles from '@/features/analyzer/blocks/pane.module.css';
+import { readPaneWidth } from '@/features/analyzer/PaneResizer';
 import { ProjectLanding } from '@/features/analyzer/ProjectLanding';
+import { parseScope } from '@/features/analyzer/useAnalyzerRoute';
+import type { AnalysisConfig, RunSummary } from '@/api/analysis';
 import { RunAnalyzeSkeleton } from '@/features/analyzer/RunAnalyzeSkeleton';
 import { FeedbackListSkeleton } from '@/features/feedback/ListFrame';
 import { ChatLoadingFrame, RequestLoadingFrame } from '@/features/feedback/LoadingFrames';
@@ -76,6 +77,7 @@ import {
 import { readOnlySettingsNote } from '../settings/copy';
 import { AdminSkeleton } from './admin';
 import { ExperimentsTableSkeleton, NewExperimentButtonSkeleton, QueueBodySkeleton } from './experiments';
+import { DatasetDetailSkeleton, DatasetItemSkeleton } from './datasets';
 
 /** The admin tabs import their loading frames from here. */
 export {
@@ -350,147 +352,8 @@ export function DatasetCatalogActionsSkeleton() {
   );
 }
 
-const DATASET_TABS = [
-  { id: 'items', label: 'Items' },
-  { id: 'runs', label: 'Runs' },
-  { id: 'lineage', label: 'Lineage' },
-  { id: 'access', label: 'Access' },
-  { id: 'settings', label: 'Settings' },
-];
-
-export const DATASET_ITEM_COLUMNS: SkeletonColumn[] = [
-  { header: '#', type: 'number', width: 64, priority: 1 },
-  { header: 'Input', flex: true, priority: 1 },
-  { header: 'Expected', flex: true, priority: 2 },
-  { header: 'Metadata', width: 180, priority: 3 },
-  { header: 'Runs', type: 'number', width: 70, priority: 3 },
-  { header: 'Latency', type: 'duration', width: 90, priority: 3 },
-];
-
-/** A dataset page while the dataset loads: identicon, name, version switcher, tabs, and the items table. */
-export function DatasetDetailSkeleton() {
-  const [params] = useSearchParams();
-  const { pathname } = useLocation();
-  const route = parseDatasetRoute(pathname.replace(/^.*?\/datasets\/?/, ''), params);
-  const tab = params.get('tab') ?? 'items';
-  return (
-    <div className={fullWidth}>
-      <SkeletonHeader
-        leading={<Identicon seed={route.ref} chip />}
-        title={route.ref.length || 12}
-        description={44}
-        actions={
-          <Stack direction="row" gap="sm">
-            <Bone control w={140} />
-            <Bone control w={96} />
-          </Stack>
-        }
-      />
-      <SkeletonTabs label="Dataset sections" items={DATASET_TABS} selected={tab}>
-        {tab === 'items' ? (
-          <TableSkeleton
-            label="Loading items"
-            columns={DATASET_ITEM_COLUMNS}
-            rows={10}
-            density="compact"
-            menus
-            toolbar={
-              <SearchField
-                label="Search items"
-                hideLabel
-                placeholder="Search items"
-                width="var(--search-width)"
-              />
-            }
-            filters={
-              <>
-                <Button variant="neutral" size="sm" icon={<Icon name="plus" size={12} />}>
-                  Metadata
-                </Button>
-                <SegmentedControl
-                  label="Item state"
-                  value="active"
-                  onChange={noop}
-                  options={STATE_OPTIONS.map((o) => ({ value: o.id, label: o.label }))}
-                />
-              </>
-            }
-            footer={<Bone w="10ch" />}
-          />
-        ) : (
-          <SkeletonFrame label="Loading dataset">
-            <Bone block w="100%" h={240} card />
-          </SkeletonFrame>
-        )}
-      </SkeletonTabs>
-    </div>
-  );
-}
-
-/** A read-only field panel (Input, Expected output, Metadata) with its real head and a few value lines. */
-function FieldSkeleton({ label, lines }: { label: string; lines: number[] }) {
-  return (
-    <section className={fieldStyles.panel}>
-      <header className={fieldStyles.head}>
-        <div className={fieldStyles.headLeft}>
-          <span className={fieldStyles.label}>{label}</span>
-          <Bone w="6ch" />
-        </div>
-        <div className={fieldStyles.headActions} {...INERT}>
-          <IconButton label={`Expand ${label}`} icon="expand" />
-          <IconButton label={`Copy ${label}`} icon="copy" />
-        </div>
-      </header>
-      <div className={fieldStyles.pre}>
-        {lines.map((w, i) => (
-          <div key={i}>
-            <Bone w={`${w}ch`} />
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-/** A dataset item page while the item loads: "Item #N", its tabs, and the input / expected / metadata editors. */
-export function DatasetItemSkeleton() {
-  return (
-    <div className={fullWidth}>
-      <SkeletonHeader
-        title={10}
-        meta={[7, 12, 18, 10, 12, 14]}
-        actions={
-          <Stack direction="row" gap="sm">
-            <Bone control w={130} />
-            <Bone control w={90} />
-            <Bone control w={70} />
-          </Stack>
-        }
-      />
-      <SkeletonTabs
-        label="Item sections"
-        selected="details"
-        items={[
-          { id: 'details', label: 'Details' },
-          { id: 'runs', label: 'Runs' },
-          { id: 'history', label: 'History' },
-        ]}
-      >
-        <SkeletonFrame label="Loading item">
-          <div className={itemStyles.panels}>
-            <div className={itemStyles.mainCol}>
-              <FieldSkeleton label="Input" lines={[4, 48, 60, 30, 4]} />
-              <FieldSkeleton label="Expected output" lines={[12]} />
-            </div>
-            <div className={itemStyles.sideCol}>
-              <FieldSkeleton label="Metadata" lines={[4, 16, 20, 4]} />
-            </div>
-          </div>
-        </SkeletonFrame>
-      </SkeletonTabs>
-    </div>
-  );
-}
+/* The dataset page and the item page: skeletons/datasets.tsx. The pages import them from here. */
+export { DatasetDetailSkeleton, DatasetItemSkeleton };
 
 function DatasetsSkeleton() {
   const { pathname } = useLocation();
@@ -513,40 +376,104 @@ function DatasetsSkeleton() {
 
 /* ── Analysis, Reviews, Settings ─────────────────────────────────────────────────────────────────────── */
 
+/** RunShell's PANE_QUERY: from this width the run workspace is full width and shows the prompt pane. */
+const ANALYZER_PANE_QUERY = '(min-width: 1500px)';
+
+/**
+ * PromptPanePlaceholder (analyzer/blocks/PromptPane.tsx) in its loading state, fitted to the viewport as its
+ * useFitHeight does on the first frame (360px at least, 12px above the window's bottom).
+ */
+function PromptPaneSkeleton() {
+  const ref = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const top = Math.max(0, el.getBoundingClientRect().top);
+    el.style.setProperty('--pane-height', `${Math.max(360, Math.floor(window.innerHeight - top - 12))}px`);
+  }, []);
+  return (
+    <aside ref={ref} className={paneStyles.pane} aria-label="Prompt preview">
+      <header className={paneStyles.head}>
+        <div className={paneStyles.titleRow}>
+          <Text as="h2" variant="md" weight={650}>
+            Prompt preview
+          </Text>
+        </div>
+      </header>
+      <div className={paneStyles.scroll}>
+        <Skeleton kind="lines" rows={12} label="Building prompt preview" />
+      </div>
+    </aside>
+  );
+}
+
+/**
+ * The analyzer page (AnalyzerPage, AnalyzerFrame, RunShell). Without a run: the centred page, ProjectLanding on
+ * Analyze run. With a run: RunShell's frame, full width with the prompt pane from 1500px, the run's name line, and
+ * the run workspace's skeleton. The tab counts come from the analyzer config, as the loaded frame's do: drawn when
+ * the config is cached, else absent (the loaded page has none either until the config loads).
+ */
 function AnalysisSkeleton() {
   const [params] = useSearchParams();
   const { pathname } = useLocation();
+  const qc = useQueryClient();
+  const pane = useMediaQuery(ANALYZER_PANE_QUERY);
   const slug = pathname.split('/')[2] ?? '';
-  const scope = params.get('scope') ?? 'run';
-  const views = ['run', 'categories', 'rules', 'documents'];
-  const runView = scope === 'run' && Boolean(params.get('run'));
+  const runId = params.get('run') || '';
+  const tab = parseScope(params.get('scope'));
+  // analysisConfigKey and runSummaryKey (api/analysis.ts), copied so that module stays out of the main chunk
+  const config = qc.getQueryData<AnalysisConfig>([
+    'analysis',
+    'config',
+    runId ? `run:${runId}` : `project:${slug}`,
+  ]);
+  const run = runId ? qc.getQueryData<RunSummary>(['run', 'summary', runId])?.run : undefined;
+  const wide = Boolean(runId) && pane;
+  const paneWidth = wide ? readPaneWidth() : null;
+  const guidanceBones = (
+    <SkeletonFrame label="Loading analysis">
+      <Stack gap="md">
+        {[0, 1, 2, 3].map((i) => (
+          <Bone key={i} block w="100%" h={56} card />
+        ))}
+      </Stack>
+    </SkeletonFrame>
+  );
   return (
-    <div className={`${fullWidth} ${analyzerStyles.page}`}>
+    <div
+      className={`${wide ? fullWidth : constrained} ${analyzerStyles.page}`}
+      data-wide={wide ? '' : undefined}
+    >
       <PageHeader
         title="Auto-analysis"
-        // the loaded header's words: with a run, RunShell's line for the tab; without one, AnalyzerPage's
         description={
-          !params.get('run')
+          !runId
             ? 'Diagnose failed metric targets, and keep the project guidance the analyzer uses up to date.'
-            : runView
+            : tab === 'run'
               ? 'Diagnose the failed metric targets of one run.'
               : 'Project guidance the analyzer uses for every run: categories, rules and reference documents.'
         }
-        meta={params.get('run') ? [<Bone key="run" w="24ch" />] : undefined}
+        meta={!runId ? undefined : run ? [run.run_name || run.run_id] : [<Bone key="run" w="24ch" />]}
         tabs={
           <div {...INERT}>
             <Tabs
               label="Auto-analysis views"
-              selected={views.includes(scope) ? scope : 'run'}
+              selected={tab}
               onSelect={noop}
               items={[
                 { id: 'run', label: 'Analyze run' },
-                { id: 'categories', label: 'Diagnosis categories' },
+                {
+                  id: 'categories',
+                  label: 'Diagnosis categories',
+                  count: config
+                    ? (config.category_catalog?.categories ?? config.default_categories).length
+                    : undefined,
+                },
                 { id: 'rules', label: 'Rules' },
-                { id: 'documents', label: 'Documents' },
+                { id: 'documents', label: 'Documents', count: config?.enabled_document_count },
               ]}
             >
-              {views.map((id) => (
+              {(['run', 'categories', 'rules', 'documents'] as const).map((id) => (
                 <TabPanel key={id} id={id} className={analyzerStyles.tabPanel} forceMount>
                   {null}
                 </TabPanel>
@@ -555,18 +482,37 @@ function AnalysisSkeleton() {
           </div>
         }
       />
-      {scope === 'run' && !params.get('run') ? (
-        <ProjectLanding slug={slug} onGuidance={noop} />
-      ) : runView ? (
-        <RunAnalyzeSkeleton />
+      {!runId ? (
+        tab === 'run' ? (
+          <ProjectLanding slug={slug} onGuidance={noop} />
+        ) : (
+          guidanceBones
+        )
       ) : (
-        <SkeletonFrame label="Loading analysis">
-          <Stack gap="md">
-            {[0, 1, 2, 3].map((i) => (
-              <Bone key={i} block w="100%" h={56} card />
-            ))}
-          </Stack>
-        </SkeletonFrame>
+        <div
+          className={analyzerStyles.shell}
+          data-pane={wide ? '' : undefined}
+          style={paneWidth != null ? ({ '--pane-w': `${paneWidth}px` } as CSSProperties) : undefined}
+        >
+          <div className={analyzerStyles.main}>
+            {tab === 'run' ? (
+              <RunAnalyzeSkeleton />
+            ) : (
+              <div className={analyzerStyles.guidance} data-wide={wide ? '' : undefined}>
+                {guidanceBones}
+              </div>
+            )}
+          </div>
+          {wide ? (
+            <div className={analyzerStyles.paneCol}>
+              <div className={analyzerStyles.paneStick}>
+                <div className={analyzerStyles.paneSlot}>
+                  <PromptPaneSkeleton />
+                </div>
+              </div>
+            </div>
+          ) : null}
+        </div>
       )}
     </div>
   );

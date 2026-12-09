@@ -1680,7 +1680,12 @@ describe('consistency v3: family E (pages, dialogs, forms, layout)', () => {
     const words = /^Save (changes|access|connection|behaviour|groups|rules)$/;
     const problems: string[] = [];
     for (const f of noDev) {
-      if (rel(f) === 'features/datasets/item/ItemPage.tsx') continue;
+      // the item page's header Save, and its route skeleton that mirrors that header
+      if (
+        rel(f) === 'features/datasets/item/ItemPage.tsx' ||
+        rel(f) === 'features/shell/skeletons/datasets.tsx'
+      )
+        continue;
       for (const b of elements(read(f), ['Button']))
         if (words.test(b.text)) problems.push(`${rel(f)}:${b.line}: ${b.text}`);
     }
