@@ -15,6 +15,7 @@ import { useEvalEnvironments, type EvalEnvironment } from '@/api/evalCommon';
 import { useDocumentTitle, useProjectContext } from '@/features/shell';
 import { fullWidth } from '@/features/shell/layout';
 import { tableLoading, useDelayedPending } from '@/lib/pending';
+import { useLastCount } from '@/lib/lastCount';
 import {
   ClearFiltersButton,
   DataTable,
@@ -96,6 +97,10 @@ export function ExperimentsPage() {
     a.localeCompare(b),
   );
   const filtered = Boolean(status || mine || latency || needle || Object.keys(versioning).length);
+  // The unfiltered list remembers its total: the next visit draws that many skeleton rows and its footer at once.
+  const plain = !filtered && page === 1;
+  const lastTotal = useLastCount('experiments', slug, plain ? query.data?.total : undefined);
+  const knownTotal = plain && query.isPending && lastTotal ? lastTotal : null;
 
   function update(mutate: (next: URLSearchParams) => void) {
     setParams(
@@ -175,13 +180,7 @@ export function ExperimentsPage() {
       type: 'text',
       width: 180,
       priority: 3,
-      cell: (x) => (
-        <UserCell
-          id={x.created_by_user_id}
-          name={x.created_by_name}
-          email={x.created_by_email}
-        />
-      ),
+      cell: (x) => <UserCell id={x.created_by_user_id} name={x.created_by_name} email={x.created_by_email} />,
     },
     {
       id: 'age',
@@ -332,6 +331,7 @@ export function ExperimentsPage() {
           minWidth={1000}
           density="regular"
           loading={tableLoading(query.isPending, showSkeleton)}
+          skeletonRows={knownTotal ? Math.min(PAGE_SIZE, knownTotal) : undefined}
           refreshing={query.isFetching && !showSkeleton && live}
           error={query.isError && !query.data ? query.error : undefined}
           errorTitle="Couldn’t load experiments"
@@ -405,7 +405,15 @@ export function ExperimentsPage() {
                       onPageChange: (p) =>
                         update((next) => (p > 1 ? next.set('page', String(p)) : next.delete('page'))),
                     }
-                : undefined
+                : knownTotal
+                  ? {
+                      total: knownTotal,
+                      page: 1,
+                      pageSize: PAGE_SIZE,
+                      noun: 'experiments',
+                      onPageChange: () => {},
+                    }
+                  : undefined
             }
           />
         </DataTable>

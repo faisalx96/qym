@@ -24,13 +24,14 @@ import {
 } from '@/api/evalQueue';
 import { announceRunStatus } from '@/lib/run-status';
 import { useBackoffInterval } from '@/lib/backoff';
-import { QueueBodySkeleton } from '@/features/shell/skeletons/pages';
+import { useLastCount } from '@/lib/lastCount';
 import { useSearchParamsState } from '@/lib/url-state';
 import { errorMessage } from '@/api/evalCommon';
 import { runPath } from '@/app/routes';
 import { useDocumentTitle, useProjectContext } from '@/features/shell';
 import { fullWidth } from '@/features/shell/layout';
 import {
+  Bone,
   Button,
   ClearFiltersButton,
   CountTile,
@@ -50,6 +51,7 @@ import {
   Card,
   Flag,
   SearchField,
+  SkeletonFrame,
   StatStrip,
 } from '@/ui';
 import { DataTable } from '@/ui';
@@ -422,6 +424,8 @@ export function QueuePage() {
     filters.environment || filters.statuses?.length || filters.mine || filters.latency || filters.experiment,
   );
   const environments = query.data?.environments ?? [];
+  // The unfiltered queue remembers its length: the next visit draws that many bone rows and its footer at once.
+  const lastJobs = useLastCount('queue-jobs', slug, filtered ? undefined : query.data?.jobs.length);
 
   return (
     <div className={fullWidth} data-queue-page>
@@ -436,22 +440,33 @@ export function QueuePage() {
           {filterRow}
         </div>
       )}
-      {query.isPending ? (
-        <QueueBodySkeleton />
-      ) : query.isError && !query.data ? (
+      {query.isError && !query.data ? (
         <ErrorState
           error={query.error}
           title="Couldn’t load the queue"
           onRetry={() => void query.refetch()}
         />
-      ) : query.data ? (
+      ) : query.data || query.isPending ? (
+        // While the queue loads the page draws its own frame (skeleton polish): the environment cards from the cached
+        // environments, the real toolbar and the table with bone rows, so the filters and the table never move.
         <>
           <ul className={styles.envCards} aria-label="Environments">
-            {environments.map((env) => (
-              <li key={env.id}>
-                <EnvCard env={env} />
-              </li>
-            ))}
+            {query.data
+              ? environments.map((env) => (
+                  <li key={env.id}>
+                    <EnvCard env={env} />
+                  </li>
+                ))
+              : (envs.data?.length
+                  ? envs.data
+                      .filter((e) => !filters.environment || e.id === filters.environment)
+                      .map((e) => e.name)
+                  : [null, null]
+                ).map((name, i) => (
+                  <li key={i}>
+                    <EnvCardSkeleton name={name} />
+                  </li>
+                ))}
           </ul>
           <section className={styles.jobs} aria-label="Our jobs">
             <DataTable<QueueJob>
@@ -493,7 +508,9 @@ export function QueuePage() {
                       : undefined
               }
               aria-label="Queued jobs in dispatch order"
-              refreshing={query.isFetching}
+              loading={query.isPending}
+              skeletonRows={query.isPending && lastJobs ? lastJobs : undefined}
+              refreshing={query.isFetching && !query.isPending}
               isFiltered={filtered}
               empty={
                 <EmptyState
@@ -542,19 +559,25 @@ export function QueuePage() {
               />
               <DataTable.Footer
                 filterNote={
-                  query.data.total > query.data.jobs.length
-                    ? `Showing the first ${query.data.jobs.length} of ${query.data.total} jobs`
-                    : search.trim()
-                      ? `Filtered from ${query.data.jobs.length} jobs`
-                      : undefined
+                  !query.data
+                    ? undefined
+                    : query.data.total > query.data.jobs.length
+                      ? `Showing the first ${query.data.jobs.length} of ${query.data.total} jobs`
+                      : search.trim()
+                        ? `Filtered from ${query.data.jobs.length} jobs`
+                        : undefined
                 }
-                pagination={{
-                  total: jobs.length,
-                  page: 1,
-                  pageSize: Math.max(1, jobs.length),
-                  noun: 'jobs',
-                  onPageChange: () => {},
-                }}
+                pagination={
+                  query.data || lastJobs
+                    ? {
+                        total: query.data ? jobs.length : (lastJobs ?? 0),
+                        page: 1,
+                        pageSize: Math.max(1, query.data ? jobs.length : (lastJobs ?? 0)),
+                        noun: 'jobs',
+                        onPageChange: () => {},
+                      }
+                    : undefined
+                }
               />
             </DataTable>
             {!jobs.every((j) => j.can_cancel) && jobs.length ? (
@@ -579,6 +602,32 @@ export function QueuePage() {
         />
       ) : null}
     </div>
+  );
+}
+
+/** An environment card while the queue loads: its name when the environments are cached, bones for the counts. */
+function EnvCardSkeleton({ name }: { name: string | null }) {
+  return (
+    <SkeletonFrame label="Loading the environment">
+      <Card as="section" compact tone="neutral" className={styles.envCard}>
+        <div className={styles.envBody}>
+          <div className={styles.envHead}>
+            <Text variant="lg" as="span">
+              {name ?? <Bone w="12ch" />}
+            </Text>
+            <Bone w="8ch" />
+          </div>
+          <StatStrip
+            aria-label="Jobs"
+            items={[
+              { key: 'inflight', label: 'In flight', icon: <Icon name="play" />, value: <Bone w="2ch" /> },
+              { key: 'queued', label: 'Queued', icon: <Icon name="clock" />, value: <Bone w="2ch" /> },
+              { key: 'blocked', label: 'Blocked', icon: <Icon name="ban" />, value: <Bone w="2ch" /> },
+            ]}
+          />
+        </div>
+      </Card>
+    </SkeletonFrame>
   );
 }
 
