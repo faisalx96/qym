@@ -1,12 +1,17 @@
-/** The route skeletons of the Factory pages (FactoryListPage, FactoryDetailPage and its tabs); this module is in the main chunk. */
+/**
+ * The route skeleton of the Factory pages (FactoryListPage, FactoryDetailPage and its tabs); this module is in the main
+ * chunk. The list and the detail frame are the pages' own (FactorySkeletons.tsx, a light module). The Access and Settings
+ * tab bodies mirror the tabs' loading frames, whose modules carry the tabs themselves.
+ */
 import { useContext, type ReactNode } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import cardHeadStyles from '@/features/datasets/detail/SettingsTab.module.css';
 import { AuthContext } from '@/features/shell/AuthContext';
 import { constrained } from '@/features/shell/layout';
+import { useOptionalProject } from '@/features/shell/ProjectContext';
 import { SaveFooter } from '@/features/shell/settings/SettingsCard';
 import { readLastShape } from '@/features/shell/skeletons/lastShape';
-import { INERT, SkeletonTabs } from '@/features/shell/skeletons/parts';
+import { INERT } from '@/features/shell/skeletons/parts';
 import {
   Bone,
   Button,
@@ -16,18 +21,16 @@ import {
   InlineNotice,
   PageHeader,
   RadioGroup,
-  SearchField,
-  SegmentedControl,
   Select,
   SkeletonFrame,
   Text,
   Textarea,
   type Column,
 } from '@/ui';
-import { ACCESS_LEVELS, ACCESS_SENTENCE, FACTORY_DESCRIPTION, RULE_KINDS, RULE_STATUSES } from './lib/copy';
-import { parseFactoryRoute, type FactoryTab } from './lib/route';
+import { FactoryDetailSkeleton, FactoryListSkeleton, useFactorySeed } from './FactorySkeletons';
+import { ACCESS_LEVELS, ACCESS_SENTENCE, FACTORY_DESCRIPTION } from './lib/copy';
+import { parseFactoryRoute } from './lib/route';
 import detailStyles from './FactoryDetailPage.module.css';
-import listStyles from './FactoryListPage.module.css';
 
 const noop = () => undefined;
 
@@ -39,9 +42,6 @@ function Inert({ children }: { children: ReactNode }) {
     </div>
   );
 }
-
-/** A row action tile (IconButton `tile`). */
-const tile = (key: number) => <Bone key={key} block w="var(--tile-size)" h="var(--tile-size)" />;
 
 /**
  * The real DataTable in its loading state, with the tab's own column specs (widths, minimum widths, wrap and second
@@ -105,115 +105,6 @@ function CardHead({
   );
 }
 
-/* ── /projects/:slug/factory ─────────────────────────────────────────────────────────────────────────── */
-
-/** The connected-dataset cards while they load: FactoryCard's head, the three counts and the labelled footer. */
-export function FactoryCardsSkeleton({ count = 4 }: { count?: number }) {
-  return (
-    <SkeletonFrame label="Loading the factory">
-      <ul className={listStyles.grid}>
-        {Array.from({ length: count }, (_, i) => (
-          <Card as="li" key={i} className={listStyles.entry}>
-            <div className={listStyles.head}>
-              <Bone block w={68} h={68} />
-              <div className={listStyles.title}>
-                <Text variant="xl" weight={650} as="span" className={listStyles.name}>
-                  <Bone w={`${10 + (i % 3) * 3}ch`} />
-                </Text>
-                <Text variant="sm" as="span" mono>
-                  <Bone w={`${8 + (i % 2) * 4}ch`} />
-                </Text>
-              </div>
-            </div>
-            <div className={listStyles.stats}>
-              {['rules', 'official', 'categories'].map((noun) => (
-                <span key={noun} className={listStyles.stat}>
-                  <strong className={listStyles.count}>
-                    <Bone w="2ch" />
-                  </strong>
-                  {noun}
-                </span>
-              ))}
-            </div>
-            <dl className={listStyles.meta}>
-              <dt>Grouped by</dt>
-              <dd>
-                <Bone w="8ch" />
-              </dd>
-              <dt>Last analysis</dt>
-              <dd>
-                <Bone w="7ch" />
-              </dd>
-            </dl>
-          </Card>
-        ))}
-      </ul>
-    </SkeletonFrame>
-  );
-}
-
-/** /projects/:slug/factory while the account, the project or the page's chunk loads. */
-export function FactoryListSkeleton() {
-  return (
-    <div className={constrained}>
-      <PageHeader
-        title="Factory"
-        description={FACTORY_DESCRIPTION}
-        meta={[<Bone key="count" w="20ch" />]}
-        actions={
-          <Inert>
-            <Button variant="primary" icon={<Icon name="plus" size={12} />}>
-              Connect dataset
-            </Button>
-          </Inert>
-        }
-      />
-      <FactoryCardsSkeleton />
-    </div>
-  );
-}
-
-/* ── /projects/:slug/factory/:factoryId ──────────────────────────────────────────────────────────────── */
-
-const FACTORY_TAB_ITEMS = [
-  { id: 'rules', label: 'Rules' },
-  { id: 'categories', label: 'Categories' },
-  { id: 'generation', label: 'Generation' },
-  { id: 'access', label: 'Access' },
-  { id: 'settings', label: 'Settings' },
-];
-
-// The column specs of tabs/RulesTab.tsx (the Group header names the grouping key once the factory loads).
-const RULE_COLUMNS: Column<unknown>[] = [
-  {
-    id: 'title',
-    header: 'Rule',
-    flex: true,
-    minWidth: 280,
-    priority: 1,
-    cardTitle: true,
-    wrap: true,
-    secondary: noop,
-  },
-  { id: 'status', header: 'Status', width: 120, priority: 1 },
-  { id: 'category', header: 'Categories', width: 220, priority: 2, wrap: true },
-  { id: 'group', header: 'Group', width: 160, priority: 2 },
-  { id: 'source', header: 'Source', width: 100, priority: 3 },
-  { id: 'added', header: 'Added', width: 130, priority: 3 },
-  { id: 'actions', header: 'Actions', hideLabel: true, width: 110, priority: 1 },
-];
-
-// The column specs of tabs/GenerationTab.tsx.
-const JOB_COLUMNS: Column<unknown>[] = [
-  { id: 'kind', header: 'Job', width: 180, priority: 1, cardTitle: true, secondary: noop },
-  { id: 'status', header: 'Status', width: 120, priority: 1 },
-  { id: 'progress', header: 'Progress', flex: true, minWidth: 220, priority: 2, wrap: true },
-  { id: 'output', header: 'Dataset', width: 220, priority: 1 },
-  { id: 'who', header: 'Started by', width: 170, priority: 3 },
-  { id: 'when', header: 'Started', width: 130, priority: 3 },
-  { id: 'actions', header: 'Actions', hideLabel: true, width: 80, priority: 1 },
-];
-
 // The column specs of tabs/FactoryAccessTab.tsx (the Actions column is the access manager's).
 const accessColumns = (editable: boolean): Column<unknown>[] => [
   { id: 'person', header: 'Person', flex: true, minWidth: 200, priority: 1, cardTitle: true },
@@ -225,124 +116,9 @@ const accessColumns = (editable: boolean): Column<unknown>[] => [
     : []),
 ];
 
-const ALL = '__all';
 const VALUE = '__value';
 /** A Select whose value comes from the factory: its trigger shows a bone where the value goes. */
 const boneValue = { items: [{ key: VALUE, label: '' }], value: VALUE, renderValue: () => <Bone w="12ch" /> };
-
-function RulesTabSkeleton() {
-  return (
-    <SkeletonFrame label="Loading rules">
-      <div className={detailStyles.tab}>
-        <div {...INERT} className={detailStyles.toolbar}>
-          <SearchField label="Search rules" hideLabel placeholder="Title or rule text" shortcut="/" />
-          <Select
-            label="Category"
-            hideLabel
-            items={[{ key: ALL, label: 'All categories' }]}
-            value={ALL}
-            onChange={noop}
-            searchable={false}
-            triggerVariant="bar"
-            showValue="always"
-          />
-          <Select
-            label="Group"
-            hideLabel
-            items={[{ key: ALL, label: 'All groups' }]}
-            value={ALL}
-            onChange={noop}
-            searchable="auto"
-            triggerVariant="bar"
-            showValue="always"
-          />
-          <Select
-            label="Kind"
-            hideLabel
-            items={RULE_KINDS}
-            value="all"
-            onChange={noop}
-            searchable={false}
-            triggerVariant="bar"
-            showValue="always"
-          />
-          <SegmentedControl label="Rule status" value="all" onChange={noop} options={RULE_STATUSES} />
-          <span className={detailStyles.toolbarEnd}>
-            <Text as="span" variant="sm" tone="muted">
-              <Bone w="7ch" />
-            </Text>
-            <Button variant="neutral" icon={<Icon name="plus" size={12} />}>
-              Add rule
-            </Button>
-          </span>
-        </div>
-        <LoadingTable label="Rules" columns={RULE_COLUMNS} rows={6} density="comfortable" />
-      </div>
-    </SkeletonFrame>
-  );
-}
-
-function CategoriesTabSkeleton() {
-  return (
-    <SkeletonFrame label="Loading categories">
-      <div className={detailStyles.tab}>
-        <div {...INERT} className={detailStyles.toolbar}>
-          <Text as="p" variant="base" tone="muted">
-            The agent looks for every category in every group. A description tells it what counts; a JSON
-            schema makes each rule carry a structured body.
-          </Text>
-          <span className={detailStyles.toolbarEnd}>
-            <Button variant="neutral" icon={<Icon name="plus" size={12} />}>
-              Add category
-            </Button>
-          </span>
-        </div>
-        <ul className={detailStyles.cards}>
-          {[0, 1].map((i) => (
-            <Card as="li" key={i} className={detailStyles.entry}>
-              <div className={detailStyles.entryHead}>
-                <span className={detailStyles.entryTitle}>
-                  <Text variant="md" weight={600} as="span" className={detailStyles.entryName}>
-                    <Bone w={`${9 + i * 4}ch`} />
-                  </Text>
-                  <Bone w="8ch" h="1.3em" />
-                  <Bone w="6ch" h="1.3em" />
-                </span>
-                <span className={detailStyles.rowActions}>{[0, 1].map(tile)}</span>
-              </div>
-              <p className={detailStyles.description}>
-                <Bone w={`${60 + i * 20}%`} />
-              </p>
-              <Text as="p" variant="sm" tone="muted">
-                <Bone w="36ch" />
-              </Text>
-            </Card>
-          ))}
-        </ul>
-      </div>
-    </SkeletonFrame>
-  );
-}
-
-function GenerationTabSkeleton() {
-  return (
-    <SkeletonFrame label="Loading jobs">
-      <div className={detailStyles.tab}>
-        <div {...INERT} className={detailStyles.toolbar}>
-          <Text as="p" variant="base" tone="muted">
-            A generation writes its items to a new draft dataset; open it to review, edit and publish them.
-          </Text>
-          <span className={detailStyles.toolbarEnd}>
-            <Button variant="primary" icon={<Icon name="factory" size={12} />}>
-              Generate data
-            </Button>
-          </span>
-        </div>
-        <LoadingTable label="Factory jobs" columns={JOB_COLUMNS} rows={4} />
-      </div>
-    </SkeletonFrame>
-  );
-}
 
 /**
  * The Access tab while it loads. Who may change access is only known once it loads; an admin always may, so an admin
@@ -540,66 +316,54 @@ function SettingsTabSkeleton() {
   );
 }
 
-function TabBodySkeleton({ tab, isAdmin }: { tab: FactoryTab; isAdmin: boolean }) {
-  switch (tab) {
-    case 'categories':
-      return <CategoriesTabSkeleton />;
-    case 'generation':
-      return <GenerationTabSkeleton />;
-    case 'access':
-      return <AccessTabSkeleton editable={isAdmin} />;
-    case 'settings':
-      return <SettingsTabSkeleton />;
-    default:
-      return <RulesTabSkeleton />;
-  }
-}
-
-/**
- * /projects/:slug/factory/:factoryId while the account, the project or the page's chunk loads: the hero (the dataset,
- * its version, grouping, model and last analysis are data), the Analyze and Generate actions a member with the modify
- * level sees (every member, in the default access mode), and the URL's tab (`?tab=`) in its loading frame.
- */
-export function FactoryDetailSkeleton() {
-  const [params] = useSearchParams();
-  const auth = useContext(AuthContext);
-  const isAdmin = auth?.isAdmin ?? readLastShape()?.admin ?? false;
-  const { tab } = parseFactoryRoute('detail', params);
+/** /projects/:slug/factory: FactoryListPage's header over its own card grid frame. */
+function FactoryListRouteSkeleton() {
+  const readOnly = useOptionalProject()?.readOnly ?? false;
   return (
     <div className={constrained}>
       <PageHeader
-        title={<Bone w="14ch" />}
-        description={
-          <>
-            Connected dataset · <Bone w="4ch" /> · <Bone w="9ch" />
-          </>
-        }
+        title="Factory"
+        description={FACTORY_DESCRIPTION}
         meta={[
-          <Bone key="group" w="15ch" />,
-          <Bone key="model" w="18ch" />,
-          <Bone key="analyzed" w="14ch" />,
+          <span key="count">
+            <Bone w="18ch" />
+          </span>,
         ]}
         actions={
-          <Inert>
-            <Button variant="neutral" icon={<Icon name="sparkles" size={12} />}>
-              Analyze rules
-            </Button>
-            <Button variant="primary" icon={<Icon name="factory" size={12} />}>
-              Generate data
-            </Button>
-          </Inert>
+          readOnly ? null : (
+            <Inert>
+              <Button variant="primary" icon={<Icon name="plus" size={12} />}>
+                Connect dataset
+              </Button>
+            </Inert>
+          )
         }
       />
-      <SkeletonTabs label="Factory sections" items={FACTORY_TAB_ITEMS} selected={tab}>
-        <TabBodySkeleton tab={tab} isAdmin={isAdmin} />
-      </SkeletonTabs>
+      <FactoryListSkeleton />
     </div>
+  );
+}
+
+/** /projects/:slug/factory/:factoryId: the detail page's own frame (the cached list's seed fills the header). */
+function FactoryDetailRouteSkeleton({ splat }: { splat: string }) {
+  const [params] = useSearchParams();
+  const { factoryId, tab } = parseFactoryRoute(splat, params);
+  const seed = useFactorySeed(factoryId ?? '');
+  const auth = useContext(AuthContext);
+  const isAdmin = auth?.isAdmin ?? readLastShape()?.admin ?? false;
+  return (
+    <FactoryDetailSkeleton
+      tab={tab}
+      seed={seed}
+      readOnly={useOptionalProject()?.readOnly ?? false}
+      bodies={{ access: <AccessTabSkeleton editable={isAdmin} />, settings: <SettingsTabSkeleton /> }}
+    />
   );
 }
 
 /** The factory area's route skeleton: the list, or one factory's page. */
 export function FactoryRouteSkeleton() {
   const { pathname } = useLocation();
-  const detail = /\/factory\/[^/]+/.test(pathname);
-  return detail ? <FactoryDetailSkeleton /> : <FactoryListSkeleton />;
+  const splat = pathname.match(/\/factory\/([^/]+)/)?.[1];
+  return splat ? <FactoryDetailRouteSkeleton splat={splat} /> : <FactoryListRouteSkeleton />;
 }
