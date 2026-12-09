@@ -59,7 +59,7 @@
 }
 
 .segment[data-focused] {
-  background: color-mix(in srgb, var(--accent-primary) var(--tint-strong), transparent);
+  background: color-mix(in srgb, var(--accent-primary-fill) var(--tint-strong), transparent);
   color: var(--text-primary);
 }
 
@@ -190,8 +190,8 @@
 }
 
 .day[data-selected] {
-  background: var(--accent-primary);
-  color: var(--bg-void);
+  background: var(--accent-solid);
+  color: var(--accent-on-solid);
   font-weight: 650;
 }
 

@@ -99,17 +99,17 @@
 }
 
 .hold {
-  fill: color-mix(in srgb, var(--tone) var(--tint-strong), transparent);
+  fill: color-mix(in srgb, var(--tone-fill, var(--tone)) var(--tint-strong), transparent);
   stroke: none;
 }
 
 .hold[data-tone='neutral'] {
-  fill: color-mix(in srgb, var(--tone) var(--tint-faint), transparent);
+  fill: color-mix(in srgb, var(--tone-fill, var(--tone)) var(--tint-faint), transparent);
 }
 
 /* A hold that ran in part and was never judged: the neutral tone, darker than a hold that was not reached. */
 .hold[data-outcome='not_finished'] {
-  fill: color-mix(in srgb, var(--tone) var(--tint-strong), transparent);
+  fill: color-mix(in srgb, var(--tone-fill, var(--tone)) var(--tint-strong), transparent);
 }
 
 .holdLabel {

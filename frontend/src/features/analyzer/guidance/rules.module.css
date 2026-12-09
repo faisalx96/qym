@@ -156,7 +156,7 @@
 
 .barFill {
   height: 100%;
-  background: var(--accent-primary);
+  background: var(--accent-solid);
   transition: width 0.3s ease;
 }
 

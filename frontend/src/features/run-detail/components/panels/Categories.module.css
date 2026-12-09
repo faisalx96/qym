@@ -216,13 +216,13 @@
 
 /* selected: the DataTable's --row-selected tint over the row's own fill (rest or hover), opaque */
 .row[data-selected] {
-  --row-fill: color-mix(in srgb, var(--accent-primary) 15%, var(--row-base));
+  --row-fill: color-mix(in srgb, var(--accent-primary-fill) 15%, var(--row-base));
 
   box-shadow: inset 2px 0 0 var(--accent-primary);
 }
 
 .row[data-selected]:hover {
-  --row-fill: color-mix(in srgb, var(--accent-primary) 15%, var(--row-hover));
+  --row-fill: color-mix(in srgb, var(--accent-primary-fill) 15%, var(--row-hover));
 }
 
 .name {

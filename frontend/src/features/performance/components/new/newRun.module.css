@@ -151,7 +151,7 @@
 
 .option[data-selected] {
   border-color: var(--accent-primary);
-  background: color-mix(in srgb, var(--accent-primary) var(--tint-soft), var(--bg-elevated));
+  background: color-mix(in srgb, var(--accent-primary-fill) var(--tint-soft), var(--bg-elevated));
   box-shadow: inset var(--rail-width) 0 0 var(--accent-primary);
 }
 

@@ -36,13 +36,13 @@
 .handle[data-dragging]::before {
   inset-inline-start: 3px;
   width: 3px;
-  background: var(--accent-primary);
+  background: var(--accent-solid);
 }
 
 .handle:focus-visible::before {
   inset-inline-start: 3px;
   width: 3px;
-  background: var(--accent-primary);
+  background: var(--accent-solid);
 }
 
 .handle:focus-visible {

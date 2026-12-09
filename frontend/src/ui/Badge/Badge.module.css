@@ -28,7 +28,7 @@
 .badge[data-tone] {
   color: var(--tone-text);
   border-color: var(--tone);
-  background: color-mix(in srgb, var(--tone) var(--tint-soft), transparent);
+  background: color-mix(in srgb, var(--tone-fill, var(--tone)) var(--tint-soft), transparent);
 }
 
 .badge[data-tone='neutral'] {

@@ -45,7 +45,7 @@
 }
 
 .avatar[data-series] {
-  background: color-mix(in srgb, var(--tone) var(--tint-soft), transparent);
+  background: color-mix(in srgb, var(--tone-fill, var(--tone)) var(--tint-soft), transparent);
   color: var(--tone-text);
 }
 

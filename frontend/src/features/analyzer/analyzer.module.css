@@ -17,7 +17,7 @@
   height: 6px;
   margin-inline-start: var(--space-xs);
   border-radius: var(--radius-pill);
-  background: var(--accent-primary);
+  background: var(--accent-solid);
 }
 
 /* cv5 K3, Z11: on a wide screen the tab content is the left column and the prompt pane the right one, on every tab of
@@ -31,7 +31,11 @@
    for the pane and 600px for the tab content whatever was remembered */
 .shell[data-pane] {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(440px, var(--pane-w, min(36%, 760px)), calc(100% - var(--space-lg) - 600px));
+  grid-template-columns: minmax(0, 1fr) clamp(
+      440px,
+      var(--pane-w, min(36%, 760px)),
+      calc(100% - var(--space-lg) - 600px)
+    );
   gap: var(--space-lg);
   align-items: stretch;
 }
@@ -91,7 +95,7 @@
 .resizer:hover::before,
 .resizer[data-dragging]::before,
 .resizer:focus-visible::before {
-  background: var(--accent-primary);
+  background: var(--accent-solid);
 }
 
 .resizer:hover::after,

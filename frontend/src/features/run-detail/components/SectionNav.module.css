@@ -135,7 +135,7 @@ button.link {
   bottom: calc(-1 * var(--space-xs) - 1px);
   height: 2px;
   border-radius: 1px;
-  background: var(--accent-primary);
+  background: var(--accent-solid);
 }
 
 .count {
@@ -160,7 +160,7 @@ button.link {
   padding: 0 var(--space-xs);
   border-radius: var(--control-radius);
   color: var(--text-primary);
-  background: color-mix(in srgb, var(--error) var(--tint-strong), transparent);
+  background: color-mix(in srgb, var(--error-fill) var(--tint-strong), transparent);
 }
 
 .sep {

@@ -47,7 +47,7 @@
   height: 4px;
   transform: translateY(-50%);
   border-radius: var(--radius-pill);
-  background: var(--accent-primary);
+  background: var(--accent-solid);
 }
 
 /* The first qym's thumb (round 10): dark inside, an accent ring, and a soft accent glow on hover and while dragged. */
@@ -64,7 +64,7 @@
 
 .thumb[data-hovered],
 .thumb[data-dragging] {
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent-primary) 25%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent-primary-fill) 25%, transparent);
 }
 
 .thumb[data-dragging] {

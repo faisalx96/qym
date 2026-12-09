@@ -2188,7 +2188,7 @@ describe('cv5 family H (owner review 2026-11-13): shared controls and elements',
     // cv5 Y8: the accent is on the check box only; the on chip body is not washed (it is not a selected segment)
     for (const sel of [".chip[aria-pressed='true']", ".chip[aria-disabled='true']"])
       expect(rules(css, sel).join('\n'), sel).not.toMatch(/background:[^;]*accent/);
-    expect(rule(css, ".chip[aria-pressed='true'] .check")).toMatch(/background:\s*var\(--accent-primary\)/);
+    expect(rule(css, ".chip[aria-pressed='true'] .check")).toMatch(/background:\s*var\(--accent-solid\)/);
     // feedback round 2 and 3: variant="plain" has no check box and no edge; an on chip takes a soft wash, in the tone
     // of its option when it has one (a passed pass green, a failed pass red)
     const plainOn = rules(css, ".group[data-variant='plain'] .chip[aria-pressed='true']").join('\n');
@@ -2201,7 +2201,7 @@ describe('cv5 family H (owner review 2026-11-13): shared controls and elements',
       '\n',
     );
     expect(tonedOn).toMatch(
-      /background:\s*color-mix\(in srgb, var\(--tone\) var\(--tint-soft\), transparent\)/,
+      /background:\s*color-mix\(in srgb, var\(--tone-fill, var\(--tone\)\) var\(--tint-soft\), transparent\)/,
     );
     expect(tonedOn).toMatch(/color:\s*var\(--tone-text\)/);
     expect(src('ui/ToggleChips/ToggleChips.tsx')).toContain("variant === 'check' ? (");

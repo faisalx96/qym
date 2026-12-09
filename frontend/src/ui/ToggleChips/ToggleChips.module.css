@@ -78,7 +78,7 @@
   block-size: 14px;
   border-radius: 3px; /* the Checkbox box */
   box-shadow: inset 0 0 0 1px var(--border-strong);
-  color: var(--bg-void);
+  color: var(--accent-on-solid);
   transition:
     background var(--transition-fast),
     box-shadow var(--transition-fast);
@@ -99,7 +99,7 @@
 }
 
 .chip[aria-pressed='true'] .check {
-  background: var(--accent-primary);
+  background: var(--accent-solid);
   box-shadow: none;
 }
 
@@ -127,22 +127,22 @@
 
 .group[data-variant='plain'] .chip[aria-pressed='true'],
 .group[data-variant='plain'] .chip[aria-pressed='true'][aria-disabled='true'] {
-  background: color-mix(in srgb, var(--accent-primary) var(--tint-soft), transparent);
+  background: color-mix(in srgb, var(--accent-primary-fill) var(--tint-soft), transparent);
   color: var(--text-primary);
 }
 
 .group[data-variant='plain'] .chip[aria-pressed='true']:not([aria-disabled='true']):hover {
-  background: color-mix(in srgb, var(--accent-primary) var(--tint-strong), transparent);
+  background: color-mix(in srgb, var(--accent-primary-fill) var(--tint-strong), transparent);
 }
 
 .group[data-variant='plain'] .chip[data-tone][aria-pressed='true'],
 .group[data-variant='plain'] .chip[data-tone][aria-pressed='true'][aria-disabled='true'] {
-  background: color-mix(in srgb, var(--tone) var(--tint-soft), transparent);
+  background: color-mix(in srgb, var(--tone-fill, var(--tone)) var(--tint-soft), transparent);
   color: var(--tone-text);
 }
 
 .group[data-variant='plain'] .chip[data-tone][aria-pressed='true']:not([aria-disabled='true']):hover {
-  background: color-mix(in srgb, var(--tone) var(--tint-strong), transparent);
+  background: color-mix(in srgb, var(--tone-fill, var(--tone)) var(--tint-strong), transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {

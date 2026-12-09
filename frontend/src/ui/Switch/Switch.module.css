@@ -42,7 +42,7 @@
 }
 
 .switch[data-selected] .track {
-  background: var(--accent-primary);
+  background: var(--accent-solid);
   border-color: var(--accent-primary);
 }
 

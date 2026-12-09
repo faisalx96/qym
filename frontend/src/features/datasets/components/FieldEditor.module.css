@@ -94,7 +94,7 @@
 
 .editorWrap[data-coloured] .textarea::selection {
   /* blue, as the first qym editor: the strings are green now (cv5 H3) */
-  background: color-mix(in srgb, var(--accent-secondary) 28%, transparent);
+  background: color-mix(in srgb, var(--accent-secondary-fill) 28%, transparent);
   color: transparent;
 }
 

@@ -129,12 +129,12 @@
 
 @keyframes value-flash {
   from {
-    background: color-mix(in srgb, var(--accent-secondary) var(--tint-soft), transparent);
+    background: color-mix(in srgb, var(--accent-secondary-fill) var(--tint-soft), transparent);
   }
 }
 
 .fill[data-plain] {
-  background: var(--accent-primary);
+  background: var(--accent-solid);
 }
 
 /* B-35: the experiments jobs bar recipe: a green evaluated part and a red failed part, width by share of found. */
@@ -191,7 +191,7 @@
   min-block-size: 20px;
   padding-inline: var(--space-sm);
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--tone) var(--tint-soft), transparent);
+  background: color-mix(in srgb, var(--tone-fill, var(--tone)) var(--tint-soft), transparent);
   color: var(--tone-text);
   font-weight: 650;
 }

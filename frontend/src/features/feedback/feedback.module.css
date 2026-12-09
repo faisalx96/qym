@@ -416,7 +416,7 @@
 
 .checkItem[data-state='filled'] .checkGlyph {
   border-color: var(--success);
-  background: color-mix(in srgb, var(--success) var(--tint-soft), transparent);
+  background: color-mix(in srgb, var(--success-fill) var(--tint-soft), transparent);
   color: var(--success);
 }
 

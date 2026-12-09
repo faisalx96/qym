@@ -112,7 +112,7 @@
 
 /* how far a count runs ahead of the solid fill (a pass's tasks run before their items are scored) */
 .progressAhead {
-  background: color-mix(in srgb, var(--info) var(--tint-tile-hover), var(--bg-active));
+  background: color-mix(in srgb, var(--info-fill) var(--tint-tile-hover), var(--bg-active));
 }
 
 /* Status, then the signals (C028): the signals sit in a second column, so they line up from row to row. */

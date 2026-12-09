@@ -136,7 +136,7 @@
 
 .promptTab[aria-selected='true'] .promptIcon {
   color: var(--accent-primary);
-  background: color-mix(in srgb, var(--accent-primary) var(--tint-soft), transparent);
+  background: color-mix(in srgb, var(--accent-primary-fill) var(--tint-soft), transparent);
 }
 
 .promptLabel {
@@ -198,12 +198,12 @@
 
 .diff ins {
   text-decoration: none;
-  background: color-mix(in srgb, var(--success) var(--tint-strong), transparent);
+  background: color-mix(in srgb, var(--success-fill) var(--tint-strong), transparent);
   color: var(--success);
 }
 
 .diff del {
-  background: color-mix(in srgb, var(--error) var(--tint-strong), transparent);
+  background: color-mix(in srgb, var(--error-fill) var(--tint-strong), transparent);
   color: var(--error);
 }
 

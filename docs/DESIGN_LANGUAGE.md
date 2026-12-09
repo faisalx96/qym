@@ -218,10 +218,17 @@ Enforced by `npm run test:design` (vitest), ESLint (TSX rules) and Stylelint.
    counts; 2.5:1 for chart series, which also draw lines), so a mark keeps one
    colour in both themes; a bar never
    paints the darker text hue, so the same meaning keeps one colour across
-   charts (the Pass bar and the 90% bucket share one green). `tones.css` derives the light `--tone-text` by lowering the tone's
-   OKLCH lightness with its chroma kept, so a tinted pill stays AA on its own
-   wash without greying. Accent text on an accent wash (a selected segment,
-   an active filter, the accent button) uses `--accent-ink`, and text printed
+   charts (the Pass bar and the 90% bucket share one green). A **wash** (tag,
+   pill, chip, selected segment, tinted row) mixes the `-fill` twin, never the
+   text hue: `color-mix(in srgb, var(--tone-fill, var(--tone)) var(--tint-soft),
+   transparent)`, so a light wash is as vivid as in dark. Light **text** hues
+   follow one rule: the dark hue darkened in OKLCH with its chroma kept to
+   about L 0.50 (4.7:1 on its own 20% wash, about 6:1 on white), so no hue
+   reads greyer than another and `--tone-text` is the tone itself. A **solid
+   accent** (primary button, checked box, switch, progress fill) paints
+   `--accent-solid` with `--accent-on-solid` text: the brand mint with
+   near-black ink in both themes, never a deep teal with white text. Accent
+   text on an accent wash uses `--accent-ink`, and text printed
    on a solid score fill uses `--text-on-fill`; both equal the dark values in
    dark and keep 4.5:1 in light. `contrast.spec.ts` runs axe in both themes.
    Check new UI in both themes.

@@ -93,7 +93,7 @@
 }
 
 .item[data-tone] .icon {
-  background: color-mix(in srgb, var(--tone) var(--tint-soft), transparent);
+  background: color-mix(in srgb, var(--tone-fill, var(--tone)) var(--tint-soft), transparent);
   color: var(--tone-text);
 }
 
@@ -155,7 +155,7 @@
 
 @keyframes stat-flash {
   from {
-    background: color-mix(in srgb, var(--accent-secondary) var(--tint-soft), transparent);
+    background: color-mix(in srgb, var(--accent-secondary-fill) var(--tint-soft), transparent);
   }
 }
 
@@ -176,12 +176,12 @@
 }
 
 .trend[data-verdict='good'] {
-  background: color-mix(in srgb, var(--score-5) var(--tint-soft), transparent);
+  background: color-mix(in srgb, var(--score-5-fill) var(--tint-soft), transparent);
   color: var(--score-5);
 }
 
 .trend[data-verdict='bad'] {
-  background: color-mix(in srgb, var(--score-1) var(--tint-soft), transparent);
+  background: color-mix(in srgb, var(--score-1-fill) var(--tint-soft), transparent);
   color: var(--error-text);
 }
 

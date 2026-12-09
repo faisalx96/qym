@@ -1,6 +1,6 @@
 /* Tone, band and series maps (DESIGN_LANGUAGE §3 "Colour as information"). A data-tone,
    data-band or data-series attribute sets two custom properties, so a primitive writes ONE rule:
-   background: color-mix(in srgb, var(--tone) var(--tint-soft), transparent); color: var(--tone-text);
+   background: color-mix(in srgb, var(--tone-fill, var(--tone)) var(--tint-soft), transparent); color: var(--tone-text);
    --tone-text is the AA-safe text variant of the hue on its own 12% tint. */
 [data-tone='success'] {
   --tone: var(--success);
@@ -10,6 +10,7 @@
 [data-tone='info'] {
   --tone: var(--accent-secondary);
   --tone-text: var(--accent-secondary);
+  --tone-fill: var(--accent-secondary-fill);
 }
 [data-tone='warning'] {
   --tone: var(--warning);
@@ -24,14 +25,17 @@
 [data-tone='accent'] {
   --tone: var(--accent-primary);
   --tone-text: var(--accent-primary);
+  --tone-fill: var(--accent-primary-fill);
 }
 [data-tone='meta'] {
   --tone: var(--accent-tertiary);
   --tone-text: var(--accent-tertiary-soft);
+  --tone-fill: var(--accent-tertiary-fill);
 }
 [data-tone='gold'] {
   --tone: var(--role-admin);
   --tone-text: var(--role-admin);
+  --tone-fill: var(--role-admin-fill);
 }
 [data-tone='neutral'] {
   --tone: var(--text-muted);
@@ -111,22 +115,8 @@
   --tone-text: var(--chart-8);
 }
 
-/* Light theme: a hue on its own 12% wash over white needs a darker text variant than the hue itself.
-   The text is the tone 0.05 darker in OKLCH lightness with hue and chroma kept, so a purple tag stays purple
-   instead of greying towards the ink (every tone >= 4.9:1 on its wash). A browser without relative colour
-   syntax mixes the tone a fifth towards the ink instead. */
-:root[data-theme='light'] :is([data-tone], [data-band], [data-series]) {
-  --tone-text: color-mix(in srgb, var(--tone) 80%, var(--text-primary));
-}
-
-@supports (color: oklch(from red l c h)) {
-  :root[data-theme='light'] :is([data-tone], [data-band], [data-series]) {
-    --tone-text: oklch(from var(--tone) calc(l - 0.05) c h);
-  }
-}
-
-/* The greens and the brand teal already clear 4.7:1 on their own wash, so their text stays the tone itself: the
-   Completed status, a 90% score and the Pass if value then share one lightness, as they do in dark. */
-:root[data-theme='light'] :is([data-tone='success'], [data-tone='accent'], [data-band='5']) {
-  --tone-text: var(--tone);
+/* Light theme: every hue text token is already fitted to 4.7:1 on its own 20% fill wash (tokens.css, round 6), so
+   --tone-text stays the token above. Only the neutral grey wash needs its fill lighter than its text. */
+:root[data-theme='light'] [data-tone='neutral'] {
+  --tone-fill: var(--text-dim);
 }

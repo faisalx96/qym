@@ -229,7 +229,7 @@ describe('primitive module contracts', () => {
     Button: [
       'height: var(--control-height)',
       'border-radius: var(--control-radius)',
-      'background: var(--accent-primary)',
+      'background: var(--accent-solid)',
       'var(--error)',
     ],
     IconButton: [
@@ -253,7 +253,7 @@ describe('primitive module contracts', () => {
     SegmentedControl: [
       'height: var(--control-height)',
       'color: var(--accent-ink)', // accent text on its own wash: darker in light so it keeps 4.5:1
-      'color-mix(in srgb, var(--accent-primary) var(--tint-strong), transparent)',
+      'color-mix(in srgb, var(--accent-primary-fill) var(--tint-strong), transparent)',
       'height: 100%',
     ],
     // cv4 F3: the page number box is the small control height (20px), in proportion with the pager text
@@ -348,7 +348,7 @@ describe('primitive module contracts', () => {
     const fade = css.split(sel)[1]?.split('}')[0] ?? '';
     expect(fade).toContain('opacity: 0.45;');
     const primary = css.split(".button[data-variant='primary'][data-disabled] {")[1]?.split('}')[0] ?? '';
-    expect(primary).toContain('background: var(--accent-primary);');
+    expect(primary).toContain('background: var(--accent-solid);');
     const danger = css.split(".button[data-variant='danger'][data-disabled] {")[1]?.split('}')[0] ?? '';
     expect(danger).toContain('var(--error)');
   });
@@ -776,7 +776,7 @@ describe('buttons (C049, C136, C166, C232)', () => {
 
   it('keeps the solid accent fill for primary buttons; a selected segment is an accent wash', () => {
     const css = read(join(SRC, 'ui/SegmentedControl/SegmentedControl.module.css'));
-    expect(css).not.toMatch(/background:\s*var\(--accent-primary\)\s*;/);
+    expect(css).not.toMatch(/background:\s*var\(--accent-(primary|solid)\)\s*;/);
   });
 
   it('carries no ellipsis in a label or placeholder (progress words such as Saving… excepted)', () => {

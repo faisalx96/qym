@@ -245,7 +245,7 @@ button.label:focus-visible {
 
 .labelText mark {
   border-radius: 2px;
-  background: color-mix(in srgb, var(--accent-primary) 25%, transparent);
+  background: color-mix(in srgb, var(--accent-primary-fill) 25%, transparent);
   color: inherit;
 }
 
@@ -405,7 +405,7 @@ button.label[aria-expanded='true'] .chev {
 @keyframes row-flash {
   0%,
   30% {
-    background: color-mix(in srgb, var(--accent-primary) 14%, transparent);
+    background: color-mix(in srgb, var(--accent-primary-fill) 14%, transparent);
   }
 
   100% {

@@ -57,7 +57,7 @@
 .resizer:hover::after,
 .resizer:active::after,
 .resizer:focus-visible::after {
-  background: var(--accent-primary);
+  background: var(--accent-solid);
 }
 
 /* ---------- header ---------- */
@@ -652,7 +652,7 @@
 .mark {
   padding-block: 1px;
   border-radius: 2px;
-  background: color-mix(in srgb, var(--warning) var(--tint-strong), transparent);
+  background: color-mix(in srgb, var(--warning-fill) var(--tint-strong), transparent);
   color: inherit;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
@@ -1056,7 +1056,7 @@
   width: 2px;
   margin-block: calc(-1 * var(--space-sm));
   margin-inline-start: calc(-1 * var(--space-sm));
-  background: var(--accent-primary);
+  background: var(--accent-solid);
 }
 
 .mrow:last-child {
@@ -1066,11 +1066,11 @@
 
 /* the one wash: a metric below its threshold */
 .mrow[data-failing]:not([data-open]) {
-  --m-fill: color-mix(in srgb, var(--error) var(--tint-faint), transparent);
+  --m-fill: color-mix(in srgb, var(--error-fill) var(--tint-faint), transparent);
 }
 
 .mrow[data-failing][data-expandable]:not([data-open]):hover {
-  --m-fill: color-mix(in srgb, var(--error) var(--tint-soft), transparent);
+  --m-fill: color-mix(in srgb, var(--error-fill) var(--tint-soft), transparent);
 }
 
 /* the row whose score is in edit: the selected step of the row ladder (cv4 F11) */
@@ -1196,7 +1196,7 @@
 /* The tinted pill mixes into the block fill, not into the row: on a failing wash, a hover or the open row its band text
    keeps the 4.5:1 of a pill on the block (a transparent tint over the accent row fell to 3.7:1). */
 .cellScore > [data-variant='pill']:is([data-band], [data-verdict]) {
-  background: color-mix(in srgb, var(--tone) var(--tint-soft), var(--bg-elevated));
+  background: color-mix(in srgb, var(--tone-fill, var(--tone)) var(--tint-soft), var(--bg-elevated));
 }
 
 .passIf {

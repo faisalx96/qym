@@ -363,7 +363,7 @@ button.chip {
 
 button.chip[aria-pressed='true'] {
   border-color: var(--accent-primary);
-  background: color-mix(in srgb, var(--accent-primary) 14%, var(--bg-surface));
+  background: color-mix(in srgb, var(--accent-primary-fill) 14%, var(--bg-surface));
 }
 
 button.chip:focus-visible,

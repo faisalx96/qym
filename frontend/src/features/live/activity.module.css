@@ -21,7 +21,7 @@
 /* A silent worker: the warning wash and edge, the same recipe as an inline notice. */
 .line[data-state='stale'] {
   border-block-end-color: color-mix(in srgb, var(--tone) var(--tint-strong), var(--border-subtle));
-  background: color-mix(in srgb, var(--tone) var(--tint-faint), var(--bg-surface));
+  background: color-mix(in srgb, var(--tone-fill, var(--tone)) var(--tint-faint), var(--bg-surface));
 }
 
 .what {
@@ -37,7 +37,7 @@
 
 @keyframes activity-beat {
   from {
-    background: color-mix(in srgb, var(--accent-secondary) var(--tint-strong), transparent);
+    background: color-mix(in srgb, var(--accent-secondary-fill) var(--tint-strong), transparent);
   }
 }
 

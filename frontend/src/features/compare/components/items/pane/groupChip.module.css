@@ -33,11 +33,11 @@
 }
 
 .chip[aria-pressed='true'] {
-  background: color-mix(in srgb, var(--accent-primary) var(--tint-soft), transparent);
+  background: color-mix(in srgb, var(--accent-primary-fill) var(--tint-soft), transparent);
 }
 
 .chip[aria-pressed='true']:not([aria-disabled='true']):hover {
-  background: color-mix(in srgb, var(--accent-primary) var(--tint-strong), transparent);
+  background: color-mix(in srgb, var(--accent-primary-fill) var(--tint-strong), transparent);
 }
 
 .chip[aria-disabled='true'] {
@@ -59,7 +59,7 @@
   block-size: 12px;
   border-radius: 3px;
   box-shadow: inset 0 0 0 1px var(--border-strong);
-  color: var(--bg-void);
+  color: var(--accent-on-solid);
 }
 
 .box > svg {
@@ -72,7 +72,7 @@
 }
 
 .chip:is([aria-pressed='true'], [aria-pressed='mixed']) .box {
-  background: var(--accent-primary);
+  background: var(--accent-solid);
   box-shadow: none;
 }
 
