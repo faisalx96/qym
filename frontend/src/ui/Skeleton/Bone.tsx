@@ -33,6 +33,16 @@ export function useBoneDelay(): number {
   return delay;
 }
 
+/**
+ * True while the current episode's bones are on screen and past their wait. A loading frame that mounts now takes over
+ * bones the user already sees, so it must show its own at once rather than hide them for another wait.
+ */
+export function boneEpisodeShown(): boolean {
+  const t = now();
+  const live = mounted > 0 || t - lastUnmount <= EPISODE_GAP_MS;
+  return live && t - episodeStart >= BONE_WAIT_MS;
+}
+
 /** Test hook: start a fresh episode. */
 export function resetBoneClock() {
   mounted = 0;

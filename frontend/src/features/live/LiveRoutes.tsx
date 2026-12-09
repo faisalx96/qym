@@ -6,7 +6,7 @@ import { useDocumentTitle } from '@/features/shell/hooks';
 import { fullWidth } from '@/features/shell/layout';
 import { useDelayedPending } from '@/lib/pending';
 import { useSearchParamsState } from '@/lib/url-state';
-import { ErrorState, PageHeader, Text } from '@/ui';
+import { boneEpisodeShown, ErrorState, PageHeader, Text } from '@/ui';
 import { ActivityLine, ActivityLinePlaceholder } from './components/ActivityLine';
 import { LiveEmptyState } from './LiveEmptyState';
 import { LiveOverviewPage, LiveOverviewSkeleton } from './LiveOverviewPage';
@@ -18,11 +18,12 @@ import styles from './live.module.css';
 
 /**
  * True from the moment the sources gate shows its bones (300 ms of pending) and after: the page that replaces the gate
- * then shows its own loading frame at once instead of hiding it for another 300 ms.
+ * then shows its own loading frame at once instead of hiding it for another 300 ms. True from the start when the gate
+ * takes over bones already on screen (the route skeleton, while the Live chunk loaded): hiding them would blink.
  */
 function useGateRevealed(pending: boolean): boolean {
   const shown = useDelayedPending(pending);
-  const [revealed, setRevealed] = useState(false);
+  const [revealed, setRevealed] = useState(boneEpisodeShown);
   if (shown && !revealed) setRevealed(true);
   return shown || revealed;
 }
