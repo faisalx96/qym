@@ -18,6 +18,7 @@ import {
   Icon,
   IconButton,
   KeyValueGrid,
+  LinkButton,
   PageHeader,
   SearchField,
   Section,
@@ -53,6 +54,8 @@ import { FeedbackListSkeleton } from '@/features/feedback/ListFrame';
 import { ChatLoadingFrame, RequestLoadingFrame } from '@/features/feedback/LoadingFrames';
 import { NewFeedbackSkeleton } from '@/features/feedback/NewFeedbackSkeleton';
 import { LoginSkeleton } from '@/features/shell/login/LoginSkeleton';
+import { EnvironmentBodySkeleton } from '@/features/environments/EnvironmentSkeletons';
+import envStyles from '@/features/environments/EnvironmentPage.module.css';
 import { BookmarksRouteSkeleton } from '@/features/bookmarks/BookmarksSkeleton';
 import { FactoryRouteSkeleton } from '@/features/factory/FactorySkeleton';
 import { LiveRouteSkeleton } from '@/features/live/LiveSkeleton';
@@ -161,26 +164,36 @@ export function EnvironmentsTableSkeleton() {
 
 function EnvironmentsSkeleton() {
   const { pathname } = useLocation();
+  const [params] = useSearchParams();
+  const project = useOptionalProject();
   const detail = /\/environments\/[^/]+/.test(pathname);
-  if (detail)
+  const fromSettings = params.get('from') === 'settings';
+  if (detail) {
+    // EnvironmentPage: the name and URL as bones, the back link, and EnvironmentPanelBody's own loading frame
+    const canEdit = Boolean(project?.canManage && !project.readOnly);
     return (
-      <div className={fullWidth}>
-        <SkeletonHeader
-          title={18}
-          description={28}
+      <div className={fullWidth} data-environment-page>
+        <PageHeader
+          title={<Bone w="18ch" />}
+          description={<Bone w="28ch" />}
+          actions={
+            <div {...INERT} style={{ display: 'contents' }}>
+              <LinkButton
+                href="#"
+                variant="neutral"
+                icon={<Icon name="prev" size={12} />}
+                className={envStyles.pageBack}
+              >
+                {fromSettings ? 'Project settings' : 'All environments'}
+              </LinkButton>
+            </div>
+          }
           tabs={<ExperimentsTabsSkeleton current="environments" />}
         />
-        <SkeletonFrame label="Loading environment">
-          <Stack gap="xl">
-            {['Status', 'Schema', 'LLM model groups'].map((t) => (
-              <Section key={t} title={t} level="lg">
-                <Bone block w="100%" h={72} card />
-              </Section>
-            ))}
-          </Stack>
-        </SkeletonFrame>
+        <EnvironmentBodySkeleton canEdit={canEdit} />
       </div>
     );
+  }
   return (
     <div className={fullWidth}>
       <SkeletonHeader
