@@ -55,6 +55,13 @@ import analyzerStyles from '@/features/analyzer/analyzer.module.css';
 import { ProjectLanding } from '@/features/analyzer/ProjectLanding';
 import { RunAnalyzeSkeleton } from '@/features/analyzer/RunAnalyzeSkeleton';
 import { FeedbackListSkeleton } from '@/features/feedback/ListFrame';
+import { ChatLoadingFrame, RequestLoadingFrame } from '@/features/feedback/LoadingFrames';
+import { NewFeedbackSkeleton } from '@/features/feedback/NewFeedbackSkeleton';
+import { LoginSkeleton } from '@/features/shell/login/LoginSkeleton';
+import { BookmarksRouteSkeleton } from '@/features/bookmarks/BookmarksSkeleton';
+import { FactoryRouteSkeleton } from '@/features/factory/FactorySkeleton';
+import { LiveRouteSkeleton } from '@/features/live/LiveSkeleton';
+import { PerformanceRouteSkeleton } from '@/features/performance/PerformanceSkeleton';
 import { LATENCY_FILTER_LABEL } from '@/features/experiments/copy';
 import { FacetRow, SourceControl } from '@/features/reviews/FilterBar';
 import { filtersFromParams } from '@/features/reviews/lib/filters';
@@ -887,6 +894,10 @@ export const PAGE_SKELETONS: PageSkeletonEntry[] = [
   { match: /^analysis$/, Skeleton: AnalysisSkeleton },
   { match: /^reviews$/, Skeleton: ReviewsSkeleton },
   { match: /^settings$/, Skeleton: SettingsSkeleton },
+  { match: /^bookmarks(\/|$)/, Skeleton: BookmarksRouteSkeleton },
+  { match: /^factory(\/|$)/, Skeleton: FactoryRouteSkeleton },
+  { match: /^live(\/|$)/, Skeleton: LiveRouteSkeleton },
+  { match: /^performance(\/|$)/, Skeleton: PerformanceRouteSkeleton },
 ];
 
 /* ── Pages outside a project ─────────────────────────────────────────────────────────────────────────── */
@@ -1363,6 +1374,16 @@ export const ROOT_SKELETONS: PageSkeletonEntry[] = [
   { match: /^\/profile\/?$/, Skeleton: ProfileSkeleton },
   { match: /^\/admin(\/|$)/, Skeleton: AdminSkeleton },
   { match: /^\/trash\/?$/, Skeleton: TrashSkeleton },
-  { match: /^\/docs\//, Skeleton: DocsSkeleton },
+  { match: /^\/reviews\/?$/, Skeleton: ReviewsSkeleton },
+  { match: /^\/docs(\/|$)/, Skeleton: DocsSkeleton },
   { match: /^\/feedback\/?$/, Skeleton: FeedbackListSkeleton },
+  { match: /^\/feedback\/new\/?$/, Skeleton: NewFeedbackSkeleton },
+  { match: /^\/feedback\/[^/]+\/?$/, Skeleton: FeedbackItemSkeleton },
+  { match: /^\/login\/?$/, Skeleton: LoginSkeleton },
 ];
+
+/** /feedback/:ref: a submitted request (FB-…) or a draft's chat, as the route's own pending branch draws them. */
+function FeedbackItemSkeleton() {
+  const { pathname } = useLocation();
+  return /^\/feedback\/FB-/i.test(pathname) ? <RequestLoadingFrame /> : <ChatLoadingFrame />;
+}
