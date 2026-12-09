@@ -134,7 +134,7 @@ export function CompareReport() {
   const has = (k: SectionKey) => sections.some((s) => s.key === k);
   useSectionAnchor();
   // C076: header, run cards and averages first; the rest after the first paint or when the reader nears them
-  const ready = useAfterFirstPaint();
+  const ready = useAfterFirstPaint(model.runs.map((r) => r.ref).join('\u0001'));
   const passes = ctx.direction && !ctx.isBoolean && model.types[metric] !== 'numeric';
   // r7: when every column is a pass of one repeat run, the text says "pass", not "run"
   const onlyPasses = comparesPasses(model.runs);

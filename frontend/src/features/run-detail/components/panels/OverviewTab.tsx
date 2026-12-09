@@ -9,7 +9,9 @@
  */
 import { useMemo, type CSSProperties } from 'react';
 import { Card, CardTitle, EmptyState, HelpMarker, Icon, Tag } from '@/ui';
+import { useRememberCount } from '@/lib/lastCount';
 import { useRunPage } from '../../RunContext';
+import { RUN_NOTES } from '../StageSkeletons';
 import { metricBand } from '@/lib/metrics';
 import { metricPassesFor } from '../../lib/filterRules';
 import { metricHasPassThreshold } from '../../lib/runModel';
@@ -266,7 +268,7 @@ export function showTokensCard(tokens: ReadonlyArray<{ v: number }>): boolean {
 }
 
 export function OverviewTab() {
-  const { items, api } = useRunPage();
+  const { items, api, payload } = useRunPage();
   const rows = useMemo(() => items.map((i) => i.row), [items]);
   const cards = useMemo(
     () =>
@@ -285,7 +287,6 @@ export function OverviewTab() {
     [cards, api.ctx, rows],
   );
   const tokens = useMemo(() => traceEntries(rows, 'tokens'), [rows]);
-  if (!cards.length) return <EmptyState compact title="No scored items for these filters" />;
   // Box plot cards (numeric metrics, tokens) share their own rows: a short plot never sits beside a tall histogram,
   // so no card stretches over dead space (round 5 R2).
   const scoreCards = cards.filter((c) => c.kind !== 'numeric');
@@ -302,6 +303,13 @@ export function OverviewTab() {
       ? firstNote
       : null;
   const numberNotes = numericCards.some((c) => c.errorNote);
+  // the next loading frame of this project's runs draws these notes (StageSkeletons)
+  const noteSlug = payload.run.project?.slug ?? null;
+  const settled = cards.length > 0;
+  useRememberCount(RUN_NOTES.score, noteSlug, settled ? +(scoreNotes && !sharedNote) : undefined);
+  useRememberCount(RUN_NOTES.number, noteSlug, settled ? +numberNotes : undefined);
+  useRememberCount(RUN_NOTES.shared, noteSlug, settled ? +!!sharedNote : undefined);
+  if (!cards.length) return <EmptyState compact title="No scored items for these filters" />;
   // RD12: each grid fills its rows (fewest, most even rows; a row's cards share its width). The score cards and the
   // box plot cards keep their own grids, in that order, so each grid balances its own rows.
   const scoreGrid = metricGridStyles(scoreCards.length);

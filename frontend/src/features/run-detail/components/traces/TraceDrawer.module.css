@@ -16,6 +16,15 @@
 }
 
 /* the platform's stat strip: the facts of the trace */
+/* the loading frame (TraceSkeleton): the body's own column, so its tree fills the drawer as the loaded one does */
+.skeleton {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-sm);
+  min-height: 0;
+}
+
 .stats {
   flex: none;
   min-width: 0;

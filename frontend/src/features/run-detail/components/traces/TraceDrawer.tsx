@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useItemTraceQuery } from '@/api/runs';
 import {
+  Bone,
   Chip,
   Drawer,
   ErrorState,
@@ -14,7 +15,7 @@ import {
   Icon,
   SearchField,
   SegmentedControl,
-  Skeleton,
+  SkeletonFrame,
   SplitPane,
   StatStrip,
   StateTag,
@@ -99,6 +100,63 @@ function initialExpanded(tree: SpanTree): Set<string> {
   if (nodes.length <= EXPAND_ALL_LIMIT)
     return new Set(nodes.filter((n) => n._children.length).map((n) => n.span_id));
   return new Set(nodes.filter((n) => n._children.length && n._depth < 2).map((n) => n.span_id));
+}
+
+/** The span depths of the loading tree: a root, its calls and their children, as a first screen of a trace reads. */
+const SKELETON_DEPTHS = [0, 1, 2, 2, 1, 2, 3, 3, 2, 1, 2, 1];
+
+/**
+ * The trace before it arrives, in the loaded layout: the summary strip, then the span tree (search, indented rows with
+ * their duration and bar) beside the detail pane. Built from the loaded classes, so nothing moves when the spans come.
+ */
+function TraceSkeleton({ narrow }: { narrow: boolean }) {
+  const bone = <Bone w="5ch" />;
+  return (
+    <SkeletonFrame label="Loading trace" className={styles.skeleton}>
+      <div className={styles.stats}>
+        <StatStrip
+          variant="compact"
+          aria-label="Trace summary"
+          items={withFactIcons([
+            { key: 'spans', label: 'Spans', value: bone },
+            { key: 'duration', label: 'Duration', value: bone },
+          ])}
+        />
+      </div>
+      <div className={styles.split} data-narrow={narrow || undefined}>
+        <section className={styles.treePane} style={narrow ? undefined : { flex: '0 0 45%' }}>
+          <div className={styles.treeTools}>
+            <Bone control w="100%" />
+          </div>
+          <div className={styles.tree}>
+            {SKELETON_DEPTHS.map((depth, i) => (
+              <div key={i} className={styles.row} style={{ height: ROW }}>
+                <span
+                  className={styles.rowMain}
+                  style={{ paddingInlineStart: `calc(${depth} * var(--space-md))` }}
+                >
+                  <span className={styles.toggle} />
+                  <Bone block w={20} h={20} />
+                  <Bone w={`${[16, 12, 20, 14][i % 4]}ch`} />
+                </span>
+                <span className={styles.dur}>
+                  <Bone w="4ch" />
+                </span>
+                <span className={styles.bar} />
+              </div>
+            ))}
+          </div>
+        </section>
+        {narrow ? null : (
+          <section className={styles.detailPane}>
+            <Text variant="sm" tone="muted">
+              <Bone w="18ch" />
+            </Text>
+          </section>
+        )}
+      </div>
+    </SkeletonFrame>
+  );
 }
 
 function Row({
@@ -569,7 +627,7 @@ export function TraceView({ runId, itemId, pass, passCount = 0, onPass, onClose 
       }
     >
       <div className={styles.body} data-testid="trace-drawer">
-        {query.isPending ? <Skeleton kind="lines" rows={6} label="Loading trace" /> : null}
+        {query.isPending ? <TraceSkeleton narrow={narrow} /> : null}
         {query.isError ? (
           <ErrorState
             error={query.error}
