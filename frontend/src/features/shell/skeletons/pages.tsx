@@ -29,12 +29,8 @@ import {
   TabPanel,
   Tabs,
   Text,
-  TextField,
 } from '@/ui';
-import adminStyles from '@/features/admin/AdminPage.module.css';
-import maintenanceStyles from '@/features/admin/maintenance/maintenance.module.css';
 import docsStyles from '@/features/docs/DocsPage.module.css';
-import usersStyles from '@/features/admin/users/users.module.css';
 import { STATE_OPTIONS } from '@/features/datasets/lib/itemState';
 import itemStyles from '@/features/datasets/item/ItemPage.module.css';
 import fieldStyles from '@/features/datasets/components/FieldEditor.module.css';
@@ -42,9 +38,7 @@ import docsArticleStyles from '@/features/docs/DocsArticle.module.css';
 import { FIRST_PAGE, findPage, type DocsPageRef } from '@/features/docs/content';
 import { DocsNav } from '@/features/docs/DocsNav';
 import projectsStyles from '@/features/shell/projects/ProjectsPage.module.css';
-import queueStyles from '@/features/experiments/queue/QueuePage.module.css';
 import catalogStyles from '@/features/datasets/catalog/CatalogPage.module.css';
-import experimentsStyles from '@/features/experiments/list/ExperimentsPage.module.css';
 import experimentStyles from '@/features/experiments/detail/detail.module.css';
 import launchStyles from '@/features/experiments/launch/LaunchPage.module.css';
 import trashStyles from '@/features/trash/TrashPage.module.css';
@@ -62,16 +56,35 @@ import { BookmarksRouteSkeleton } from '@/features/bookmarks/BookmarksSkeleton';
 import { FactoryRouteSkeleton } from '@/features/factory/FactorySkeleton';
 import { LiveRouteSkeleton } from '@/features/live/LiveSkeleton';
 import { PerformanceRouteSkeleton } from '@/features/performance/PerformanceSkeleton';
-import { LATENCY_FILTER_LABEL } from '@/features/experiments/copy';
 import { FacetRow, SourceControl } from '@/features/reviews/FilterBar';
 import { filtersFromParams } from '@/features/reviews/lib/filters';
-import { SettingsCard } from '@/features/shell/settings/SettingsCard';
-import settingsStyles from '@/features/shell/settings/settings.module.css';
 import { AuthContext } from '../AuthContext';
+import { useOptionalProject } from '../ProjectContext';
 import { readLastShape } from './lastShape';
 import { constrained, fullWidth } from '../layout';
 import { useMediaQuery } from '../hooks';
 import { INERT, SkeletonHeader, SkeletonTabs, TableSkeleton, type SkeletonColumn } from './parts';
+import {
+  SettingsApiKeysSkeleton,
+  SettingsEnvironmentsSkeleton,
+  SettingsGeneralSkeleton,
+  SettingsLlmSkeleton,
+  SettingsMembersSkeleton,
+  SettingsPromptsSkeleton,
+  type SettingsSkeletonRoles,
+} from './settings';
+import { readOnlySettingsNote } from '../settings/copy';
+import { AdminSkeleton } from './admin';
+import { ExperimentsTableSkeleton, NewExperimentButtonSkeleton, QueueBodySkeleton } from './experiments';
+
+export { QueueBodySkeleton };
+/** The admin tabs import their loading frames from here. */
+export {
+  AdminMaintenanceSkeleton,
+  AdminTableSkeleton,
+  DbStatsSkeleton,
+  FeedbackAgentSkeleton,
+} from './admin';
 
 export interface PageSkeletonEntry {
   match: RegExp;
@@ -98,150 +111,19 @@ function ExperimentsTabsSkeleton({ current }: { current: ExperimentsSection }) {
   );
 }
 
-function FilterRow({ children }: { children: React.ReactNode }) {
-  return (
-    <div
-      {...INERT}
-      style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'var(--space-sm)' }}
-    >
-      {children}
-    </div>
-  );
-}
-
-export const EXPERIMENT_COLUMNS: SkeletonColumn[] = [
-  { header: 'Name', flex: true, priority: 1 },
-  { header: 'Status', type: 'status', width: 120, priority: 1 },
-  { header: 'Jobs', width: 190, priority: 2 },
-  { header: 'Environments', width: 200, priority: 2 },
-  { header: 'Base', width: 130, priority: 3 },
-  { header: 'Created by', type: 'text', width: 180, priority: 3 },
-  { header: 'Created', type: 'date', width: 120, priority: 2 },
-];
-
 function ExperimentsListSkeleton() {
+  const project = useOptionalProject();
+  const readOnly = project?.readOnly ?? false;
   return (
     <div className={fullWidth}>
       <SkeletonHeader
         title="Experiments"
         description="Launch one evaluation across settings and environments, then compare the runs."
-        actions={<Bone control w="15ch" />}
+        actions={readOnly ? undefined : <NewExperimentButtonSkeleton />}
         tabs={<ExperimentsTabsSkeleton current="experiments" />}
       />
-      <TableSkeleton
-        label="Loading experiments"
-        columns={EXPERIMENT_COLUMNS}
-        rows={8}
-        density="regular"
-        menus
-        toolbar={
-          <div {...INERT} className={experimentsStyles.filters}>
-            <SearchField
-              label="Search experiments"
-              placeholder="Search experiments"
-              width="var(--search-width)"
-            />
-            <Select
-              label="Status"
-              items={[]}
-              value={null}
-              onChange={noop}
-              placeholder="All statuses"
-              width={150}
-            />
-            <Checkbox>Created by me</Checkbox>
-            <Checkbox>{LATENCY_FILTER_LABEL}</Checkbox>
-          </div>
-        }
-        footer={<Bone w="12ch" />}
-      />
+      <ExperimentsTableSkeleton projectId={project?.project.id} />
     </div>
-  );
-}
-
-export const QUEUE_COLUMNS: SkeletonColumn[] = [
-  { header: 'Position', type: 'number', width: 90, priority: 2 },
-  { header: 'Experiment', flex: true, priority: 1, cardTitle: true },
-  { header: 'Environment', width: 140, priority: 2 },
-  { header: 'Priority', width: 90, priority: 3 },
-  { header: 'Status', type: 'status', width: 130, priority: 1 },
-  { header: 'Age', type: 'date', width: 90, priority: 3 },
-  { header: 'Elapsed', type: 'duration', width: 90, priority: 2 },
-  { header: 'Run progress', width: 170, priority: 2 },
-];
-
-/** The Queue page under its header: environment cards, the jobs table, and the remote-queue disclosure. */
-export function QueueBodySkeleton() {
-  return (
-    <SkeletonFrame label="Loading queue">
-      <ul className={queueStyles.envCards}>
-        {[0, 1].map((i) => (
-          <li key={i}>
-            <Card as="section" compact className={queueStyles.envCard}>
-              <Stack gap="sm">
-                <Bone w="14ch" h={20} />
-                <Stack direction="row" gap="lg">
-                  {['In flight', 'Queued', 'Blocked'].map((l) => (
-                    <Stack key={l} gap="xs">
-                      <Bone w="3ch" h={24} />
-                      <Text variant="sm" tone="muted">
-                        {l}
-                      </Text>
-                    </Stack>
-                  ))}
-                </Stack>
-              </Stack>
-            </Card>
-          </li>
-        ))}
-      </ul>
-      <section className={queueStyles.jobs}>
-        <TableSkeleton
-          label="Loading jobs"
-          columns={QUEUE_COLUMNS}
-          rows={6}
-          density="regular"
-          toolbar={
-            <FilterRow>
-              <SearchField
-                label="Search"
-                placeholder="Search experiment or environment"
-                width="var(--search-width)"
-              />
-              <Select
-                label="Environment"
-                hideLabel
-                items={[]}
-                value={null}
-                onChange={noop}
-                placeholder="All environments"
-                width={190}
-              />
-              <Select
-                label="Status"
-                hideLabel
-                items={[]}
-                value={null}
-                onChange={noop}
-                placeholder="All statuses"
-                width={160}
-              />
-              <Select
-                label="Experiment"
-                hideLabel
-                items={[]}
-                value={null}
-                onChange={noop}
-                placeholder="All experiments"
-                width={240}
-              />
-              <Checkbox>Only my jobs</Checkbox>
-            </FilterRow>
-          }
-          footer={<Bone w="10ch" />}
-        />
-      </section>
-    </SkeletonFrame>
   );
 }
 
@@ -790,73 +672,25 @@ export const SETTINGS_TABS = [
   { id: 'environments', label: 'Environments' },
 ];
 
-/** The General tab before the project loads: the same SettingsCards, with the project's values as bones. */
-function SettingsGeneralSkeleton({ isAdmin }: { isAdmin: boolean }) {
-  const footer = (label: string) => ({ label, dirty: false, saving: false, onSave: noop });
-  return (
-    <Stack gap="lg">
-      {isAdmin ? (
-        <SettingsCard
-          title="Name"
-          description="Shown in the sidebar, breadcrumbs and run pages. The slug does not change."
-          save={footer('Save')}
-        >
-          <div className={settingsStyles.addBar}>
-            <TextField label="Project name" hideLabel value="" onChange={noop} width={320} />
-          </div>
-        </SettingsCard>
-      ) : null}
-      <SettingsCard
-        title="Correction review rules"
-        description="Who may approve corrections and whether the author can review their own."
-        save={isAdmin ? footer('Save rules') : undefined}
-      >
-        <div className={settingsStyles.formRow}>
-          <Select
-            label="Approvers"
-            items={[]}
-            value={null}
-            onChange={noop}
-            placeholder="Any member"
-            isDisabled
-          />
-        </div>
-        <Checkbox isDisabled>Require a different reviewer than the author</Checkbox>
-      </SettingsCard>
-      {isAdmin ? (
-        <SettingsCard
-          title="Danger zone"
-          description="Archive or delete this project. Only admins see this section."
-        >
-          {[
-            [
-              'Archive this project',
-              'Read-only for everyone; API keys stop working; running runs are stopped. Reversible by an admin.',
-            ],
-            [
-              'Delete this project',
-              'Permanent. Only possible once the project has no runs (deleted runs included).',
-            ],
-          ].map(([t, d]) => (
-            <div key={t} className={settingsStyles.dangerRow}>
-              <div>
-                <Text variant="md">{t}</Text>
-                <Text variant="sm">{d}</Text>
-              </div>
-              <Bone control w="9ch" />
-            </div>
-          ))}
-        </SettingsCard>
-      ) : null}
-    </Stack>
-  );
-}
-
+/** The settings page: its header, its tab strip, and the URL tab's own frame (skeletons/settings.tsx). */
 function SettingsSkeleton() {
   const [params] = useSearchParams();
   const auth = useContext(AuthContext);
-  const isAdmin = auth?.isAdmin ?? readLastShape()?.admin ?? false;
-  const tab = params.get('tab') ?? 'general';
+  // The project is known when only the page's chunk is still loading: then the roles and counts are the real ones.
+  const ctx = useOptionalProject();
+  const isAdmin = ctx?.isAdmin ?? auth?.isAdmin ?? readLastShape()?.admin ?? false;
+  const roles: SettingsSkeletonRoles = {
+    project: ctx?.project,
+    isAdmin,
+    canManage: ctx?.canManage ?? isAdmin,
+    readOnly: ctx?.readOnly ?? false,
+  };
+  const items = [
+    ...SETTINGS_TABS.map((t) => (t.id === 'members' ? { ...t, count: ctx?.project.member_count } : t)),
+    ...(roles.canManage ? [{ id: 'prompts', label: 'AI prompts' }] : []),
+  ];
+  const requested = params.get('tab');
+  const tab = requested && items.some((i) => i.id === requested) ? requested : 'general';
   return (
     <div className={constrained}>
       <SkeletonHeader
@@ -865,21 +699,31 @@ function SettingsSkeleton() {
         description="Project settings"
         meta={[6, 6, 9, 7, 18]}
       />
+      {roles.readOnly ? (
+        <Text variant="sm" as="p">
+          {readOnlySettingsNote(roles.canManage, isAdmin)}
+        </Text>
+      ) : null}
       <div {...INERT}>
-        <Tabs
-          label="Settings sections"
-          items={isAdmin ? [...SETTINGS_TABS, { id: 'prompts', label: 'AI prompts' }] : SETTINGS_TABS}
-          selected={tab}
-          onSelect={noop}
-        >
+        <Tabs label="Settings sections" items={items} selected={tab} onSelect={noop}>
           <TabPanel id={tab}>
-            <SkeletonFrame label="Loading settings">
-              {tab === 'general' ? (
-                <SettingsGeneralSkeleton isAdmin={isAdmin} />
-              ) : (
-                <Bone block w="100%" h={240} card />
-              )}
-            </SkeletonFrame>
+            {tab === 'prompts' ? (
+              <SettingsPromptsSkeleton readOnly={roles.readOnly} />
+            ) : (
+              <SkeletonFrame label="Loading settings">
+                {tab === 'members' ? (
+                  <SettingsMembersSkeleton {...roles} />
+                ) : tab === 'apikeys' ? (
+                  <SettingsApiKeysSkeleton {...roles} />
+                ) : tab === 'llm' ? (
+                  <SettingsLlmSkeleton {...roles} />
+                ) : tab === 'environments' ? (
+                  <SettingsEnvironmentsSkeleton {...roles} table={<EnvironmentsTableSkeleton />} />
+                ) : (
+                  <SettingsGeneralSkeleton {...roles} />
+                )}
+              </SkeletonFrame>
+            )}
           </TabPanel>
         </Tabs>
       </div>
@@ -992,278 +836,6 @@ function ProfileSkeleton() {
           density="regular"
         />
       </Section>
-    </div>
-  );
-}
-
-export const ADMIN_TABS = [
-  { id: 'runs', label: 'Runs' },
-  { id: 'projects', label: 'Projects' },
-  { id: 'users', label: 'Users' },
-  { id: 'maintenance', label: 'Maintenance' },
-  { id: 'feedback', label: 'Feedback assistant' },
-];
-
-function adminRunColumns(count: string, date: string): SkeletonColumn[] {
-  return [
-    { header: 'Run', flex: true, priority: 1 },
-    { header: 'Project', width: 170, priority: 2 },
-    { header: 'Owner', width: 140, priority: 3 },
-    { header: 'Status', type: 'status', width: 130, priority: 1 },
-    { header: count, type: 'number', width: 90, priority: 2 },
-    { header: date, type: 'date', width: 100, priority: 2 },
-  ];
-}
-export const ADMIN_LIVE_COLUMNS = adminRunColumns('Progress', 'Updated');
-export const ADMIN_RECENT_COLUMNS = adminRunColumns('Items', 'Created');
-export const ADMIN_PROJECT_COLUMNS: SkeletonColumn[] = [
-  { header: 'Project', flex: true, priority: 1 },
-  { header: 'Slug', type: 'id', width: 160, priority: 2 },
-  { header: 'Members', type: 'number', width: 90, priority: 2 },
-  { header: 'Runs', type: 'number', width: 80, priority: 2 },
-  { header: 'Created', type: 'date', width: 120, priority: 3 },
-  { header: 'Last change', type: 'date', width: 120, priority: 3 },
-];
-export const ADMIN_USER_COLUMNS: SkeletonColumn[] = [
-  { header: 'User', flex: true, priority: 1 },
-  { header: 'Email', type: 'id', width: 240, priority: 2 },
-  { header: 'Role', width: 110, priority: 2 },
-];
-export const ADMIN_JOB_COLUMNS: SkeletonColumn[] = [
-  { header: 'Kind', type: 'id', width: 220, priority: 1 },
-  { header: 'Status', type: 'status', width: 140, priority: 1 },
-  { header: 'Progress', flex: true, priority: 2 },
-  { header: 'Created', type: 'date', width: 160, priority: 3 },
-  { header: 'Finished', type: 'date', width: 160, priority: 3 },
-];
-
-const adminSearch = (placeholder: string, width: number) => (
-  <SearchField label={placeholder} placeholder={placeholder} width={width} />
-);
-
-/** Admin tables while they load: the real headers, toolbars and footers of the loaded tables. */
-export const AdminTableSkeleton = {
-  Live: () => (
-    <TableSkeleton
-      label="Loading live runs"
-      columns={ADMIN_LIVE_COLUMNS}
-      rows={3}
-      density="comfortable"
-      footer={<Bone w="6ch" />}
-    />
-  ),
-  Recent: () => (
-    <TableSkeleton
-      label="Loading recent runs"
-      columns={ADMIN_RECENT_COLUMNS}
-      rows={4}
-      density="comfortable"
-      toolbar={
-        <FilterRow>
-          {adminSearch('Search run name or ID', 280)}
-          <Select
-            label="Project"
-            hideLabel
-            items={[]}
-            value={null}
-            onChange={noop}
-            placeholder="All projects"
-            width={220}
-          />
-        </FilterRow>
-      }
-      footer={<Bone w="10ch" />}
-    />
-  ),
-  Projects: () => (
-    <TableSkeleton
-      label="Loading projects"
-      columns={ADMIN_PROJECT_COLUMNS}
-      rows={4}
-      density="comfortable"
-      toolbar={adminSearch('Filter by name or slug', 320)}
-      footer={<Bone w="10ch" />}
-    />
-  ),
-  Users: () => (
-    <TableSkeleton
-      label="Loading users"
-      columns={ADMIN_USER_COLUMNS}
-      rows={4}
-      density="comfortable"
-      toolbar={adminSearch('Filter by name or email', 320)}
-      footer={<Bone w="8ch" />}
-    />
-  ),
-  Jobs: () => (
-    <TableSkeleton
-      label="Loading jobs"
-      columns={ADMIN_JOB_COLUMNS}
-      rows={4}
-      density="comfortable"
-      footer={<Bone w="6ch" />}
-    />
-  ),
-};
-
-/** The Maintenance tab while it loads: the jobs section (form card + table) and the database section. */
-const MAINTENANCE_SUMMARY = [
-  'Database size',
-  'Event log',
-  'Span retention',
-  'Deleted runs retention',
-  'Span partitions ahead',
-  'Role / service',
-  'Maintenance mode',
-  'Workers (local)',
-];
-
-/** The Maintenance tab while it loads: the two sections with their real titles, the job form, the jobs table, the
- * database summary and the table statistics. */
-export function AdminMaintenanceSkeleton() {
-  return (
-    <>
-      <Section
-        title="Maintenance jobs"
-        description="Jobs run in the worker in small committed steps and survive restarts. Irreversible jobs require typing their name."
-        bodyClassName={maintenanceStyles.jobsBody}
-      >
-        <Bone block w="100%" h={88} card />
-        <AdminTableSkeleton.Jobs />
-      </Section>
-      <Section
-        title="Database"
-        description={<Bone w="26ch" />}
-        actions={<Button variant="neutral">Refresh</Button>}
-        bodyClassName={maintenanceStyles.dbBody}
-      >
-        <div className={maintenanceStyles.summaryCard}>
-          <KeyValueGrid
-            aria-label="Database summary"
-            columns={4}
-            items={MAINTENANCE_SUMMARY.map((label) => ({ key: label, label, value: <Bone w="8ch" /> }))}
-          />
-        </div>
-        <DbStatsSkeleton />
-      </Section>
-    </>
-  );
-}
-
-/** The database statistics while they load: the run-events table over the largest-tables table, as loaded. */
-export function DbStatsSkeleton() {
-  return (
-    <div className={maintenanceStyles.tables}>
-      <TableSkeleton
-        label="Loading run events"
-        columns={[
-          { header: 'Event type', type: 'id' },
-          { header: 'Rows', type: 'number', width: 90 },
-          { header: 'Payload', type: 'number', width: 90 },
-        ]}
-        rows={6}
-        density="comfortable"
-      />
-      <TableSkeleton
-        label="Loading table statistics"
-        columns={['Table', 'Total', 'Heap', 'TOAST', 'Indexes', 'Live rows', 'Dead rows']}
-        rows={10}
-        density="comfortable"
-      />
-    </div>
-  );
-}
-
-function AdminTabBody({ tab }: { tab: string }) {
-  switch (tab) {
-    case 'projects':
-      return (
-        <Section title="Projects" description={<Bone w="22ch" />} actions={<Bone control w={120} />}>
-          <AdminTableSkeleton.Projects />
-        </Section>
-      );
-    case 'users':
-      return (
-        <Section
-          title="Users"
-          bodyClassName={usersStyles.body}
-          actions={
-            <Button variant="primary" icon={<Icon name="plus" size={12} />} {...INERT}>
-              Create user
-            </Button>
-          }
-        >
-          <AdminTableSkeleton.Users />
-        </Section>
-      );
-    case 'maintenance':
-      return <AdminMaintenanceSkeleton />;
-    case 'feedback':
-      return <FeedbackAgentSkeleton />;
-    default:
-      return (
-        <Stack gap="xl">
-          <Section title="Live runs" description={<Bone w="22ch" />}>
-            <AdminTableSkeleton.Live />
-          </Section>
-          <Section title="Most recent runs" description={<Bone w="22ch" />}>
-            <AdminTableSkeleton.Recent />
-          </Section>
-        </Stack>
-      );
-  }
-}
-
-/** The Feedback assistant tab while it loads: its section, the Connection card and the Behaviour card. */
-export function FeedbackAgentSkeleton() {
-  return (
-    <Section title="Feedback assistant" description={<Bone w="30ch" />}>
-      <SkeletonFrame label="Loading the feedback assistant">
-        <Stack gap="lg">
-          <Bone block w="100%" h={220} card />
-          <Bone block w="100%" h={160} card />
-        </Stack>
-      </SkeletonFrame>
-    </Section>
-  );
-}
-
-function AdminSkeleton() {
-  const { pathname } = useLocation();
-  const tab = pathname.split('/')[2] || 'runs';
-  return (
-    <div className={constrained}>
-      <SkeletonHeader
-        title="Admin"
-        description="Platform-wide runs, projects, users, maintenance and the feedback assistant."
-      />
-      <div className={adminStyles.totals}>
-        <StatStrip
-          aria-label="Platform totals"
-          items={[
-            { key: 'users', label: 'Users', icon: <Icon name="user" />, value: '—', sub: <Bone w="9ch" /> },
-            {
-              key: 'projects',
-              label: 'Projects',
-              icon: <Icon name="folder" />,
-              value: '—',
-              sub: <Bone w="12ch" />,
-            },
-            {
-              key: 'runs',
-              label: 'Runs',
-              icon: <Icon name="chart" />,
-              tone: 'accent',
-              value: '—',
-              sub: 'All projects',
-              help: 'Sum of every project’s run count, including archived projects. Deleted runs are excluded. The lists below only show active projects.',
-            },
-          ]}
-        />
-      </div>
-      <SkeletonTabs label="Admin sections" items={ADMIN_TABS} selected={tab}>
-        <AdminTabBody tab={tab} />
-      </SkeletonTabs>
     </div>
   );
 }
