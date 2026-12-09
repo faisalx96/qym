@@ -24,16 +24,29 @@ import styles from '@/features/experiments/launch/LaunchPage.module.css';
 import barStyles from '@/features/experiments/launch/review/launchBar.module.css';
 import { entryKey, locationKey, useStep } from '@/features/experiments/launch/state/useStep';
 import { LaunchWizard } from '@/features/experiments/launch/wizard/LaunchWizard';
-import { EDITOR_STEPS, type RevealStep } from '@/features/experiments/launch/wizard/steps';
+import {
+  EDITOR_STEPS,
+  stepLabel,
+  type RevealStep,
+  type WizardStepId,
+} from '@/features/experiments/launch/wizard/steps';
+import { StepPanel } from '@/features/experiments/launch/wizard/StepPanel';
+import wizard from '@/features/experiments/launch/wizard/wizard.module.css';
+import panel from '@/features/experiments/launch/components/launch.module.css';
+import entry from '@/features/experiments/launch/entry/entry.module.css';
+import { INERT } from '@/features/shell/skeletons/parts';
 import { environmentPath } from '@/features/experiments/paths';
 import {
+  Bone,
+  Card,
   ConfirmDialog,
   EmptyState,
   ErrorState,
   Icon,
   LinkButton,
   PageHeader,
-  Skeleton,
+  SkeletonFrame,
+  Stepper,
   useToast,
 } from '@/ui';
 import { changeText, useEditorChangeCount } from './editor/ComparedWithCard';
@@ -62,15 +75,85 @@ export function editorSetupFrom(params: URLSearchParams, environmentId: string):
   return setup;
 }
 
+const STEP_DESCRIPTIONS: Partial<Record<WizardStepId, string>> = {
+  where: 'What the draft is compared with, the task and the dataset.',
+  review: 'Check the summary, write the release notes, then publish.',
+};
+
+/**
+ * The editor while the environment and the current version load: the wizard's real step rail and step heading, and
+ * the first step's cards (Compared with, Environment, Dataset) with bones for the values. Other steps show one card.
+ */
+function EditorSkeleton({ step, envName }: { step: WizardStepId; envName?: string }) {
+  return (
+    <SkeletonFrame label="Loading the default preset" className={styles.layout}>
+      <div className={styles.main}>
+        <div className={wizard.rail} {...INERT}>
+          <Stepper
+            aria-label="Steps"
+            steps={EDITOR_STEPS.map((s) => ({ id: s.id, label: s.label, changes: 0, problems: 0 }))}
+            current={step}
+            onSelect={() => undefined}
+          />
+        </div>
+        <StepPanel stepId={step} title={stepLabel(step, EDITOR_STEPS)} description={STEP_DESCRIPTIONS[step]}>
+          {step === 'where' ? (
+            <div className={entry.entry}>
+              <Card as="section" aria-label="Compared with">
+                <div className={panel.cardStack}>
+                  <div className={entry.stack}>
+                    <div className={entry.legend}>Compared with</div>
+                    <div className={entry.status}>
+                      <span className={entry.statusText}>
+                        <Bone w="22ch" />
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </Card>
+              <div className={entry.where}>
+                <div className={entry.whereCell}>
+                  <Card as="section" aria-label="Environment">
+                    <div className={panel.cardStack}>
+                      <div className={entry.legend}>Environment</div>
+                      <span>{envName ?? <Bone w="14ch" />}</span>
+                      <p className={entry.help}>
+                        A default preset belongs to one environment. Open another environment to edit its
+                        preset.
+                      </p>
+                    </div>
+                  </Card>
+                </div>
+                <div className={entry.whereCell}>
+                  <Card as="section" aria-label="Dataset">
+                    <div className={panel.cardStack}>
+                      <div className={entry.legend}>Dataset</div>
+                      <Bone control w="100%" />
+                    </div>
+                  </Card>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <Bone block card w="100%" h={240} />
+          )}
+        </StepPanel>
+      </div>
+    </SkeletonFrame>
+  );
+}
+
 function EditorBody({
   onDone,
   onReload,
   renderHeader,
+  envName,
 }: {
   onDone: (slug: string, envId: string) => void;
   onReload: () => void;
   /** The page header once the compared-with version is known ("Compared with: Default preset v3"). */
-  renderHeader: (comparedWith: string | null) => ReactNode;
+  renderHeader: (comparedWith: ReactNode | null) => ReactNode;
+  envName?: string;
 }) {
   const { doc, editor, flags, projectId, slug, confirm, review, readOnly, focusIssue } = useLaunch();
   const toast = useToast();
@@ -180,8 +263,8 @@ function EditorBody({
   if (!editor || flags.initState === 'loading' || editor.state === 'loading')
     return (
       <>
-        {renderHeader(null)}
-        <Skeleton kind="cards" count={3} label="Loading the default preset" />
+        {renderHeader(<Bone w="4ch" />)}
+        <EditorSkeleton step={step ?? 'where'} envName={envName} />
       </>
     );
   if (flags.initState === 'error' || editor.state === 'error')
@@ -307,10 +390,18 @@ export function DefaultPresetEditorPage({ environmentId }: { environmentId: stri
   useCrumbLabel(envName);
   const setup = useMemo(() => editorSetupFrom(params, environmentId), [params, environmentId]);
   const back = environmentPath(slug, environmentId);
-  const headerFor = (comparedWith: string | null) => (
+  const headerFor = (comparedWith: ReactNode | null) => (
     <PageHeader
       title={envName ? `Default preset · ${envName}` : 'Default preset'}
-      meta={comparedWith ? [`${project.name} · Compared with: ${comparedWith}`] : undefined}
+      meta={
+        comparedWith
+          ? [
+              <>
+                {project.name} · Compared with: {comparedWith}
+              </>,
+            ]
+          : undefined
+      }
       description={
         comparedWith
           ? undefined
@@ -362,8 +453,16 @@ export function DefaultPresetEditorPage({ environmentId }: { environmentId: stri
         }
       />
     );
-  else if (envs.isPending) body = <Skeleton kind="cards" count={3} label="Loading the environment" />;
-  else if (envs.isError)
+  else if (envs.isPending) {
+    // The editor's own frame (header with the compared-with line, steps, first step's cards) from the first frame.
+    ownHeader = true;
+    body = (
+      <>
+        {headerFor(<Bone w="4ch" />)}
+        <EditorSkeleton step={currentStep ?? 'where'} />
+      </>
+    );
+  } else if (envs.isError)
     body = (
       <ErrorState
         error={envs.error}
@@ -390,6 +489,7 @@ export function DefaultPresetEditorPage({ environmentId }: { environmentId: stri
           onDone={(s, id) => navigate(environmentPath(s, id))}
           onReload={() => setReloadKey((n) => n + 1)}
           renderHeader={headerFor}
+          envName={envName}
         />
       </LaunchProvider>
     );

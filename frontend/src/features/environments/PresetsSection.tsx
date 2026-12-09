@@ -17,8 +17,8 @@ import {
   DataTable,
   ErrorState,
   JsonTree,
+  Bone,
   RelativeTime,
-  Skeleton,
   Tag,
   type Column,
   type RowAction,
@@ -28,6 +28,7 @@ import { defaultPresetEditPath, launchPath } from '@/features/experiments/paths'
 import { absTime, relTime, shortHash } from './format';
 import styles from './EnvironmentPage.module.css';
 import { Section } from './Section';
+import { PresetsSkeleton, VersionRowsSkeleton } from './EnvironmentSkeletons';
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   Boolean(v) && typeof v === 'object' && !Array.isArray(v);
@@ -244,13 +245,7 @@ export function PresetsSection({
       </Section>
     );
   }
-  if (presets.isPending) {
-    return (
-      <Section id="env-presets" title="Presets">
-        <Skeleton kind="lines" rows={4} label="Loading presets" />
-      </Section>
-    );
-  }
+  if (presets.isPending) return <PresetsSkeleton env={env} canEdit={canEdit} />;
 
   const savedColumns: Column<Preset>[] = [
     {
@@ -330,7 +325,8 @@ export function PresetsSection({
           <Warnings warnings={current.warnings} />
           <div className={styles.history}>
             <div className={styles.subtitle}>
-              Version history <Tag kind="count">{versions.data?.versions.length ?? 0}</Tag>
+              Version history{' '}
+              <Tag kind="count">{versions.data ? versions.data.versions.length : <Bone w="1ch" />}</Tag>
             </div>
             {versions.isError ? (
               <ErrorState
@@ -339,8 +335,10 @@ export function PresetsSection({
                 onRetry={() => void versions.refetch()}
                 compact
               />
+            ) : !versions.data ? (
+              <VersionRowsSkeleton count={current.version} />
             ) : (
-              (versions.data?.versions ?? []).map((v) => (
+              versions.data.versions.map((v) => (
                 <VersionItem
                   key={v.id}
                   version={v}
