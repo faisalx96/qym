@@ -1,5 +1,6 @@
 import type { IconName } from '@/ui';
 import { performancePath, projectPath } from '@/app/routes';
+import { FIRST_PAGE, docsPath } from '@/features/docs/content';
 
 export interface NavItem {
   id: string;
@@ -16,7 +17,8 @@ export interface NavItem {
 
 export const GLOBAL_NAV: NavItem[] = [
   { id: 'projects', label: 'Projects', icon: 'folder', to: '/' },
-  { id: 'docs', label: 'Docs', icon: 'book', to: '/docs-guide' },
+  // The first page itself, not /docs-guide: a redirect draws an empty frame between the click and the page.
+  { id: 'docs', label: 'Docs', icon: 'book', to: docsPath(FIRST_PAGE) },
   { id: 'feedback', label: 'Feedback', icon: 'feedback', to: '/feedback' },
 ];
 
@@ -45,7 +47,13 @@ export function projectNavGroups(slug: string): NavGroup[] {
       id: 'evaluate',
       label: 'Evaluate',
       items: [
-        { id: 'runs', label: 'Runs', icon: 'list', to: projectPath(slug), activeFor: ['run-detail', 'compare'] },
+        {
+          id: 'runs',
+          label: 'Runs',
+          icon: 'list',
+          to: projectPath(slug),
+          activeFor: ['run-detail', 'compare'],
+        },
         {
           id: 'experiments',
           label: 'Experiments',
@@ -127,6 +135,7 @@ export interface RouteContext {
 }
 
 const PAGE_LABELS: Record<string, string> = {
+  login: 'Sign in',
   projects: 'Projects',
   profile: 'Profile',
   admin: 'Admin',
