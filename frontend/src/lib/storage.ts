@@ -18,6 +18,10 @@ export const KEYS = {
   chartsLastShape: (slug: string) => `qym:charts:last-shape:${slug}`,
   /** The score and context columns the runs table last loaded with, per project: its skeleton draws the same columns. */
   runsLastColumns: (slug: string) => `qym:runs:last-columns:${slug}`,
+  /** How many rows a list last loaded with (lib/lastCount.ts): its skeleton draws that many, so nothing moves. */
+  lastCount: (what: string, scope: string) => `qym:last-count:${what}:${scope}`,
+  /** The runs table's drawn column widths ({id: px}) at its last load, per project: a first load's bones use them. */
+  runsLastWidths: (slug: string) => `qym:runs:last-widths:${slug}`,
   textMode: 'qym.textMode',
   singleKeyShortcuts: 'qym:single-key-shortcuts',
   /** 'light' or 'dark' (lib/theme.ts); index.html reads the same key before the first paint. */
