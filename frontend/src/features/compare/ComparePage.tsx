@@ -10,12 +10,13 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { projectPath } from '@/app/routes';
 import { useDocumentTitle, useOptionalProject } from '@/features/shell';
 import { fullWidth } from '@/features/shell/layout';
+import { useRememberCount } from '@/lib/lastCount';
 import { KEYS, readLocal } from '@/lib/storage';
 import { EmptyState, ErrorState, Icon, LinkButton, PageHeader, SeriesHighlightRoot, useToast } from '@/ui';
 import { CompareCtx, displayLetters, type CompareValue } from './CompareContext';
 import { CompareBar } from './components/CompareBar';
 import { CompareBody } from './components/CompareBody';
-import { CompareSkeleton } from './components/CompareSkeleton';
+import { COMPARE_ITEMS, CompareSkeleton, compareScope } from './components/CompareSkeleton';
 import { ItemsUiHost } from './components/items/ItemsUi';
 import { CompareHero } from './components/CompareHero';
 import { SweepView } from './components/sweep/SweepView';
@@ -114,7 +115,13 @@ export function ComparePage() {
     body = <ErrorState error={c.query.error} title="Couldn’t load this comparison" onRetry={c.retry} />;
   // The skeleton mounts at once: its bones wait out the shared reveal clock, so a fast load shows no flash.
   else if (c.query.isPending)
-    body = <CompareSkeleton runs={c.refs.length} passes={new Set(c.refs.map(passRefBase)).size === 1} />;
+    body = (
+      <CompareSkeleton
+        runs={c.refs.length}
+        passes={new Set(c.refs.map(passRefBase)).size === 1}
+        refs={c.refs}
+      />
+    );
   else if (!c.model || c.model.runs.length < 2)
     body = (
       <EmptyState
@@ -172,6 +179,8 @@ function CompareLoaded({
   slug: string | undefined;
 }) {
   const info = useColumns(model, c.view, c.cohorts);
+  // the next cold load of this comparison draws a page of its items (CompareSkeleton)
+  useRememberCount(COMPARE_ITEMS, compareScope(c.refs), model.itemIds.length);
   const metric = c.metric;
   const search = useCompareSearch(model, c.view.q, c.view.filters.rules);
   const result = useMemo(
