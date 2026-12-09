@@ -1,13 +1,19 @@
-import { useMixedPerformanceRun, isPlatformRun } from '@/api/performancePlatform';
+import {
+  useMixedPerformanceRun,
+  isPlatformRun,
+  type MixedPerformanceRunRow,
+} from '@/api/performancePlatform';
 import { PlatformRun } from './components/platform/PlatformRun';
 /** One performance run, while it goes on and after it ends: header, what happened, numbers, then tabs. */
 import { useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { isPerformanceRunActive, isPerformanceSwitchedOff } from '@/api/performance';
 import { performancePath } from '@/app/routes';
 import { useDocumentTitle } from '@/features/shell/hooks';
 import { fullWidth } from '@/features/shell/layout';
 import { useCrumbLabel } from '@/lib/crumb-label';
 import {
+  Bone,
   Card,
   CardTitle,
   DataTable,
@@ -22,6 +28,7 @@ import {
   TabPanel,
   Tabs,
   UserName,
+  type Column,
   type StatStripItem,
 } from '@/ui';
 import { ChartsTab } from './components/run/ChartsTab';
@@ -34,6 +41,7 @@ import { StopDialog } from './components/run/StopDialog';
 import { TokenDialog } from './components/run/TokenDialog';
 import { useSecondsSince } from './components/run/hooks';
 import { finalStrip, liveStrip } from './components/run/numbers';
+import { cachedRunRow } from './lib/cached';
 import { aroundPerson, runNotice, whereLine, type RunNotice } from './components/run/words';
 import { PlotCard } from './components/shared';
 import styles from './components/run/run.module.css';
@@ -95,18 +103,67 @@ const FRAME_CELLS: StatStripItem[] = ['a', 'b', 'c', 'd', 'e', 'f'].map((key) =>
 /** A Breakpoint plan's usual six levels: the frame cannot know the count before the read (see the report). */
 const FRAME_LEVELS = [1, 2, 3, 4, 5, 6];
 
+/** The Limits card's columns, as the loaded card declares them, with bones in the cells. */
+const LIMIT_FRAME_COLUMNS: Column<number>[] = [
+  {
+    id: 'limit',
+    header: 'Limit',
+    minWidth: 220,
+    flex: true,
+    primary: true,
+    cell: () => textBone('14em', 'Loading the limits'),
+  },
+  { id: 'scope', header: 'Where', width: 120, cell: () => textBone('6em', 'Loading the limits') },
+  {
+    id: 'measured',
+    header: 'Measured',
+    width: 110,
+    align: 'center',
+    cell: () => textBone('4em', 'Loading the limits'),
+  },
+  { id: 'result', header: 'Result', width: 110, cell: () => bone('4em', 'Loading the limits') },
+];
+
+/** The Questions tab with a bone for its count, so the tab keeps its width when the count arrives. */
+const FRAME_TABS = TABS().map((item) =>
+  item.id === 'questions'
+    ? {
+        ...item,
+        label: (
+          <span className={styles.countLabel}>
+            {item.label}
+            <Bone block w={18} h={18} />
+          </span>
+        ),
+      }
+    : item,
+);
+
 /**
  * The loading frame is the loaded layout (§7): the header, one notice line, the compact strip, the five tabs and the
- * Progress tab's plot and Levels card, each drawn by the same components with skeleton values.
+ * Progress tab's plot, Limits and Levels cards, each drawn by the same components with skeleton values. A row of the
+ * run in a cached runs list tells the frame the run's number, whether it ended (its result has limits) and its test.
  */
-function RunFrame() {
+function RunFrame({ row }: { row?: MixedPerformanceRunRow }) {
+  const ended = row ? !isPerformanceRunActive(row.status) : false;
+  const breakpoint = row ? row.test_type === 'breakpoint' : true;
   return (
     <div className={frame} data-performance-block="content" data-performance-frame="" aria-busy="true">
       <PageHeader
-        title="Run"
-        meta={[bone('9em'), bone('5em'), bone('14em'), bone('16em'), bone('9em')]}
+        title={row ? `Run ${row.number}` : 'Run'}
+        // State and verdict, test, target and host, who and when, dataset: as wide as their words, so the line wraps
+        // where the loaded one does.
+        meta={[bone('13em'), bone('6em'), bone('24em'), bone('24em'), bone('12em')]}
         actions={
-          <Skeleton kind="value" width="8em" height="var(--control-height)" label="Loading the actions" />
+          <>
+            <Skeleton kind="value" width="7.5em" height="var(--control-height)" label="Loading the actions" />
+            <Skeleton
+              kind="value"
+              width="10.5em"
+              height="var(--control-height)"
+              label="Loading the actions"
+            />
+          </>
         }
       />
       <div className={styles.body}>
@@ -114,33 +171,68 @@ function RunFrame() {
         <div data-performance-block="numbers">
           <StatStrip variant="compact-header" aria-label="The run in numbers" items={FRAME_CELLS} />
         </div>
-        <Tabs fitNarrow label="Run sections" selected="progress" onSelect={() => undefined} items={TABS()}>
+        <Tabs
+          fitNarrow
+          label="Run sections"
+          selected="progress"
+          onSelect={() => undefined}
+          items={FRAME_TABS}
+        >
           <TabPanel id="progress">
             <div className={styles.stack}>
               <PlotCard title="Users over time" legend={bone('min(20em, 100%)', 'Loading the legend')}>
                 <Skeleton kind="chart" height={230} label="Loading users over time" />
               </PlotCard>
-              <Card
-                flush
-                as="section"
-                aria-label="Levels"
-                header={
-                  <CardTitle title="Levels" description={textBone('min(30em, 100%)', 'Loading the levels')} />
-                }
-              >
-                <DataTable
+              {ended ? (
+                <Card
+                  flush
+                  as="section"
+                  aria-label="Limits"
+                  header={
+                    <CardTitle
+                      title="Limits"
+                      description="One line per limit: what was allowed, what was measured, and the result."
+                    />
+                  }
+                >
+                  <DataTable
+                    aria-label="Limits"
+                    variant="embedded"
+                    stripe="report"
+                    density="compact"
+                    densityLocked
+                    columns={LIMIT_FRAME_COLUMNS}
+                    rows={[1]}
+                    rowKey={(r) => r}
+                  />
+                </Card>
+              ) : null}
+              {breakpoint ? (
+                <Card
+                  flush
+                  as="section"
                   aria-label="Levels"
-                  variant="embedded"
-                  stripe="report"
-                  columns={levelFrameColumns()}
-                  rows={FRAME_LEVELS}
-                  rowKey={(r) => r}
-                  responsive="scroll"
-                  fit="declared"
-                  stickyHeader={false}
-                  minWidth={1122}
-                />
-              </Card>
+                  header={
+                    <CardTitle
+                      title="Levels"
+                      description={textBone('min(60em, 100%)', 'Loading the levels')}
+                    />
+                  }
+                >
+                  <DataTable
+                    aria-label="Levels"
+                    variant="embedded"
+                    stripe="report"
+                    columns={levelFrameColumns()}
+                    rows={FRAME_LEVELS}
+                    rowKey={(r) => r}
+                    responsive="scroll"
+                    fit="declared"
+                    stickyHeader={false}
+                    minWidth={1122}
+                  />
+                </Card>
+              ) : null}
             </div>
           </TabPanel>
         </Tabs>
@@ -151,6 +243,12 @@ function RunFrame() {
 
 export function RunPage({ slug, runId, now = Date.now, initial }: RunPageProps) {
   const query = useMixedPerformanceRun(slug, runId);
+  const client = useQueryClient();
+  // A platform run has its own page (PlatformRun); its row would not tell this frame anything.
+  const [row] = useState(() => {
+    const cached = cachedRunRow(client, slug, runId);
+    return cached && !isPlatformRun(cached) ? cached : undefined;
+  });
   const read = query.data;
   const [tab, setTab] = useState<RunTab>(initial?.tab ?? 'progress');
   const [dialog, setDialog] = useState<RunDialog | null>(initial?.dialog ?? null);
@@ -189,7 +287,7 @@ export function RunPage({ slug, runId, now = Date.now, initial }: RunPageProps) 
         </div>
       </div>
     ) : (
-      <RunFrame />
+      <RunFrame row={row} />
     );
 
   if (isPlatformRun(read))

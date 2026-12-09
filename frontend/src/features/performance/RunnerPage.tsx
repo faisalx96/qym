@@ -1,6 +1,6 @@
 /** The Runner page: the runner's status, the key that receives the tokens, how to connect one, its problems. */
-import { useEffect, useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useMemo, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Key } from 'react-aria-components';
 import {
   isPerformanceSwitchedOff,
@@ -16,6 +16,7 @@ import { useDocumentTitle } from '@/features/shell/hooks';
 import { fullWidth } from '@/features/shell/layout';
 import { useSearchParamsState } from '@/lib/url-state';
 import {
+  Bone,
   Card,
   CardTitle,
   CopyButton,
@@ -31,6 +32,7 @@ import { EVENTS_PAGE_SIZE, EventsTable } from './components/runner/EventsTable';
 import { SwitchedOff } from './components/home/SwitchedOff';
 import { KeyCard, KeyFrame } from './components/runner/KeyCard';
 import { StatusCard, StatusFrame } from './components/runner/StatusCard';
+import { cachedRunnerState } from './lib/cached';
 import { span } from './lib/format';
 import styles from './components/runner/runner.module.css';
 
@@ -140,6 +142,8 @@ export function RunnerPage({ slug }: { slug: string }) {
   }, [pastEnd, last, replaceUrlQuery]);
 
   const read = query.data;
+  const client = useQueryClient();
+  const [offline] = useState(() => cachedRunnerState(client, slug) === 'offline');
   if (query.isError && isPerformanceSwitchedOff(query.error))
     return (
       <div className={`${fullWidth} ${styles.page}`} data-performance-block="content">
@@ -164,6 +168,12 @@ export function RunnerPage({ slug }: { slug: string }) {
           ) : (
             // The loaded layout with skeleton values (§7): status, key, how to connect, the problems and notes.
             <div className={styles.frame} data-performance-loading="runner">
+              {offline ? (
+                // A cached read says the runner is silent: the loaded page opens with this notice, so keep its line.
+                <InlineNotice tone="danger" lead="Not reporting.">
+                  <Bone w="min(60ch, 70%)" />
+                </InlineNotice>
+              ) : null}
               <StatusFrame />
               <KeyFrame />
               <ConnectCard />

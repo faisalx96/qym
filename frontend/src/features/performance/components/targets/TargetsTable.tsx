@@ -206,6 +206,7 @@ export function TargetsTable({
   targets,
   actions,
   loading,
+  expected,
   stale,
 }: {
   slug: string;
@@ -213,6 +214,8 @@ export function TargetsTable({
   actions: TargetActions;
   /** The first read is on its way: the table's own skeleton rows. */
   loading?: boolean;
+  /** How many targets a cached read counted: the number of loading rows (else the usual count). */
+  expected?: number;
   /** A refresh failed: the last list stays, dimmed, under the page's StaleBanner. */
   stale?: boolean;
 }) {
@@ -220,13 +223,14 @@ export function TargetsTable({
     () =>
       withPlaceholders(columns(slug), {
         shapes: {
-          // The sign-in tag, then the saved-token line: it runs to two lines, the second with the person's disc.
+          // The sign-in tag, then the cookie name line and the saved-token line: it runs to two lines, the second with
+          // the person's disc.
           'sign-in': (
             <span className={styles.lines}>
               {tagShape()}
               <Skeleton
                 kind="chart"
-                height="calc(1lh + var(--badge-height))"
+                height="calc(2lh + var(--badge-height))"
                 width="100%"
                 label="Loading: the saved token"
               />
@@ -242,9 +246,9 @@ export function TargetsTable({
   const rows = useMemo<(PerformanceTarget | Placeholder)[]>(
     () =>
       loading
-        ? placeholderRows(loadingRowCount(undefined, Number.POSITIVE_INFINITY))
+        ? placeholderRows(loadingRowCount(expected, Number.POSITIVE_INFINITY))
         : [...targets.filter((t) => !t.archived_at), ...targets.filter((t) => t.archived_at)],
-    [targets, loading],
+    [targets, loading, expected],
   );
   return (
     <DataTable
