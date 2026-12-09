@@ -1,5 +1,6 @@
 /** Edit tracking of the proposal card (spec-e 2.5): what the person changed, the submit label, validity. */
 import type { FeedbackComplexity, FeedbackPriority, Proposal } from '@/api/feedback';
+import { PRIORITY_LABEL } from './fieldOptions';
 
 export interface ProposalForm {
   title: string;
@@ -7,20 +8,6 @@ export interface ProposalForm {
   priority: FeedbackPriority;
   complexity: FeedbackComplexity;
 }
-
-export const PRIORITY_LABEL: Record<FeedbackPriority, string> = {
-  low: 'Low',
-  medium: 'Medium',
-  high: 'High',
-  critical: 'Critical',
-};
-
-export const COMPLEXITY_HELP: Record<FeedbackComplexity, string> = {
-  S: 'a day or two',
-  M: 'about a week',
-  L: 'several weeks',
-  XL: 'a project of its own',
-};
 
 export function formFromProposal(p: Proposal): ProposalForm {
   return {
@@ -57,7 +44,11 @@ export function canSubmit(form: ProposalForm, p: Proposal, busy: boolean): boole
 }
 
 /** "You changed it from High." for a priority or complexity the person edited, else null. */
-export function changedFrom(form: ProposalForm, p: Proposal, field: 'priority' | 'complexity'): string | null {
+export function changedFrom(
+  form: ProposalForm,
+  p: Proposal,
+  field: 'priority' | 'complexity',
+): string | null {
   const proposed = p[field].level;
   if (form[field] === proposed) return null;
   return field === 'priority' ? PRIORITY_LABEL[proposed as FeedbackPriority] : String(proposed);

@@ -8,7 +8,8 @@
 import type { ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocation } from 'react-router-dom';
-import { evalEnvironmentsKey, type EvalEnvironment } from '@/api/evalCommon';
+import type { EvalEnvironment } from '@/api/evalCommon';
+import { evalEnvironmentsKey } from '@/api/evalKeys';
 import { readLastCount } from '@/lib/lastCount';
 import {
   Bone,

@@ -11,7 +11,7 @@ import { constrained } from '@/features/shell/layout';
 import { readLastShape } from '@/features/shell/skeletons/lastShape';
 import { INERT } from '@/features/shell/skeletons/parts';
 import { Bone, Button, DataTable, Icon, MultiSelect, PageHeader, SearchField, SegmentedControl } from '@/ui';
-import { DraftsStripSkeleton } from './DraftsStrip';
+import { DraftsStripSkeleton } from './DraftsStripSkeleton';
 import { sortToState, viewFromParams } from './listModel';
 import { RequestsTable } from './RequestsTable';
 import styles from './feedback.module.css';

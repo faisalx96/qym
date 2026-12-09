@@ -24,7 +24,7 @@ import {
 import { COMPLEXITY_LEVEL, LevelTag, PRIORITY_LEVEL, StatusBadge, cap } from './badges';
 import { ChecklistRail } from './ChecklistRail';
 import { headerDate } from './format';
-import { TriageSkeleton } from './TriagePanel';
+import { TriageSkeleton } from './TriageSkeleton';
 import styles from './feedback.module.css';
 
 /** The six rows of the loaded rail with nothing known yet: the same markup, so the same height at every width. */

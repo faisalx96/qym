@@ -30,7 +30,8 @@ import {
   useToast,
   type Key,
 } from '@/ui';
-import { DraftsStrip, DraftsStripSkeleton } from './DraftsStrip';
+import { DraftsStrip } from './DraftsStrip';
+import { DraftsStripSkeleton } from './DraftsStripSkeleton';
 import {
   activeFilterCount,
   apiParams,

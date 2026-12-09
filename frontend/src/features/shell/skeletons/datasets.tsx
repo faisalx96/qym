@@ -12,7 +12,8 @@ import type { ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import type { Dataset, DatasetVersion } from '@/api/datasets';
-import { evalEnvironmentsKey, type EvalEnvironment } from '@/api/evalCommon';
+import type { EvalEnvironment } from '@/api/evalCommon';
+import { evalEnvironmentsKey } from '@/api/evalKeys';
 import {
   Bone,
   Button,
@@ -38,15 +39,15 @@ import {
   type Column,
 } from '@/ui';
 import { STATE_OPTIONS } from '@/features/datasets/lib/itemState';
-import { formatDate } from '@/features/datasets/lib/itemValue';
-import { parseMetaFilters } from '@/features/datasets/lib/metaFilter';
+import { formatDate } from '@/features/datasets/lib/formatDate';
+import { parseMetaFilters } from '@/features/datasets/lib/metaFilterParse';
 import {
   ITEM_PAGE_SIZES,
   parseDatasetRoute,
   parseItemSort,
   type DatasetRoute,
 } from '@/features/datasets/lib/route';
-import { isProduction, resolveActiveVersion } from '@/features/datasets/lib/versions';
+import { isProduction, resolveActiveVersion } from '@/features/datasets/lib/activeVersion';
 import { UserPill } from '@/features/datasets/components/UserPill';
 import detailStyles from '@/features/datasets/detail/DatasetDetailPage.module.css';
 import itemsStyles from '@/features/datasets/detail/ItemsTab.module.css';

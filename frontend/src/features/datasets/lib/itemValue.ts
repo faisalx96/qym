@@ -2,7 +2,9 @@
  * Item field values: the stored type tag, the Text/JSON editing contract
  * (strings are never coerced; JSON mode parses explicitly), previews.
  */
-import { APP_LOCALE, formatAgo, formatDay, formatHeaderDate, toDate } from '@/lib/dates';
+import { APP_LOCALE, formatAgo, toDate } from '@/lib/dates';
+
+export { formatDate } from './formatDate';
 
 export type StoredType = 'string' | 'number' | 'boolean' | 'object' | 'array' | 'null';
 
@@ -107,13 +109,6 @@ export function formatLatency(ms: number | null | undefined): string {
 
 export function pluralize(n: number, noun: string, plural = `${noun}s`): string {
   return `${n.toLocaleString(APP_LOCALE)} ${n === 1 ? noun : plural}`;
-}
-
-/** A day ('Sep 14, 2026') or the header form ('Sep 14, 2026, 19:05'): lib/dates, C048. */
-export function formatDate(iso: string | null | undefined, opts: 'date' | 'datetime' = 'datetime'): string {
-  if (!iso) return '—';
-  if (!toDate(iso)) return String(iso);
-  return opts === 'date' ? formatDay(iso) : formatHeaderDate(iso);
 }
 
 /** Freshness, then the day (lib/dates). */

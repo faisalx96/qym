@@ -9,21 +9,16 @@ import {
 } from '@/api/feedback';
 import { SaveFooter } from '@/features/shell/settings/SettingsCard';
 import { ApiError } from '@/lib/http';
-import { Button, Card, Eyebrow, Select, SkeletonFrame, Tag, Text, Textarea, useToast } from '@/ui';
+import { Button, Card, Eyebrow, Select, Tag, Text, Textarea, useToast } from '@/ui';
 import { cap } from './badges';
-import { COMPLEXITY_ITEMS } from './ProposalCard';
-import { PRIORITY_LABEL } from './proposalForm';
+import {
+  COMPLEXITY_ITEMS,
+  NOT_DUPLICATE as NONE,
+  PRIORITY_ITEMS as PRIORITIES,
+  PRIORITY_LABEL,
+  STATUS_ITEMS as STATUSES,
+} from './fieldOptions';
 import styles from './feedback.module.css';
-
-const STATUSES = (['new', 'accepted', 'planned', 'done', 'declined'] as const).map((k) => ({
-  key: k,
-  label: cap(k),
-}));
-const PRIORITIES = (Object.keys(PRIORITY_LABEL) as FeedbackPriority[]).map((k) => ({
-  key: k,
-  label: PRIORITY_LABEL[k],
-}));
-const NONE = '__none__';
 
 interface Form {
   status: FeedbackStatus;
@@ -210,52 +205,5 @@ export function TriagePanel({ detail }: { detail: FeedbackDetail }) {
         />
       </div>
     </Card>
-  );
-}
-
-const noop = () => undefined;
-
-/** The panel while the request loads: the same card, fields and footer, with no values yet. */
-export function TriageSkeleton() {
-  return (
-    <SkeletonFrame label="Loading triage">
-      <Card
-        as="section"
-        aria-label="Triage"
-        header={
-          <div className={styles.railHead}>
-            <Text variant="md">Triage</Text>
-            <Tag kind="role">admin</Tag>
-          </div>
-        }
-        footer={
-          <SaveFooter
-            dirty={false}
-            saving={false}
-            onSave={noop}
-            secondary={
-              <Button variant="neutral" isDisabled>
-                Reset
-              </Button>
-            }
-          />
-        }
-      >
-        <div className={styles.triageBody}>
-          <Select label="Status" items={STATUSES} value={null} onChange={noop} />
-          <div className={styles.pair}>
-            <Select label="Priority" items={PRIORITIES} value={null} onChange={noop} />
-            <Select label="Complexity" items={COMPLEXITY_ITEMS} value={null} onChange={noop} />
-          </div>
-          <Select
-            label="Duplicate of"
-            items={[{ key: NONE, label: 'Not a duplicate' }]}
-            value={NONE}
-            onChange={noop}
-          />
-          <Textarea label="Note for the history" rows={3} value="" onChange={noop} />
-        </div>
-      </Card>
-    </SkeletonFrame>
   );
 }

@@ -30,7 +30,7 @@ import {
 } from '@/ui';
 import activityStyles from './activity.module.css';
 import judgesStyles from './components/turn/JudgesTab.module.css';
-import { overviewFrames } from './lib/overview';
+import { overviewFrames } from './lib/overviewFrames';
 import styles from './live.module.css';
 import turnStyles from './turn.module.css';
 import turnsStyles from './turns.module.css';

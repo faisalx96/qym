@@ -4,28 +4,23 @@ import type { ChecklistItem, FeedbackComplexity, FeedbackPriority, Proposal } fr
 import { Button, Card, Eyebrow, Select, StatusMark, Text, TextField, Textarea } from '@/ui';
 import { gapLabels } from './checklist';
 import {
+  COMPLEXITY_HELP,
+  COMPLEXITY_ITEMS,
+  PRIORITY_ITEMS as PRIORITIES,
+  PRIORITY_LABEL,
+} from './fieldOptions';
+import {
   canSubmit,
   changedFrom,
-  COMPLEXITY_HELP,
   formFromProposal,
   hasDuplicate,
   mergeProposal,
-  PRIORITY_LABEL,
   submitLabel,
   validate,
   type ProposalForm,
 } from './proposalForm';
 import { RelatedList } from './RelatedList';
 import styles from './feedback.module.css';
-
-const PRIORITIES = (Object.keys(PRIORITY_LABEL) as FeedbackPriority[]).map((k) => ({
-  key: k,
-  label: PRIORITY_LABEL[k],
-}));
-export const COMPLEXITY_ITEMS = (['S', 'M', 'L', 'XL'] as FeedbackComplexity[]).map((k) => ({
-  key: k,
-  label: `${k} · ${COMPLEXITY_HELP[k]}`,
-}));
 
 export interface ProposalCardProps {
   proposal: Proposal;

@@ -2549,7 +2549,7 @@ describe('cv5 family Q (owner review 2026-11-14): the prompt pane', () => {
     const resizer = src('features/analyzer/PaneResizer.tsx');
     expect(resizer).toContain('role="separator"');
     expect(resizer).toContain('aria-valuenow=');
-    expect(resizer).toContain("'qym:analyzer-pane-width'");
+    expect(src('features/analyzer/paneWidth.ts')).toContain("'qym:analyzer-pane-width'");
     const css = stripComments(src('features/analyzer/analyzer.module.css'));
     expect(css).toContain('var(--pane-w, min(36%, 760px))');
     expect(css).toContain('.resizer:hover::before');

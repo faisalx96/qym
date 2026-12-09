@@ -1,5 +1,6 @@
 import { useModelIndex } from '@/api/dashboard';
-import { overviewFrames, useCachedOverview, useLiveOverview } from './lib/overview';
+import { useCachedOverview, useLiveOverview } from './lib/overview';
+import { overviewFrames } from './lib/overviewFrames';
 import { useProjectContext } from '@/features/shell/ProjectContext';
 import { useDocumentTitle } from '@/features/shell/hooks';
 import { fullWidth } from '@/features/shell/layout';

@@ -226,23 +226,12 @@ export function JobsTableSkeleton({ rows }: { rows: number }) {
   );
 }
 
-/** Access and Settings tabs before the detail chunk loads: card boxes at the tabs' card heights. */
-function CardsSkeleton({ heights, label }: { heights: number[]; label: string }) {
-  return (
-    <SkeletonFrame label={label} className={styles.tab}>
-      {heights.map((h, i) => (
-        <Bone key={i} block card w="100%" h={h} />
-      ))}
-    </SkeletonFrame>
-  );
-}
-
 export type FactoryTabBodies = Partial<Record<FactoryTab, ReactNode>>;
 
 /**
  * The detail page while the factory loads: the real header (the seed's name and meta when the list has them), the
- * real tab strip (bone counts when unknown) and the selected tab's body. `bodies` replaces a tab's body (the page
- * passes the Access and Settings skeletons, which live with their tabs).
+ * real tab strip (bone counts when unknown) and the selected tab's body. `bodies` gives the Access and Settings
+ * bodies (the page passes the skeletons that live with their tabs, the route skeleton its own).
  */
 export function FactoryDetailSkeleton({
   tab,
@@ -280,11 +269,7 @@ export function FactoryDetailSkeleton({
       <CategoriesTabSkeleton seed={seed} canModify={canModify} />
     ) : tab === 'generation' ? (
       <GenerationTabSkeleton seed={seed} canModify={canModify} />
-    ) : tab === 'access' ? (
-      <CardsSkeleton label="Loading access" heights={[236, 160]} />
-    ) : (
-      <CardsSkeleton label="Loading the settings" heights={[150, 150, 330, 110]} />
-    ));
+    ) : null);
   return (
     <div className={constrained} data-testid="factory-detail-skeleton">
       <PageHeader
