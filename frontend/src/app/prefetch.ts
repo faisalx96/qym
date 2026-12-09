@@ -5,10 +5,10 @@
 import { useMemo, useRef } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { prefetchRun } from '@/api/runs';
-import { once } from '@/lib/once';
+import { loader } from '@/lib/once';
 
 /** The run page's route chunk; the router's lazy page and every prefetch share this one import. */
-export const loadRunDetailPage = once(() => import('@/features/run-detail/RunDetailPage'));
+export const loadRunDetailPage = loader(() => import('@/features/run-detail/RunDetailPage'));
 
 const INTENT_DELAY_MS = 80;
 
@@ -37,7 +37,8 @@ interface NetworkInformation {
 }
 
 /** Idle prefetch costs bytes: skipped when the reader asked to save data or the connection is 2g or 3g. */
-function connectionAllowsPrefetch(): boolean {
+export function connectionAllowsPrefetch(): boolean {
+  if (typeof navigator === 'undefined') return false;
   const c = (navigator as Navigator & { connection?: NetworkInformation }).connection;
   return !(c?.saveData || (c?.effectiveType && /^(slow-)?[23]g$/.test(c.effectiveType)));
 }
