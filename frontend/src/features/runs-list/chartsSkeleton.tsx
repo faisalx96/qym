@@ -3,6 +3,7 @@
  * account, the project or the chunk has loaded: the toolbar, the heading, the scatter card and the task cards.
  */
 import { useMemo } from 'react';
+import { hintedRows, readLastCount } from '@/lib/lastCount';
 import { KEYS, readJson, writeJson } from '@/lib/storage';
 import { useSearchParams } from 'react-router-dom';
 import { ChartCard } from '@/features/run-detail/components/charts/ChartCard';
@@ -41,6 +42,47 @@ export function writeChartsShape(slug: string, part: Partial<ChartsShape>): void
   writeJson(KEYS.chartsLastShape(slug), { ...cur, ...part });
 }
 
+/** Last-count hint name (lib/lastCount.ts) of the models in the page's legend, per project. */
+export const CHARTS_MODELS = 'charts-models';
+
+/** How many models the legend (and the scatter's key) last showed in a project. */
+export function chartsModelCount(slug: string): number {
+  return hintedRows(readLastCount(CHARTS_MODELS, slug), 12, 2);
+}
+
+/** The model legend while the overview loads: as many items as it last had, and its hint, so the heading keeps its height. */
+export function LegendSkeleton({ slug }: { slug: string }) {
+  const n = chartsModelCount(slug);
+  if (!n) return null;
+  return (
+    <div className={styles.legend} aria-hidden="true">
+      {Array.from({ length: n }, (_, i) => (
+        <span key={i} className={styles.legendItem}>
+          <Bone round w="12px" h="12px" />
+          <Bone w={i % 2 ? '12ch' : '15ch'} />
+        </span>
+      ))}
+      <Text variant="sm" tone="muted" as="span">
+        Double-click a model to show only it.
+      </Text>
+    </div>
+  );
+}
+
+/** The scatter's model key while its runs load (the loaded key lists the same models as the legend). */
+export function ScatterKeySkeleton({ slug }: { slug: string }) {
+  return (
+    <ul className={styles.scatterKey} aria-hidden="true">
+      {Array.from({ length: chartsModelCount(slug) }, (_, i) => (
+        <li key={i}>
+          <Bone round w="10px" h="10px" />
+          <Bone w={i % 2 ? '10ch' : '13ch'} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** The task cards while the overview loads, as many as the project last showed. */
 export function TaskCardsSkeleton({ slug }: { slug: string }) {
   const { tasks, rows } = readChartsShape(slug);
@@ -70,7 +112,7 @@ export function ChartsIntro({ filtered }: { filtered: number | null }) {
 }
 
 /** The scatter card before its runs load: title, the X and Y picks and the plot area. */
-export function ScatterCardSkeleton() {
+export function ScatterCardSkeleton({ slug }: { slug: string }) {
   return (
     <ChartCard
       title={<Bone w="22ch" />}
@@ -93,6 +135,7 @@ export function ScatterCardSkeleton() {
           <p className={styles.scatterNote}>
             One dot per run in the page filters. Select a dot to open its run.
           </p>
+          <ScatterKeySkeleton slug={slug} />
         </div>
       }
     >
@@ -174,9 +217,10 @@ export function ChartsSkeleton({ slug }: { slug: string }) {
         />
         <div className={styles.head}>
           <ChartsIntro filtered={null} />
+          <LegendSkeleton slug={slug} />
         </div>
         <SkeletonFrame label="Loading charts">
-          {readChartsShape(slug).scatter ? <ScatterCardSkeleton /> : null}
+          {readChartsShape(slug).scatter ? <ScatterCardSkeleton slug={slug} /> : null}
           <TaskCardsSkeleton slug={slug} />
         </SkeletonFrame>
       </div>
