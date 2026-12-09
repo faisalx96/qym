@@ -38,7 +38,8 @@ This is a monorepo with two independently-buildable packages under `packages/`:
 - Format: `black . && isort .`
 - Type check: `mypy packages/sdk/qym`
 - Tests: `pytest -q -n 4` (parallel via `pytest-xdist`; never `-n auto` on the shared desktop: it spawns one worker per core, 28 here at about 250 MB each, and systemd-oomd then kills the run and the desktop's own apps); set `QYM_TEST_POSTGRES_URL` to run the PostgreSQL cases, which otherwise skip (no instance at hand: start one with Docker, see "Working on a shared or small machine")
-- Frontend (Node 24): `cd frontend && npm ci && npm run check && npm run build && npm run build:sdk` (`build` writes `packages/platform/qym_platform/_static/app/`, `build:sdk` writes `packages/sdk/qym/_static/ui/`; both gitignored). Dev: `npm run dev` (Vite on 5800, proxies the API to the platform on 8800; `frontend/README.md`). Browser tests: `npm run e2e` (platform UI), `npm run e2e:sdk` (SDK viewer); they boot their own servers. On a shared or small machine run full suites and builds through `scripts/heavy.sh -- <command>` (memory-gated, cgroup-isolated; `frontend/README.md`)
+- Frontend (Node 24): `cd frontend && npm ci && npm run build && npm run build:sdk` (`build` writes `packages/platform/qym_platform/_static/app/`, `build:sdk` writes `packages/sdk/qym/_static/ui/`; both gitignored). Dev: `npm run dev` (Vite on 5800, proxies the API to the platform on 8800; `frontend/README.md`). Browser tests: `npm run e2e` (platform UI), `npm run e2e:sdk` (SDK viewer); they boot their own servers. On a shared or small machine run full suites and builds through `scripts/heavy.sh -- <command>` (memory-gated, cgroup-isolated; `frontend/README.md`)
+- `npm run check` (typecheck + eslint + stylelint + the full Vitest suite) is the CI command. Do not run it locally; see "How much to test".
 - CI (`.github/workflows/tests.yml`, every PR): the Python suite on 3.12 with PostgreSQL in four parallel slices (`QYM_TEST_SHARD=K/N`, see `tests/conftest.py`); on 3.9 an import of every module plus `tests/sdk`; the frontend job runs `npm run check`; the packages job runs both builds, the `bundle`-marked tests (they skip without a build), and `scripts/check_wheels.py`. Playwright e2e (`e2e.yml`) runs only by hand: Actions → E2E → Run workflow. Load tests marked `slow` run only with `QYM_TEST_SLOW=1`. No wall-clock assertions in tests: pin statement counts or behavior instead
 - Build SDK wheel: `pip wheel packages/sdk/ --no-deps -w dist/` (run `npm run build:sdk` first so the viewer is in the wheel)
 - Build platform wheel: `pip wheel packages/platform/ --no-deps -w dist/` (requires the built `_static/app/`, so run `npm run build` first; the Docker image builds it in a Node stage)
@@ -74,8 +75,10 @@ design tokens (`frontend/src/styles/tokens.css`), the type scale and its roles,
 text-color usage, mono-vs-sans policy, and the primitives in `frontend/src/ui/`.
 Read it before styling anything. Rules are enforced by
 `frontend/src/__tests__/design-language.test.ts` (plus ESLint and Stylelint).
-After any UI change run `cd frontend && npm run check` and
-`pytest tests/platform/test_design_language.py` (a thin runner of the same test).
+After a UI change run the quick checks of "How much to test" below: `npm run typecheck`,
+`npm run lint`, `npm run stylelint`, `npm run test:design` (or `pytest tests/platform/test_design_language.py`,
+a thin runner of the same test) and the Vitest files of the feature you changed. Not `npm run check`: it runs
+the full suite, and CI does that on every PR.
 Never hand-edit `_static/app/` or `_static/ui/`; they are build output.
 
 UI dev loop: seed a SQLite DB with `python frontend/scripts/dev_db.py`, run the
@@ -108,7 +111,8 @@ of the whole user slice; see `docs/internal/ui-migration/POSTMORTEM.md` section 
 - Per-agent files: each agent keeps its own env file, e2e DB (`QYM_E2E_DB=<worktree>/.qym-e2e-<branch>.db`) and
   ports; never share a scratchpad file name such as `env.sh` across agents (one overwrote another's and ran
   Playwright against the other agent's database).
-- Postgres tests are part of every backend gate, not optional. When `QYM_TEST_POSTGRES_URL` is unset, or another
+- Postgres tests run in CI on every PR (`tests.yml`). Run them locally only for a change to migrations, locks or
+  Postgres-specific SQL, or to reproduce a CI failure. For those, when `QYM_TEST_POSTGRES_URL` is unset, or another
   agent's run is already using the configured instance (concurrent migration or lock tests on one database conflict),
   start a fresh instance if Docker is available (`docker` here is Podman):
   `docker run -d --name qym-test-pg-<branch> -e POSTGRES_USER=qym -e POSTGRES_PASSWORD=qymtest -e POSTGRES_DB=qym_test -p 127.0.0.1:<port>:5432 docker.io/library/postgres:16`,
@@ -131,7 +135,11 @@ of the whole user slice; see `docs/internal/ui-migration/POSTMORTEM.md` section 
   `QYM_PYTHON=$PWD/.venv/bin/python`. Playwright's webServer needs the venv active. Parallel agents use
   their own `QYM_PLATFORM_PORT` / `QYM_VITE_PORT` (eval services +100/+101, stub LLM +1000).
 
-## UI product-feedback rounds (mandatory)
+## UI product-feedback rounds (only when the user asks for one)
+This process is for a round the user asks for by name ("run a feedback round on X"). An ordinary request
+("make X nicer", "fix Y") is not a round: make the change, run the quick checks of "How much to test", look at
+the page once, commit.
+
 A feedback round is three stages, each by a different agent (`docs/internal/ui-migration/00-PLAYBOOK.md`):
 1. **Design**: measure the current page and the legacy page at the real column widths, write a spec with
    numbered acceptance criteria (each names the DOM element, the width and the number), static mocks in the
@@ -139,7 +147,7 @@ A feedback round is three stages, each by a different agent (`docs/internal/ui-m
    Every surface gets a **composed page mock first** (the whole page in the app shell, realistic data, default
    state, real size, shots at 1440 and 390), then the component state sheets as the appendix (playbook).
 2. **Implement** criterion by criterion with a criterion -> change -> test table and after-screenshots;
-   full gate through `heavy.sh` before the hand-back; backend touched means `tests/platform` runs.
+   the quick checks of "How much to test" before the hand-back; CI is the full gate.
 3. **Review**: an independent agent measures every criterion in the browser and writes MEETS / MEETS WITH
    FIXES / DOES NOT MEET with the numbers. A verdict without measurements is not a verdict. A fix must change
    the measured value or the screenshot; otherwise it is a documented limitation, not a fix.
@@ -150,6 +158,26 @@ view renders, load by default, compositor-positioned sticky elements) are sectio
 by agents; `ui/*` branches and worktrees are kept.
 
 ## Testing Guidelines
+
+### How much to test (mandatory; the owner's decision of 2026-12-09)
+Agents wrote and ran far more tests than the work needed (136 minutes of local test runs in one day, 85% of it
+Playwright and Vitest), and it made the machine unusable. Test less:
+1. **After a change run only the quick checks**: typecheck, eslint, stylelint, the design-language test (UI
+   change) and the Vitest or pytest files of the feature you changed. Once, before the commit, not after every
+   edit. Never `npm run check`, a whole folder tree or the full suite locally.
+2. **Write a new test only for new logic or a bug fix** (one test that fails without the fix). No new test for a
+   style, layout, copy or token change. No temporary probe or debug test files.
+3. **Screenshots and Playwright: at most one pass at the end of a task**, only for the pages you changed. No
+   stability probes, no repeat-until-stable loops, no before/after measurement tables, no new Playwright spec for
+   a visual change.
+4. **The three-stage feedback round** (spec with numbered criteria, mocks, independent review with measurements)
+   happens only when the user asks for a feedback round by name.
+5. **The full suite runs only in GitHub Actions** (`tests.yml` on the PR). Push and read the result; do not
+   repeat it locally.
+
+When a check fails, fix it and re-run that one check. To run more than this, ask the user first.
+
+### Conventions
 - Framework: `pytest` with `pytest-asyncio` for async paths.
 - Place SDK tests in `tests/sdk/` and platform tests in `tests/platform/`.
 - Include fast unit tests for metrics and adapters; add an integration test for CLI when practical.
@@ -157,7 +185,7 @@ by agents; `ui/*` branches and worktrees are kept.
 ## Commit & Pull Request Guidelines
 - Commits: imperative mood, scoped and small; Conventional Commits welcome (e.g., `feat:`, `fix:`).
 - PRs: clear description, linked issue (`#123`), before/after notes, and any docs updates.
-- Include evidence of testing (command output or saved results JSON/CSV). Do not commit `.env`, `build/`, or `*.egg-info` changes.
+- Name the checks you ran in one line; the CI result on the PR is the evidence. Do not commit `.env`, `build/`, or `*.egg-info` changes.
 
 ## Security & Configuration Tips
 - Credentials: set via env vars or `.env` (auto-loaded).
