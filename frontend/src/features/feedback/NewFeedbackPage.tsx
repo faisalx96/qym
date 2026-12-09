@@ -22,11 +22,18 @@ import {
   RadioGroup,
   SegmentedControl,
   Select,
-  Text,
   Textarea,
   useToast,
 } from '@/ui';
 import { NotConfigured } from './NotConfigured';
+import {
+  HowItWorks,
+  NEW_FEEDBACK_DESCRIPTION,
+  SUBJECT_OPTIONS,
+  TARGET_KIND_OPTIONS,
+  TEXT_HELP,
+  TEXT_PLACEHOLDER,
+} from './NewFeedbackSkeleton';
 import styles from './feedback.module.css';
 
 const MAX = 4000;
@@ -47,32 +54,6 @@ function writeDraft(v: string | null) {
   } catch {
     /* storage can be unavailable */
   }
-}
-
-function HowItWorks() {
-  return (
-    <Card as="aside" aria-label="How it works" header={<Text variant="md">How it works</Text>}>
-      <ol className={styles.steps}>
-        <li>
-          <span className={styles.stepNo}>1</span>
-          <span>You describe the need in your own words.</span>
-        </li>
-        <li>
-          <span className={styles.stepNo}>2</span>
-          <span>The assistant asks the questions the team will ask later, usually four to eight.</span>
-        </li>
-        <li>
-          <span className={styles.stepNo}>3</span>
-          <span>
-            You confirm a description, a priority and a complexity. Nothing is submitted before you do.
-          </span>
-        </li>
-      </ol>
-      <p className={styles.note}>
-        Everyone signed in can read a submitted request. Administrators decide its status.
-      </p>
-    </Card>
-  );
 }
 
 /** /feedback/new: the subject step; the first message creates the draft and opens /feedback/<uuid> (QE-D2). */
@@ -132,10 +113,7 @@ export function NewFeedbackPage() {
 
   return (
     <div className={`${constrained} ${styles.page}`} data-testid="feedback-new-page">
-      <PageHeader
-        title="New feedback"
-        description="Tell the assistant what you need. It proposes a request for you to confirm."
-      />
+      <PageHeader title="New feedback" description={NEW_FEEDBACK_DESCRIPTION} />
       <div className={styles.split}>
         <Card
           as="section"
@@ -174,18 +152,7 @@ export function NewFeedbackPage() {
               label="What is this about?"
               value={subject}
               onChange={(v) => setSubject(v as FeedbackSubject)}
-              options={[
-                {
-                  value: 'platform',
-                  title: 'qym itself',
-                  help: 'A need or a change for qym: its pages, API, SDK or CLI. The assistant knows the qym documentation.',
-                },
-                {
-                  value: 'product',
-                  title: 'A product I evaluate with qym',
-                  help: 'About one of your projects: its runs, experiments or datasets. The assistant knows that project’s setup.',
-                },
-              ]}
+              options={SUBJECT_OPTIONS}
             />
             {subject === 'product' ? (
               <div className={styles.target} data-testid="product-fields">
@@ -207,12 +174,7 @@ export function NewFeedbackPage() {
                       setKind(k);
                       setTarget('');
                     }}
-                    options={[
-                      { value: 'none', label: 'Nothing' },
-                      { value: 'run', label: 'Run' },
-                      { value: 'experiment', label: 'Experiment' },
-                      { value: 'dataset', label: 'Dataset' },
-                    ]}
+                    options={[...TARGET_KIND_OPTIONS]}
                   />
                   {kind !== 'none' ? (
                     <Select
@@ -233,10 +195,10 @@ export function NewFeedbackPage() {
               value={text}
               onChange={change}
               maxLength={MAX}
-              placeholder="Describe it in your own words. One or two sentences are enough, the assistant asks the rest."
+              placeholder={TEXT_PLACEHOLDER}
               help={
                 <>
-                  English and Arabic both work. Do not paste secrets or customer data.
+                  {TEXT_HELP}
                   {text.length >= SHOW_COUNTER ? (
                     <>
                       {' '}
