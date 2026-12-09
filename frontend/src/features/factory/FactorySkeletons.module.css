@@ -1,0 +1,11 @@
+/* Factory skeletons: a tab label with a bone in place of its unknown count, and the header actions' wrapper. */
+.countLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+/* the inert wrapper of the header actions lays its buttons out as the page's own fragment does */
+.actions {
+  display: contents;
+}

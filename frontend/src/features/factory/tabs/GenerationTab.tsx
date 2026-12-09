@@ -19,13 +19,14 @@ import { APP_LOCALE, formatAgo } from '@/lib/dates';
 import { actionErrorMessage } from '@/lib/http';
 import { tableLoading, useDelayedPending } from '@/lib/pending';
 import {
+  Bone,
   Button,
   DataTable,
   Dialog,
   EmptyState,
   Icon,
   IconButton,
-  Skeleton,
+  SkeletonFrame,
   StatusMark,
   Text,
   TextLink,
@@ -34,6 +35,7 @@ import {
   type Column,
   type StatusShape,
   type StatusTone,
+  boneWidth,
 } from '@/ui';
 import { jobTitle } from '../FactoryDetailPage';
 import styles from '../FactoryDetailPage.module.css';
@@ -109,7 +111,16 @@ function LogDialog({
       size="lg"
     >
       {detail.isPending ? (
-        <Skeleton kind="lines" rows={4} label="Loading the log" />
+        <SkeletonFrame label="Loading the log" className={styles.logLoading}>
+          <Text as="pre" mono variant="sm" className={styles.log}>
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <span key={i}>
+                <Bone w={boneWidth(i, 40, 50)} />
+                {'\n'}
+              </span>
+            ))}
+          </Text>
+        </SkeletonFrame>
       ) : log ? (
         <Text as="pre" mono variant="sm" className={styles.log} data-testid="job-log">
           {log}

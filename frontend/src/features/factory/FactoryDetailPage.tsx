@@ -16,7 +16,6 @@ import {
 } from '@/api/factory';
 import { APP_LOCALE, formatAgo } from '@/lib/dates';
 import { useCrumbLabel } from '@/lib/crumb-label';
-import { useDelayedPending } from '@/lib/pending';
 import { useDocumentTitle, useProjectContext } from '@/features/shell';
 import { constrained } from '@/features/shell/layout';
 import {
@@ -26,16 +25,16 @@ import {
   Icon,
   InlineNotice,
   PageHeader,
-  Skeleton,
   TabPanel,
   Tabs,
   useToast,
 } from '@/ui';
 import { GenerateDialog } from './dialogs';
+import { FactoryDetailSkeleton, useFactorySeed } from './FactorySkeletons';
 import { factoryPath, parseFactoryRoute, type FactoryTab } from './lib/route';
 import { CategoriesTab } from './tabs/CategoriesTab';
-import { FactoryAccessTab } from './tabs/FactoryAccessTab';
-import { FactorySettingsTab } from './tabs/FactorySettingsTab';
+import { AccessTabSkeleton, FactoryAccessTab } from './tabs/FactoryAccessTab';
+import { FactorySettingsTab, SettingsTabSkeleton } from './tabs/FactorySettingsTab';
 import { GenerationTab } from './tabs/GenerationTab';
 import { RulesTab } from './tabs/RulesTab';
 import styles from './FactoryDetailPage.module.css';
@@ -51,17 +50,12 @@ export function FactoryDetailPage({ factoryId }: { factoryId: string }) {
   const route = parseFactoryRoute(factoryId, search);
   const detail = useFactory(factoryId, { liveWhileActive: true });
   const factory = detail.data;
-  const showSkeleton = useDelayedPending(detail.isPending);
-  useCrumbLabel(factory?.dataset?.name);
-  useDocumentTitle(factory?.dataset ? `${factory.dataset.name} · Factory` : `${project.name} · Factory`);
+  const seed = useFactorySeed(factoryId);
+  const name = (factory ?? seed)?.dataset?.name;
+  useCrumbLabel(name);
+  useDocumentTitle(name ? `${name} · Factory` : `${project.name} · Factory`);
   const forbidden = detail.error instanceof ApiError && detail.error.status === 403;
 
-  if (showSkeleton && !factory)
-    return (
-      <div className={constrained}>
-        <Skeleton kind="lines" rows={3} label="Loading the factory" />
-      </div>
-    );
   if (forbidden)
     return (
       <div className={constrained} data-testid="factory-403">
@@ -94,7 +88,15 @@ export function FactoryDetailPage({ factoryId }: { factoryId: string }) {
         />
       </div>
     );
-  if (!factory) return null;
+  if (!factory)
+    return (
+      <FactoryDetailSkeleton
+        tab={route.tab}
+        seed={seed}
+        readOnly={readOnly}
+        bodies={{ access: <AccessTabSkeleton />, settings: <SettingsTabSkeleton /> }}
+      />
+    );
   return <DetailBody slug={slug} factory={factory} tab={route.tab} readOnly={readOnly} />;
 }
 
