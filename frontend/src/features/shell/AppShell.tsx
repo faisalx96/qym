@@ -21,6 +21,7 @@ import {
   type NavItem,
 } from './chrome/nav';
 import { ShellSubbarContext } from './ShellSubbar';
+import { useRoutePreload } from './useRoutePreload';
 import brandIcon from '@/assets/brand/qym-icon.png';
 import brandText from '@/assets/brand/qym-text.png';
 import styles from './AppShell.module.css';
@@ -69,6 +70,7 @@ function ShellView({ me, children }: { me: Me | null; children?: ReactNode }) {
   // The strip under the topbar that a page fills through <ShellSubbar> (the Live activity line).
   const [subbar, setSubbar] = useState<HTMLDivElement | null>(null);
   useContentScrollRestoration(contentRef);
+  useRoutePreload(Boolean(me));
 
   const sidebarCollapsed = narrow ? !overlayOpen : collapsed;
 
