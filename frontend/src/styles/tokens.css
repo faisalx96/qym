@@ -494,25 +494,28 @@
   --chip-fill-strong: #e6e8ed; /* tracks and counts: visible on white without the old #d5d9e2 slab */
   --switch-thumb: #ffffff;
 
-  /* Mark fills: the brightest hue at each role that still keeps about 3:1 on white (the text hues above stay at 4.5:1). */
-  --score-1-fill: #f5333d;
-  --score-2-fill: #f8600e;
-  --score-3-fill: #e09b00;
-  --score-4-fill: #0fad4f;
-  --score-5-fill: #009a71;
-  --accent-primary-fill: #00a88a; /* the brand teal as a mark, as vivid as the score fills (text keeps #007663) */
-  --metric-error-fill: #c98200; /* amber as a mark, a step deeper than --score-3-fill (text keeps #a16207) */
-  --success-fill: #009a71; /* status marks as vivid as the score fills; 3:1 or more on white */
-  --warning-fill: #d97e00;
-  --error-fill: #f5333d;
-  --chart-1-fill: #0596ef;
-  --chart-2-fill: #f2369f;
-  --chart-3-fill: #f8600e;
-  --chart-4-fill: #eda000;
-  --chart-5-fill: #5b50f6;
-  --chart-6-fill: #5eae08;
-  --chart-7-fill: #03a3c9;
-  --chart-8-fill: #64748b;
+  /* Mark fills: the dark theme's own mark colour, so a bar or dot keeps one colour in both themes. A hue that drops
+     under the floor on white is darkened in OKLCH (hue and chroma kept) just to the floor: 2:1 for score and status
+     bars (each carries its count), 2.5:1 for chart series (they also draw thin lines and small dots). The text hues
+     below stay at 4.5:1. */
+  --score-1-fill: #ef4444;
+  --score-2-fill: #f97316;
+  --score-3-fill: #dcb304;
+  --score-4-fill: #36cf72;
+  --score-5-fill: #10b981;
+  --accent-primary-fill: #08cea5; /* the 100% bucket: brand mint, lighter than --score-5-fill as in dark */
+  --metric-error-fill: #e5af05; /* the errored-items bar: yellow as in dark, never the brown text hue */
+  --success-fill: #10b981;
+  --warning-fill: #f59e0b;
+  --error-fill: #ef4444;
+  --chart-1-fill: #21afe9;
+  --chart-2-fill: #f472b6;
+  --chart-3-fill: #f18931;
+  --chart-4-fill: #ce9a04;
+  --chart-5-fill: #818cf8;
+  --chart-6-fill: #7ab301;
+  --chart-7-fill: #06b3cb;
+  --chart-8-fill: #9aa3af;
   --dot-opacity: 0.95;
   --identicon-filter: brightness(0.86) saturate(1.15);
 

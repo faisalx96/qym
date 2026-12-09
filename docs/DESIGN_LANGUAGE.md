@@ -213,7 +213,10 @@ Enforced by `npm run test:design` (vitest), ESLint (TSX rules) and Stylelint.
    `--score-N-fill`, `--chart-N-fill`, `--success-fill`, `--warning-fill`,
    `--error-fill`, `--metric-error-fill`, `--accent-primary-fill`, or
    `--tone-fill` under a tone, band or series (`toneFill()` maps an inline
-   tone). Light makes each brighter (about 3:1, as a mark needs); a bar never
+   tone). Light paints the dark theme's own mark colour, darkened in OKLCH
+   only to a floor on white (2:1 for score and status bars, which carry their
+   counts; 2.5:1 for chart series, which also draw lines), so a mark keeps one
+   colour in both themes; a bar never
    paints the darker text hue, so the same meaning keeps one colour across
    charts (the Pass bar and the 90% bucket share one green). `tones.css` derives the light `--tone-text` by lowering the tone's
    OKLCH lightness with its chroma kept, so a tinted pill stays AA on its own
