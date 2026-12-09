@@ -11,27 +11,37 @@ import { constrained } from '@/features/shell/layout';
 import { readLastShape } from '@/features/shell/skeletons/lastShape';
 import { INERT } from '@/features/shell/skeletons/parts';
 import { Bone, Button, DataTable, Icon, MultiSelect, PageHeader, SearchField, SegmentedControl } from '@/ui';
+import { DraftsStripSkeleton } from './DraftsStrip';
 import { sortToState, viewFromParams } from './listModel';
 import { RequestsTable } from './RequestsTable';
 import styles from './feedback.module.css';
 
 const FRAME_KEY = () => `qym:feedback-list-frame:${typeof window === 'undefined' ? 0 : window.innerWidth}`;
 
-export function readFrame(): { rows: number; height: number } {
+/** The list's last shape at this width: its rows, the table frame's height and the caller's draft count. */
+export function readFrame(): { rows: number; height: number; drafts: number } {
   try {
     const v = JSON.parse(sessionStorage.getItem(FRAME_KEY()) ?? 'null') as {
       rows?: number;
       height?: number;
+      drafts?: number;
     } | null;
-    return { rows: Math.max(1, Number(v?.rows) || 8), height: Number(v?.height) || 0 };
+    return {
+      rows: Math.max(1, Number(v?.rows) || 8),
+      height: Number(v?.height) || 0,
+      drafts: Math.max(0, Number(v?.drafts) || 0),
+    };
   } catch {
-    return { rows: 8, height: 0 };
+    return { rows: 8, height: 0, drafts: 0 };
   }
 }
 
-export function writeFrame(rows: number, height: number) {
+/** Remember part of the list's shape; the parts not given keep their stored value. */
+export function writeFrame(patch: { rows?: number; height?: number; drafts?: number }) {
   try {
-    sessionStorage.setItem(FRAME_KEY(), JSON.stringify({ rows, height: Math.round(height * 10) / 10 }));
+    const next = { ...readFrame(), ...patch };
+    next.height = Math.round(next.height * 10) / 10;
+    sessionStorage.setItem(FRAME_KEY(), JSON.stringify(next));
   } catch {
     /* storage can be unavailable */
   }
@@ -66,6 +76,7 @@ export function FeedbackListSkeleton() {
           </Button>
         }
       />
+      <DraftsStripSkeleton count={remembered.drafts} />
       <div
         className={styles.tableFrame}
         style={remembered.height ? { minBlockSize: remembered.height } : undefined}

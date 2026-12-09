@@ -34,7 +34,7 @@ export function FeedbackItemRoute() {
         />
       </div>
     );
-  if (!q.data) return /^FB-/i.test(ref) ? <RequestLoadingFrame /> : <ChatLoadingFrame />;
+  if (!q.data) return /^FB-/i.test(ref) ? <RequestLoadingFrame refId={ref} /> : <ChatLoadingFrame />;
   if (q.data.request.status === 'draft') return <DraftPage refId={ref} />;
   return <RequestPage detail={q.data} routeRef={ref} />;
 }

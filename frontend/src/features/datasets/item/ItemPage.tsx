@@ -19,6 +19,7 @@ import { DatasetItemSkeleton } from '@/features/shell/skeletons/pages';
 import { useItemCrumbLabel } from '@/lib/crumb-label';
 import { fullWidth } from '@/features/shell/layout';
 import {
+  Bone,
   Button,
   ConfirmDialog,
   CopyButton,
@@ -37,6 +38,7 @@ import { ConflictNotice } from '../components/ConflictNotice';
 import { FieldEditor } from '../components/FieldEditor';
 import { VersionBadge } from '../components/VersionSwitcher';
 import { useItemEditor } from './useItemEditor';
+import { useCachedListItem } from '../lib/cachedItem';
 import { formatDate, relativeTime } from '../lib/itemValue';
 import { metaFiltersToParams, metaModesToParams, parseMetaFilters } from '../lib/metaFilter';
 import { ITEM_TABS, datasetPath, parseDatasetRoute, type ItemTab } from '../lib/route';
@@ -61,6 +63,9 @@ export function ItemPage({ slug, dataset, versions, version, itemId, readOnly }:
   const toast = useToast();
   const visible = dataset.items_visible;
   const itemQuery = useDatasetItem(slug, dataset.slug, version.version, itemId, visible);
+  // Opened from the items list: draw the item from the list's copy while the item request runs (no skeleton).
+  const listItem = useCachedListItem(slug, dataset.slug, version.version, itemId);
+  const item = itemQuery.data ?? (itemQuery.isPending ? listItem : undefined);
   const metaFilters = useMemo(
     () => parseMetaFilters(route.meta, route.metaMode),
     [route.meta, route.metaMode],
@@ -77,11 +82,11 @@ export function ItemPage({ slug, dataset, versions, version, itemId, readOnly }:
       sort: route.sort || undefined,
       label: route.label || undefined,
       // a disabled item opened under the Active list still finds its neighbours in the full list
-      state: route.state === 'all' || itemQuery.data?.state === 'disabled' ? undefined : route.state,
+      state: route.state === 'all' || item?.state === 'disabled' ? undefined : route.state,
       meta: metaParams.length ? metaParams : undefined,
       meta_mode: metaModes.length ? metaModes : undefined,
     },
-    visible && Boolean(itemQuery.data),
+    visible && Boolean(item),
   );
   const del = useDeleteItem(slug, dataset.slug, version.version);
   const [draftOpen, setDraftOpen] = useState(false);
@@ -89,7 +94,6 @@ export function ItemPage({ slug, dataset, versions, version, itemId, readOnly }:
   const [disableOpen, setDisableOpen] = useState(false);
   const stateActions = useItemStateActions(slug, dataset.slug, version);
   const editable = version.status === 'draft' && !readOnly;
-  const item = itemQuery.data;
   useItemCrumbLabel(
     item ? (/^item-\d+$/.test(item.item_id) ? `Item #${item.index}` : item.item_id) : undefined,
   );
@@ -214,7 +218,9 @@ export function ItemPage({ slug, dataset, versions, version, itemId, readOnly }:
             ? [
                 `${neighbors.data.index + 1} of ${neighbors.data.total.toLocaleString(APP_LOCALE)} in this view`,
               ]
-            : []),
+            : neighbors.isPending
+              ? [<Bone key="pos" w="16ch" />]
+              : []),
         ]}
         actions={
           <div className={styles.actions}>
@@ -358,7 +364,13 @@ export function ItemPage({ slug, dataset, versions, version, itemId, readOnly }:
           </div>
         </TabPanel>
         <TabPanel id="runs">
-          <ItemRunsTab slug={slug} dataset={dataset} version={version} itemId={item.item_id} />
+          <ItemRunsTab
+            slug={slug}
+            dataset={dataset}
+            version={version}
+            itemId={item.item_id}
+            runCount={item.run_count}
+          />
         </TabPanel>
         <TabPanel id="history">
           <ItemHistoryTab slug={slug} dataset={dataset} version={version} item={item} editable={editable} />

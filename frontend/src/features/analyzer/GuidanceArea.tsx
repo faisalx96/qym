@@ -29,12 +29,14 @@ export function GuidanceArea({
         canManage={canManage && (c?.can_manage_category_catalog ?? true)}
       />
     );
-  if (tab === 'rules') return <RulesPanel scope={scope} canManage={canManage} onOpenVersion={onRuleVersion} />;
+  if (tab === 'rules')
+    return <RulesPanel scope={scope} canManage={canManage} onOpenVersion={onRuleVersion} />;
   return (
     <DocumentsPanel
       scope={scope}
       canManage={canManage && (c?.can_manage_analysis_rules ?? true)}
       uploadLimitBytes={c?.analysis_limits.document_upload_bytes}
+      knownCount={c?.enabled_document_count}
     />
   );
 }

@@ -6,6 +6,12 @@
   gap: var(--space-md);
 }
 
+.loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
 .modeBody,
 .peopleBody {
   display: flex;
@@ -74,21 +80,4 @@
   font-size: var(--font-base);
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
-}
-
-/* the placeholder reserves the loaded project-wide form (no saved grants): the card is as tall loading as loaded */
-.skeletonFrame {
-  min-block-size: 83px;
-}
-
-@container (width < 900px) {
-  .skeletonFrame {
-    min-block-size: 98.4px;
-  }
-}
-
-@container (width < 700px) {
-  .skeletonFrame {
-    min-block-size: 206.1px;
-  }
 }

@@ -13,12 +13,13 @@ import {
 } from '@/api/datasets';
 import { ApiError } from '@/lib/http';
 import {
+  Bone,
   Button,
   Card,
   ConfirmDialog,
   EmptyState,
   ErrorState,
-  Skeleton,
+  SkeletonFrame,
   Text,
   Timeline,
   useToast,
@@ -29,6 +30,8 @@ import { UserPill } from '../components/UserPill';
 import { VersionBadge } from '../components/VersionSwitcher';
 import { orderItemHistory, showsTypeChange } from '../lib/itemHistory';
 import { formatDate, sameValue, storedType } from '../lib/itemValue';
+import { diffText } from '../lib/wordDiff';
+import diffStyles from '../components/FieldDiff.module.css';
 import { formatTableDate } from '@/lib/dates';
 import styles from './ItemHistoryTab.module.css';
 
@@ -66,7 +69,7 @@ export function ItemHistoryTab({
   const toast = useToast();
   const [revert, setRevert] = useState<ItemRevision | null>(null);
 
-  if (query.isPending) return <Skeleton kind="list" rows={3} label="Loading history" reserve />;
+  if (query.isPending) return <ItemHistorySkeleton item={item} />;
   if (query.isError)
     return (
       <ErrorState
@@ -220,5 +223,72 @@ export function ItemHistoryTab({
         }}
       />
     </div>
+  );
+}
+
+/** One field of a revision while the history loads: the FieldDiff frame with bone lines for the item's own value. */
+function FieldBone({ field, value }: { field: string; value: unknown }) {
+  const lines = Math.min(12, Math.max(1, diffText(value).split('\n').length));
+  return (
+    <div className={diffStyles.field}>
+      <div className={diffStyles.fieldHead}>
+        <span className={diffStyles.fieldName}>{field}</span>
+      </div>
+      <div className={diffStyles.panes} data-single="">
+        <div className={diffStyles.pane}>
+          <span className={diffStyles.paneLabel}>after</span>
+          <pre className={diffStyles.pre}>
+            {Array.from({ length: lines }, (_, i) => (
+              <span key={i}>
+                <Bone w={i === 0 || i === lines - 1 ? '4ch' : '24ch'} />
+                {i < lines - 1 ? '\n' : null}
+              </span>
+            ))}
+          </pre>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The history while it loads, drawn from the item (skeleton polish): the "created" revision with the item's fields at
+ * their line counts, one row per later edit, then the row of the version that drafted it.
+ */
+function ItemHistorySkeleton({ item }: { item: DatasetItem }) {
+  const edits = Math.min(10, item.edit_count ?? 0);
+  const row = (key: string, detail?: TimelineItem['detail']): TimelineItem => ({
+    key,
+    time: <Bone w="10ch" />,
+    icon: 'plus',
+    title: <Bone w="10ch" />,
+    meta: <Bone w="9ch" />,
+    detail,
+  });
+  const items: TimelineItem[] = [
+    ...Array.from({ length: edits }, (_, i) =>
+      row(
+        `edit-${i}`,
+        <span className={styles.body}>
+          <FieldBone field="input" value="" />
+        </span>,
+      ),
+    ),
+    row(
+      'created',
+      <span className={styles.body}>
+        {FIELDS.map((f) => (
+          <FieldBone key={f.key} field={f.label} value={item[f.key]} />
+        ))}
+      </span>,
+    ),
+    row('version'),
+  ];
+  return (
+    <SkeletonFrame label="Loading history">
+      <Card>
+        <Timeline markAlign="start" items={items} />
+      </Card>
+    </SkeletonFrame>
   );
 }
