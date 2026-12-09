@@ -11,7 +11,8 @@ import {
   ErrorState,
   JsonTree,
   Kbd,
-  Skeleton,
+  Bone,
+  SkeletonFrame,
   Tag,
   Text,
   TextBlock,
@@ -267,7 +268,7 @@ export function DetailPane(p: DetailPaneProps) {
           <Preview label="Output" text={row.output_preview} />
         </div>
       ) : (
-        <FullDetail id={row.id} />
+        <FullDetail row={row} />
       )}
 
       {row.reviewed_by ? (
@@ -352,9 +353,63 @@ function revisionName(n: number | null | undefined, all: CorrectionHistoryEntry[
   return all.every((h) => h.revision_number == null) ? `Revision ${all.length - i}` : 'Earlier revision';
 }
 
-function FullDetail({ id }: { id: number }) {
-  const q = useCorrection(id);
-  if (q.isPending) return <Skeleton kind="lines" rows={4} label="Loading details" />;
+/** The metric scores line (shared by the detail and its loading frame). */
+function Scores({ scores }: { scores: [string, unknown][] }) {
+  if (!scores.length) return null;
+  return (
+    <section aria-label="Metric scores" className={styles.scores}>
+      <Text variant="sm" tone="muted" weight={650}>
+        METRIC SCORES
+      </Text>
+      <div className={styles.scoreRow}>
+        {scores.map(([k, v]) => (
+          <Tag key={k} kind="data">
+            {k}:{' '}
+            {typeof v === 'number' ? v.toFixed(2) : typeof v === 'object' ? JSON.stringify(v) : String(v)}
+          </Tag>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * The full detail while it loads: a snapshot section for each preview the row has (label and bone lines) and the
+ * row's own metric scores, in the loaded classes, so the pane keeps its shape when the detail arrives.
+ */
+function FullDetailSkeleton({ row }: { row: CorrectionRow }) {
+  const parts: [string, string | null | undefined][] = [
+    ['Input', row.input_preview],
+    ['Expected', row.expected_preview],
+    ['Output', row.output_preview],
+  ];
+  return (
+    <SkeletonFrame label="Loading details" className={styles.full}>
+      {parts
+        .filter(([, text]) => text)
+        .map(([label]) => (
+          <section key={label} className={styles.snapshot}>
+            <Text variant="sm" tone="muted" weight={650}>
+              {label.toUpperCase()}
+            </Text>
+            <p className={styles.boneText}>
+              <span>
+                <Bone w="90%" />
+              </span>
+              <span>
+                <Bone w="60%" />
+              </span>
+            </p>
+          </section>
+        ))}
+      <Scores scores={Object.entries(row.scores_snapshot ?? {})} />
+    </SkeletonFrame>
+  );
+}
+
+function FullDetail({ row }: { row: CorrectionRow }) {
+  const q = useCorrection(row.id);
+  if (q.isPending) return <FullDetailSkeleton row={row} />;
   if (q.isError)
     return (
       <ErrorState compact error={q.error} title="Couldn’t load details" onRetry={() => void q.refetch()} />
@@ -366,21 +421,7 @@ function FullDetail({ id }: { id: number }) {
       <Snapshot label="Input" value={d.input_snapshot} />
       <Snapshot label="Expected" value={d.expected_snapshot} />
       <Snapshot label="Output" value={d.output_snapshot} />
-      {scores.length ? (
-        <section aria-label="Metric scores" className={styles.scores}>
-          <Text variant="sm" tone="muted" weight={650}>
-            METRIC SCORES
-          </Text>
-          <div className={styles.scoreRow}>
-            {scores.map(([k, v]) => (
-              <Tag key={k} kind="data">
-                {k}:{' '}
-                {typeof v === 'number' ? v.toFixed(2) : typeof v === 'object' ? JSON.stringify(v) : String(v)}
-              </Tag>
-            ))}
-          </div>
-        </section>
-      ) : null}
+      <Scores scores={scores} />
       {d.history?.length ? (
         <section aria-label="Revision history">
           <Text variant="sm" tone="muted" weight={650}>
@@ -408,7 +449,9 @@ function FullDetail({ id }: { id: number }) {
               ) : (
                 h.actor_source
               ),
-              detail: h.review?.review_comment ? <span dir="auto">“{h.review.review_comment}”</span> : undefined,
+              detail: h.review?.review_comment ? (
+                <span dir="auto">“{h.review.review_comment}”</span>
+              ) : undefined,
             }))}
           />
         </section>
