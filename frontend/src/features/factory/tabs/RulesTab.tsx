@@ -36,19 +36,12 @@ import {
   type Column,
 } from '@/ui';
 import { RuleDialog } from '../dialogs';
+import { RULE_KINDS, RULE_STATUSES } from '../lib/copy';
 import styles from '../FactoryDetailPage.module.css';
 
 const ALL = '__all';
-const KINDS: { key: RuleKindFilter; label: string }[] = [
-  { key: 'all', label: 'Rules and bridges' },
-  { key: 'rule', label: 'Rules only' },
-  { key: 'bridge', label: 'Bridges only' },
-];
-const STATUS: { value: RuleStatusFilter; label: string; title: string }[] = [
-  { value: 'all', label: 'All', title: 'Official and proposed rules' },
-  { value: 'official', label: 'Official', title: 'Rules a person approved' },
-  { value: 'proposed', label: 'Proposed', title: 'Rules not approved yet' },
-];
+const KINDS = RULE_KINDS;
+const STATUS = RULE_STATUSES;
 
 export function RulesTab({
   factory,

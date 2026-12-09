@@ -25,6 +25,7 @@ import {
   useToast,
 } from '@/ui';
 import { ConnectDialog } from './dialogs';
+import { FACTORY_DESCRIPTION } from './lib/copy';
 import { factoryPath } from './lib/route';
 import styles from './FactoryListPage.module.css';
 
@@ -113,7 +114,7 @@ export function FactoryListPage() {
     <div className={constrained} data-testid="factory-page">
       <PageHeader
         title="Factory"
-        description="Business rules an agent reads from a dataset, and new items generated from them."
+        description={FACTORY_DESCRIPTION}
         meta={list.data ? [<span key="count">{plural(factories.length, 'connected dataset')}</span>] : []}
         actions={
           readOnly ? null : (

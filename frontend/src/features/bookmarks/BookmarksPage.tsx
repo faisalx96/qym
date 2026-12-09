@@ -40,13 +40,9 @@ import {
   useToast,
 } from '@/ui';
 import { GroupDialog } from './GroupDialog';
+import { BOOKMARKS_DESCRIPTION, BOOKMARK_SCOPES } from './lib/copy';
 import { bookmarksPath } from './lib/route';
 import styles from './BookmarksPage.module.css';
-
-const SCOPES: { value: BookmarkScope; label: string; title: string }[] = [
-  { value: 'all', label: 'All', title: 'Your groups and the shared groups of other members' },
-  { value: 'mine', label: 'Mine', title: 'Only your groups' },
-];
 
 function plural(n: number, word: string) {
   return `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -255,7 +251,7 @@ export function BookmarksPage() {
     <div className={constrained} data-testid="bookmarks-page">
       <PageHeader
         title="Bookmarks"
-        description="Runs you and the team saved, in groups. Open a group to see its runs as on the Runs page."
+        description={BOOKMARKS_DESCRIPTION}
         meta={
           list.data
             ? [
@@ -270,7 +266,7 @@ export function BookmarksPage() {
               label="Whose groups"
               value={scope}
               onChange={setScope}
-              options={SCOPES}
+              options={BOOKMARK_SCOPES}
             />
             {readOnly ? null : (
               <Button

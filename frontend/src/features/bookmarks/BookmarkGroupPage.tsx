@@ -39,14 +39,11 @@ import {
 import { BookmarkCard, runLabel } from './BookmarkCard';
 import { BookmarkDialog } from './BookmarkDialog';
 import { GroupDialog } from './GroupDialog';
+import { GROUP_SHOWS, type GroupShow } from './lib/copy';
 import { bookmarksPath } from './lib/route';
 import styles from './BookmarksPage.module.css';
 
-type Show = 'runs' | 'notes';
-const SHOWS: { value: Show; label: string; title: string }[] = [
-  { value: 'runs', label: 'Runs', title: 'The runs of this group, as on the Runs page' },
-  { value: 'notes', label: 'Notes', title: 'The bookmarks and their notes' },
-];
+type Show = GroupShow;
 
 function plural(n: number, word: string) {
   return `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -234,7 +231,7 @@ function GroupBody({
         ]}
         actions={
           <>
-            <SegmentedControl<Show> label="Show" value={show} onChange={setShow} options={SHOWS} />
+            <SegmentedControl<Show> label="Show" value={show} onChange={setShow} options={GROUP_SHOWS} />
             {canEdit ? (
               <>
                 <Button

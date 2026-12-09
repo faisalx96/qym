@@ -23,7 +23,16 @@ const noop = () => undefined;
 const NONE = new Set<string>();
 const PERM = { readOnly: true, canManage: false, isAdmin: false, meId: '' };
 
-export function RunsPageSkeleton({ slug, userId }: { slug: string; userId?: string | null }) {
+export function RunsPageSkeleton({
+  slug,
+  userId,
+  scoped = false,
+}: {
+  slug: string;
+  userId?: string | null;
+  /** Inside a host page (a bookmark group), as RunsPage with a `scope`: no page heading, the host's padding. */
+  scoped?: boolean;
+}) {
   const [params] = useSearchParams();
   const view = useMemo(() => parseView(params), [params]);
   const scope = userId ?? readLocal(KEYS.lastUserId) ?? undefined;
@@ -55,10 +64,17 @@ export function RunsPageSkeleton({ slug, userId }: { slug: string; userId?: stri
   const cards = useMediaQuery('(max-width: 639px)');
   return (
     <RunsCtx.Provider value={{ ...EMPTY_CTX, slug }}>
-      <div className={styles.runs} aria-busy="true" {...({ inert: '' } as Record<string, string>)}>
-        <Text variant="title" as="h1" className={styles.srOnly}>
-          Runs
-        </Text>
+      <div
+        className={styles.runs}
+        data-scoped={scoped ? '' : undefined}
+        aria-busy="true"
+        {...({ inert: '' } as Record<string, string>)}
+      >
+        {scoped ? null : (
+          <Text variant="title" as="h1" className={styles.srOnly}>
+            Runs
+          </Text>
+        )}
         <RunsTable
           slug={slug}
           rows={[]}

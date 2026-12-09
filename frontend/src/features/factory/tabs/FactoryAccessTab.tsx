@@ -37,6 +37,7 @@ import {
   useToast,
   type Column,
 } from '@/ui';
+import { ACCESS_LEVELS, ACCESS_SENTENCE } from '../lib/copy';
 import styles from '../FactoryDetailPage.module.css';
 
 interface Row {
@@ -46,11 +47,7 @@ interface Row {
   createdAt: string | null;
 }
 
-const LEVELS: { value: FactoryGrantLevel; label: string; help: string }[] = [
-  { value: 'view', label: 'View', help: 'Reads the rules and the jobs' },
-  { value: 'modify', label: 'Modify', help: 'Configures, writes rules, starts jobs' },
-  { value: 'approve', label: 'Approve', help: 'Modify, and makes rules official' },
-];
+const LEVELS = ACCESS_LEVELS;
 const LEVEL_LABEL: Record<string, string> = {
   view: 'View',
   modify: 'Modify',
@@ -74,7 +71,7 @@ export function signature(mode: FactoryAccessMode, rows: Pick<Row, 'person' | 'l
     .join(',')}`;
 }
 
-const SENTENCE = 'Choose who in this project can open this factory, change it and approve its rules.';
+const SENTENCE = ACCESS_SENTENCE;
 
 export function FactoryAccessTab({ factory, readOnly }: { factory: FactoryDetail; readOnly: boolean }) {
   const access = useFactoryAccess(factory.id);
