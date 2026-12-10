@@ -23,6 +23,7 @@ import {
   bodyText,
   latencyLabel,
   passReplacedBy,
+  passesOffered,
   pickPass,
   restrictedReason,
   type Fact,
@@ -849,6 +850,7 @@ function passTone(p: ItemPass): 'success' | 'danger' | undefined {
  * passed pass and red for a failed one), at least one and at most three on. A fourth
  * pick replaces the pass picked earliest, and the chip's hint names it before the press. With more than three passes,
  * a muted hint says the rule and one shortcut puts the passes that did not pass in view (the first three of them).
+ * Only the finished passes have a chip (`passesOffered`): a pass with no result yet has nothing to show in a column.
  */
 export function PassToggles({
   item,
@@ -865,8 +867,9 @@ export function PassToggles({
   onChange: (passes: number[]) => void;
 }) {
   if (!item.multi) return null;
-  const many = item.passes.length > OPEN_PASSES;
-  const bad = item.passes.filter((p) => p.kind !== 'pass').map((p) => p.pass);
+  const offered = passesOffered(item.passes);
+  const many = offered.length > OPEN_PASSES;
+  const bad = offered.filter((p) => p.kind !== 'pass').map((p) => p.pass);
   const badView = bad.slice(0, OPEN_PASSES);
   const same = (a: number[], b: number[]) => a.length === b.length && a.every((x, i) => x === b[i]);
   return (
@@ -884,7 +887,7 @@ export function PassToggles({
           if (added !== undefined) onChange(pickPass(order, added, true));
           else if (removed !== undefined) onChange(pickPass(order, removed, false));
         }}
-        options={item.passes.map((p) => {
+        options={offered.map((p) => {
           const out = passReplacedBy(order, p.pass);
           return {
             value: String(p.pass),
@@ -901,7 +904,7 @@ export function PassToggles({
         })}
       />
       {many ? <span className={s.passHint}>Up to {OPEN_PASSES} at a time</span> : null}
-      {many && bad.length && bad.length < item.passes.length ? (
+      {many && bad.length && bad.length < offered.length ? (
         <span className={s.passShortcuts}>
           <Button
             size="sm"

@@ -339,6 +339,27 @@ describe('ItemPane', () => {
     ).toBe(true);
   });
 
+  it('offers and shows only the finished passes of a live item', () => {
+    // five passes: 1 and 2 finished, 3 running, 4 and 5 not started
+    const live = row(0, {
+      pass_scores: { resolution: [0.9, 0.2], tone: [0.9, 0.8] },
+      pass_attempts: [
+        { pass_number: 1, status: 'completed', output: 'Answer of pass 1' },
+        { pass_number: 2, status: 'completed', output: 'Answer of pass 2' },
+        { pass_number: 3, status: 'running' },
+      ],
+    } as Partial<Row>);
+    const { pane } = show([live], { samples: 5 });
+    const group = within(pane).getByRole('group', { name: 'Passes in view' });
+    expect(
+      within(group)
+        .getAllByRole('button')
+        .map((c) => c.textContent),
+    ).toEqual(['Pass 1', 'Pass 2']);
+    expect(pane.querySelectorAll('[data-part="output"]')).toHaveLength(2);
+    expect(within(pane).queryByText('Up to 3 at a time')).toBeNull();
+  });
+
   it('gives the Output title the tone of the one pass in view, and no single tone to several', () => {
     // Expected on a row of its own: the row holds the outputs alone (with Expected in it, the title has no tone)
     setTextsLayout('stacked');
