@@ -1118,7 +1118,21 @@ def _sync_dimension(db, run_id, version):
     sync_run_versions(db, run.id, run.project_id, versioning)
     db.flush()
     new_hour = _hour(dimension.timestamp)
-    if old_visible != dimension.present or old_hour != new_hour or created:
+    moved = old_visible != dimension.present or old_hour != new_hour or created
+    if (
+        moved
+        and created
+        and db.scalar(
+            select(Record.id).where(Record.run_key == run_id, Record.present).limit(1)
+        )
+        is None
+    ):
+        # A new row (old and new hour are the same) with no numeric records:
+        # nothing to move, so no bucket locks. The source transaction that
+        # inserts a live run lists it this way (publish_new_live_runs) and
+        # never waits on a bucket the worker holds.
+        moved = False
+    if moved:
         _lock_buckets(db, run.project_id, {old_hour, new_hour})
         _move_numeric_records(
             db,
@@ -1162,6 +1176,35 @@ def ensure_pending_summary(db, run_id, version):
         )
         db.flush()
         _store_overview_inputs(db, run_id)
+
+
+def publish_new_live_runs(db, run_ids):
+    """List new live runs in the source transaction that inserts them.
+
+    The worker lists a run (``ensure_pending_summary``) only under the run's
+    partition row, which it takes with ``SKIP LOCKED``; every ingest write
+    holds that row until it commits. With overlapping ingest batches a busy
+    run's row was never free, and the run stayed out of the runs list and the
+    dashboard until its writes paused (the end of pass 1 of a repeat run).
+
+    The dashboard outbox calls this before the commit of a transaction that
+    inserted a RUNNING or PENDING run; that transaction holds the run's new
+    partition row, and no other transaction can see the run yet. The same
+    builder as the worker's writes the dimension row and the revision-0
+    (``summary_state="pending"``) summary; a new run has no numeric records,
+    so no bucket lock is taken. Each run is a savepoint: a failure is logged
+    and leaves the listing to the worker, never failing the run's creation.
+    """
+    for run_id in sorted(run_ids):
+        try:
+            with db.begin_nested():
+                ensure_pending_summary(db, run_id, 0)
+        except Exception:  # noqa: BLE001 - the worker lists the run later
+            logger.warning(
+                "Could not list new run %s at once; the summary worker lists it",
+                run_id,
+                exc_info=True,
+            )
 
 
 def _store_overview_inputs(db, run_id):
