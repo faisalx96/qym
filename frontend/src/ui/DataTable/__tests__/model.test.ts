@@ -170,6 +170,18 @@ describe('fitColumnWidths (content fit)', () => {
     expect(out).toEqual({ run: 600, owner: 200, status: 200 });
   });
 
+  it('gives no spare width to a grow: false column; the others share it', () => {
+    const out = fitColumnWidths(
+      [
+        { id: 'run', w: 300 },
+        { id: 'status', w: 100, grow: false },
+        { id: 'owner', w: 100 },
+      ],
+      1000,
+    );
+    expect(out).toEqual({ run: 675, status: 100, owner: 225 });
+  });
+
   it('gives the rounding rest to the widest column', () => {
     const out = fitColumnWidths(
       [

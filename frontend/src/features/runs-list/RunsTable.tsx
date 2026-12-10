@@ -415,6 +415,9 @@ export function RunsTable(p: RunsTableProps) {
         sort: def.sortKey ? { key: def.sortKey, first: defaultDirection(def.sortKey) } : undefined,
         width: def.width,
         minWidth: def.id === 'status' && statusFloor ? statusFloor : undefined,
+        // the status and its signals are short: on a wide window the spare width goes to the other columns, so the
+        // status does not sit in the first half of a column twice its width
+        grow: def.id === 'status' ? false : undefined,
         align: def.align,
         // the identity columns pin at the start. The Actions column pins at the end, so the row's menu handle is in
         // reach at every scroll position (it is a see-through menu column: no line, no shade, one handle on the row)
