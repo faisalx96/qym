@@ -115,7 +115,7 @@ export function EvaluationScores({ data }: { data: LiveTurnDetail }) {
     },
   ];
   const close = () => {
-    root.current?.querySelector<HTMLElement>(`[data-score-id="${selected}"]`)?.focus();
+    root.current?.querySelector<HTMLElement>(`[data-score-id="${selected}"]`)?.focus({ preventScroll: true });
     setSelected(null);
   };
   const text = splitBilingual(score?.explanation ?? '');

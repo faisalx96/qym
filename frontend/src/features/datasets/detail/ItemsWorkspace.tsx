@@ -17,6 +17,7 @@ import {
 } from '@/api/datasets';
 import { useQueryClient } from '@tanstack/react-query';
 import { actionErrorMessage } from '@/lib/http';
+import { keepInPlace } from '@/lib/keepInPlace';
 import { Button, ConfirmDialog, useToast } from '@/ui';
 import { DisableItemDialog } from '../components/dialogs';
 import type { BatchCriteria } from '../lib/batchCopy';
@@ -73,6 +74,19 @@ export function ItemsWorkspace({
     else proceed();
   }, []);
 
+  // Opening or closing the pane narrows or widens the table, so wrapped rows change height: the row the reader
+  // acted on stays where it is on screen and the page does not jump.
+  const tableRef = useRef<HTMLDivElement>(null);
+  const showPane = useCallback(
+    (id: string | null) => {
+      if (Boolean(id) === Boolean(paneId)) return setPaneId(id);
+      const key = id ?? paneId;
+      const row = key ? tableRef.current?.querySelector(`tbody tr[data-row-key="${CSS.escape(key)}"]`) : null;
+      keepInPlace(row ?? tableRef.current, () => setPaneId(id));
+    },
+    [paneId],
+  );
+
   const itemQuery = new URLSearchParams(params);
   itemQuery.set('item', paneId ?? '');
   itemQuery.delete('tab');
@@ -94,7 +108,7 @@ export function ItemsWorkspace({
         )
       )
         return;
-      attempt(() => setPaneId(null));
+      attempt(() => showPane(null));
     };
     // Capture phase: the table also maps j / k to row focus; the pane stepping wins while it is open.
     const onStep = (e: KeyboardEvent) => {
@@ -124,7 +138,7 @@ export function ItemsWorkspace({
       document.removeEventListener('keydown', onEscape);
       document.removeEventListener('keydown', onStep, true);
     };
-  }, [paneId, attempt]);
+  }, [paneId, attempt, showPane]);
 
   // Leaving the Items tab / version / dataset with unsaved edits asks first; sorting, paging and
   // searching keep the pane (and its edits) mounted, so they pass.
@@ -164,7 +178,7 @@ export function ItemsWorkspace({
   });
   const open = (item: DatasetItem) => {
     if (item.item_id === paneId) return;
-    attempt(() => setPaneId(item.item_id));
+    attempt(() => showPane(item.item_id));
   };
   const move = (delta: -1 | 1) => {
     const next = rows[index + delta];
@@ -221,7 +235,7 @@ export function ItemsWorkspace({
 
   return (
     <div className={styles.layout} data-has-pane={paneId ? '' : undefined}>
-      <div className={styles.table}>
+      <div className={styles.table} ref={tableRef}>
         <ItemsTab
           slug={slug}
           dataset={dataset}
@@ -303,7 +317,7 @@ export function ItemsWorkspace({
           onCreateDraft={onCreateDraft}
           position={{ index: Math.max(0, index), total: rows.length }}
           query={itemQuery.toString()}
-          onClose={() => attempt(() => setPaneId(null))}
+          onClose={() => attempt(() => showPane(null))}
           onNavigate={move}
           onDirtyChange={(d, save, reset) => {
             dirty.current = { dirty: d, save, reset };

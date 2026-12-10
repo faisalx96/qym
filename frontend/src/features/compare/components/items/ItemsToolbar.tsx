@@ -15,6 +15,7 @@ import { SORT_VALUES, type SortBy } from '../../lib/filters';
 import { useItemsUi } from './ItemsUi';
 import { CsvDialog } from './CsvDialog';
 import { MetricsPicker } from './MetricsPicker';
+import { keepItemsInPlace } from '../sectionIds';
 
 // the run page's short labels (Index, Score ↑ …), plus the compare-only change sort (K3, C029)
 const SORT_LABEL: Record<SortBy, string> = {
@@ -54,7 +55,8 @@ export function ItemsToolbar({
   }
   useEffect(() => {
     if (q === c.view.q) return;
-    const t = setTimeout(() => c.setView({ q }), 250);
+    // A server search can answer after the default hold: hold the toolbar a little longer.
+    const t = setTimeout(() => keepItemsInPlace(() => c.setView({ q }), 1500), 250);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q]);
@@ -67,12 +69,16 @@ export function ItemsToolbar({
           value: q,
           onChange: setQ,
         }}
-        outcome={{ options: OUTCOMES, value: c.view.show, onChange: (show) => c.setView({ show }) }}
+        outcome={{
+          options: OUTCOMES,
+          value: c.view.show,
+          onChange: (show) => keepItemsInPlace(() => c.setView({ show })),
+        }}
         quickFilters={{ open: facetsOpen, onToggle: () => onFacetsOpen(!facetsOpen) }}
         sort={{
           options: (['index', ...SORT_VALUES] as SortBy[]).map((s) => ({ value: s, label: SORT_LABEL[s] })),
           value: c.view.sort,
-          onChange: (sort) => c.setView({ sort }),
+          onChange: (sort) => keepItemsInPlace(() => c.setView({ sort })),
         }}
         // Round 18 (owner note 8): hide metrics from the item table
         metrics={<MetricsPicker />}

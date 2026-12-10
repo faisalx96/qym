@@ -28,7 +28,8 @@ export function RowMenu({
   useEffect(() => {
     if (armed && pending.current) {
       pending.current = false;
-      trigger.current?.focus();
+      // the handle was just pressed, so it is on screen: focusing it must not scroll the table or the page
+      trigger.current?.focus({ preventScroll: true });
       trigger.current?.click();
     }
   }, [armed]);

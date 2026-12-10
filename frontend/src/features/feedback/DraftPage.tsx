@@ -293,7 +293,8 @@ function DraftConversation({
     if (restoreFocus.current) {
       restoreFocus.current = false;
       const a = document.activeElement;
-      if (!a || a === document.body) composerRef.current?.focus();
+      // preventScroll: the person may have scrolled up to read the answer; the focus must not pull them back down.
+      if (!a || a === document.body) composerRef.current?.focus({ preventScroll: true });
     }
   }, [state.running]);
 

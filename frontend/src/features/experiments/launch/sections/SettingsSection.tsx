@@ -6,6 +6,7 @@
  */
 import { useId, useMemo } from 'react';
 import { Button, Checkbox, Collapse, Icon, SearchField, Skeleton, Tag } from '@/ui';
+import { keepInPlace } from '@/lib/keepInPlace';
 import { plural } from '../../lib/format';
 import { LaunchSection } from '../components/LaunchSection';
 import { useLaunch } from '../LaunchContext';
@@ -41,7 +42,7 @@ function GroupCard({
           className={styles.groupToggle}
           aria-expanded={group.open}
           aria-controls={bodyId}
-          onClick={() => onToggle(group.id, !group.open)}
+          onClick={(e) => keepInPlace(e.currentTarget, () => onToggle(group.id, !group.open))}
         >
           <span className={styles.chevron} data-open={group.open}>
             <Icon name="chevron-right" size={12} />

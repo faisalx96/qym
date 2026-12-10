@@ -264,6 +264,8 @@ export function ItemsTable({ items, page, onPage, onSort, sort, sectionRef }: It
     <div
       className={styles.wrap}
       ref={wrapRef}
+      // the block a view change holds in place when the control pressed is in the stuck filter bar (viewAnchor)
+      data-view-anchor=""
       onKeyDown={(e) => {
         const tr = e.target as HTMLElement;
         if (e.defaultPrevented || tr.tagName !== 'TR') return;
@@ -314,7 +316,12 @@ export function ItemsTable({ items, page, onPage, onSort, sort, sectionRef }: It
         })}
         rowClassName={(it) => (ui.highlight === it.row.item_id ? styles.highlight : undefined)}
         // Stress round: about 1,250 px of rows past each edge, so a fast wheel or a scrollbar drag does not show blank rows
-        virtualize={{ estimateRowHeight: 52, overscan: 24, scrollParent: scroller, scrollPaddingStart: stickyOffset }}
+        virtualize={{
+          estimateRowHeight: 52,
+          overscan: 24,
+          scrollParent: scroller,
+          scrollPaddingStart: stickyOffset,
+        }}
         scrollToKey={ui.scrollTarget}
         onScrolledToKey={ui.clearScroll}
       >

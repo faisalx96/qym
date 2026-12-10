@@ -10,6 +10,7 @@
  * The compare page adds one line to a card (`extra`): which run or pass each count belongs to.
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { keepInPlace } from '@/lib/keepInPlace';
 import { CardTitle, Icon, type IconName, Tag } from '@/ui';
 import { splitErrorLabel, type ErrorBucket, type ErrorKind } from '../../lib/rowErrors';
 import styles from './Panels.module.css';
@@ -143,7 +144,8 @@ export function ErrorCard({
           className={styles.errMore}
           aria-expanded={open}
           aria-controls={textId}
-          onClick={() => setOpen((v) => !v)}
+          // the text above the button grows and shrinks: the button stays under the pointer
+          onClick={(e) => keepInPlace(e.currentTarget, () => setOpen((v) => !v))}
         >
           {open ? 'Show less' : 'Show more'}
           <Icon name={open ? 'chevron-up' : 'chevron-down'} size={12} aria-hidden="true" />

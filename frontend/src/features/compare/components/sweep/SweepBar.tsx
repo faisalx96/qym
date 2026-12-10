@@ -13,6 +13,7 @@ import {
 import { useCompare } from '../../CompareContext';
 import { compareTitle } from '../../lib/title';
 import { sharedStatus } from '../CompareBar';
+import { keepReadingInPlace } from '../sectionIds';
 import { goToSweepSection, sweepDomId, type SweepSectionKey } from './sweepSections';
 import styles from './SweepView.module.css';
 
@@ -62,7 +63,11 @@ export function SweepBar({
           <NavMetricControl
             names={model.metrics}
             value={metric}
-            onChange={(k) => c.setView({ metric: k, filters: { ...c.view.filters, baseline: null } })}
+            onChange={(k) =>
+              keepReadingInPlace(() =>
+                c.setView({ metric: k, filters: { ...c.view.filters, baseline: null } }),
+              )
+            }
             data-part="metric-control"
           />
           {type === 'boolean' || type === 'numeric' || !dir ? null : (
@@ -70,7 +75,7 @@ export function SweepBar({
               label={dir === 'minimize' ? 'Pass if ≤' : 'Pass if ≥'}
               minValue={5}
               value={Math.round(ctx.threshold * 100)}
-              onCommit={(v) => c.setThreshold(metric, v / 100)}
+              onCommit={(v) => keepReadingInPlace(() => c.setThreshold(metric, v / 100))}
               data-testid="nav-threshold"
             />
           )}

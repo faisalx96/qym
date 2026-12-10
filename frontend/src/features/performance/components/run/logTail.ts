@@ -103,6 +103,10 @@ export function useLogTail(
         client.getQueryData<LogTail>(queryKey),
       ),
     enabled: enabled && Boolean(runId),
+    // A level or a search is a new key: the lines in hand stay while the new ones load (the well swapped to a
+    // skeleton, so the page shrank and jumped). Never another run's lines.
+    placeholderData: (previous, query) =>
+      query?.queryKey[1] === slug && query.queryKey[4] === runId ? previous : undefined,
     refetchInterval: active ? PERFORMANCE_POLL_ACTIVE_MS : false,
     refetchIntervalInBackground: false,
   });

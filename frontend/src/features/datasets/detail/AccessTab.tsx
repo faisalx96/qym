@@ -218,8 +218,8 @@ function AccessBody({
     const frame = requestAnimationFrame(() => {
       const buttons = tableRef.current?.querySelectorAll<HTMLElement>('button[aria-label^="Remove "]');
       const next = buttons?.[index];
-      if (next) next.focus();
-      else addRef.current?.querySelector<HTMLElement>('button')?.focus();
+      if (next) next.focus({ preventScroll: true });
+      else addRef.current?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
   }, [rows]);

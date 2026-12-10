@@ -42,6 +42,7 @@ import {
 } from '../lib/heroModel';
 import { runErrorTally } from '../lib/overviewModel';
 import type { RunModel } from '../lib/runModel';
+import { holdView } from '../lib/viewAnchor';
 import { DatasetChip, DatasetCountTag, DatasetVersionTag, datasetChipStyles } from './DatasetChip';
 import type { PassSummary, Run } from '../types';
 import { RunPager } from './RunPager';
@@ -148,11 +149,14 @@ function ContextBand({
     ro.observe(el);
     return () => ro.disconnect();
   }, [open, groups]);
+  // the grid or the chips above the button change height: the button stays under the pointer
   const toggle = () =>
-    setOpen((v) => {
-      writeJson(MORE_KEY, !v);
-      return !v;
-    });
+    holdView(() =>
+      setOpen((v) => {
+        writeJson(MORE_KEY, !v);
+        return !v;
+      }),
+    );
   const showButton = open || hidden > 0;
   return (
     <div

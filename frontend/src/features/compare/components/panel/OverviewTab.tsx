@@ -20,7 +20,7 @@ import { StatTiles, type StatTile } from '@/ui';
 import { repeatCopy } from '@/features/run-detail/lib/repeatCopy';
 import { ChartCard } from '@/features/run-detail/components/charts/ChartCard';
 import { PassCountCard } from '@/features/run-detail/components/charts/PassCountCard';
-import { scrollToSection } from '../sectionIds';
+import { keepSectionInPlace, scrollToSection } from '../sectionIds';
 import { useCompare } from '../../CompareContext';
 import { runShortName } from '../../lib/labels';
 import { inDisplayOrder } from '../../lib/order';
@@ -196,15 +196,24 @@ export function OverviewTab() {
   });
   const active = c.view.winner;
   const setWinner = (value: string) => {
-    c.setView({ winner: active === value ? 'any' : value });
-    if (active !== value) scrollToSection('items');
+    const change = () => c.setView({ winner: active === value ? 'any' : value });
+    // Setting a filter travels to Items; clearing one stays here, so hold the pressed tile.
+    if (active === value) keepSectionInPlace('overview', change);
+    else {
+      change();
+      scrollToSection('items');
+    }
   };
   const passRate = c.view.filters.passRate;
   const type = model.types[metric] ?? 'score';
   const setDist = (k: number) => {
     const same = !!passRate && passRate[0] === 'eq' && passRate[1] === k;
-    c.setView({ filters: { ...c.view.filters, passRate: same ? null : ['eq', k] } });
-    if (!same) scrollToSection('items');
+    const change = () => c.setView({ filters: { ...c.view.filters, passRate: same ? null : ['eq', k] } });
+    if (same) keepSectionInPlace('overview', change);
+    else {
+      change();
+      scrollToSection('items');
+    }
   };
   // the share of the judged items (every win and every tie) a run won
   const judged = stats.wins.reduce((a, w) => a + (w ?? 0), 0) + stats.ties;

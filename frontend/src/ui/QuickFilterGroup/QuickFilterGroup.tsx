@@ -1,3 +1,5 @@
+import { useRef } from 'react';
+import { keepInPlace } from '@/lib/keepInPlace';
 import { Button } from '../Button';
 import { Chip } from '../Chip';
 import { Text } from '../Text';
@@ -30,17 +32,20 @@ export function QuickFilterGroup({
   onToggle,
   onOnly,
 }: QuickFilterGroupProps) {
+  const ref = useRef<HTMLDivElement>(null);
   if (!options.length) return null;
+  // the group stays where it is while the list it filters changes around it
+  const hold = (change: () => void) => keepInPlace(ref.current, change);
   const on = new Set(selected);
   return (
-    <div className={styles.group} role="group" aria-label={label} data-mode={mode}>
+    <div className={styles.group} role="group" aria-label={label} data-mode={mode} ref={ref}>
       <Text variant="sm" tone="muted" weight={650} className={styles.label}>
         {label}
       </Text>
       <div className={styles.options}>
         {options.map((o) => (
           <span key={o.id} className={styles.option} data-tone={o.tone}>
-            <Chip count={o.count} isSelected={on.has(o.id)} onChange={() => onToggle(o.id)}>
+            <Chip count={o.count} isSelected={on.has(o.id)} onChange={() => hold(() => onToggle(o.id))}>
               {o.label}
             </Chip>
             {onOnly ? (
@@ -49,7 +54,7 @@ export function QuickFilterGroup({
                 variant="neutral"
                 className={styles.only}
                 aria-label={`Only ${o.label}`}
-                onPress={() => onOnly(o.id)}
+                onPress={() => hold(() => onOnly(o.id))}
               >
                 Only
               </Button>

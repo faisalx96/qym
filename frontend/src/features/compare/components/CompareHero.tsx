@@ -14,6 +14,7 @@ import { Fact } from '@/features/run-detail/components/RunHero';
 import heroStyles from '@/features/run-detail/components/RunHero.module.css';
 import { runEntityLinks } from '@/features/run-detail/lib/heroModel';
 import { modelSeriesOf } from '@/features/runs-list/model';
+import { keepInPlace } from '@/lib/keepInPlace';
 import { platformUrl } from '@/lib/runtime';
 import {
   Button,
@@ -390,7 +391,10 @@ export function CompareHero() {
             <SegmentedControl<'compare' | 'sweep'>
               label="View"
               value={sweep ? 'sweep' : 'compare'}
-              onChange={(v) => c.setView({ tab: v })}
+              // The other tab has another height: hold the switch where it is (a short tab clamps at the page end).
+              onChange={(v) =>
+                keepInPlace(document.querySelector('[data-part="page-actions"]'), () => c.setView({ tab: v }))
+              }
               options={[
                 { value: 'compare', label: 'Compare' },
                 { value: 'sweep', label: 'Sweep', disabled: !cohorts, disabledReason: SWEEP_NEEDS_SIDES },

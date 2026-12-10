@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useDbStats, useMaintenance, useRefreshMaintenance, type DbStats as DbStatsUnion } from '@/api/admin';
 import { AdminMaintenanceSkeleton, DbStatsSkeleton } from '@/features/shell/skeletons/pages';
 import { formatAgo } from '@/lib/dates';
+import { keepInPlace } from '@/lib/keepInPlace';
 import { Button, Card, DataTable, ErrorState, Section, Text, useToast, type Column } from '@/ui';
 import { formatBytes, formatCount } from '../format';
 import { EnqueueJobForm } from './EnqueueJobForm';
@@ -141,7 +142,12 @@ function DbStatsTables({ query }: { query: ReturnType<typeof useDbStats> }) {
                 : `${LARGEST_TABLES_SHOWN} largest of ${tables.length} tables`
             }
             center={
-              <Button variant="neutral" size="sm" onPress={() => setAllTables((v) => !v)}>
+              <Button
+                variant="neutral"
+                size="sm"
+                // the button is under the rows it shows or hides: "Show fewer" holds it in place, not the page top
+                onPress={(e) => keepInPlace(e.target, () => setAllTables((v) => !v))}
+              >
                 {allTables ? 'Show fewer' : `Show ${hidden} more`}
               </Button>
             }

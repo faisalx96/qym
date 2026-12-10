@@ -23,7 +23,9 @@ export function FoldCell({ label, children }: { label: string; children: ReactNo
     };
     document.addEventListener('pointerdown', onDown, true);
     // first action of the opened cell takes focus, so the keyboard path is handle, actions, Escape
-    rootRef.current?.querySelector<HTMLElement>('[data-fold-body] button, [data-fold-body] a')?.focus();
+    rootRef.current
+      ?.querySelector<HTMLElement>('[data-fold-body] button, [data-fold-body] a')
+      ?.focus({ preventScroll: true });
     return () => document.removeEventListener('pointerdown', onDown, true);
   }, [open]);
   return (
@@ -36,7 +38,7 @@ export function FoldCell({ label, children }: { label: string; children: ReactNo
         if (e.key !== 'Escape' || !open) return;
         e.stopPropagation();
         setOpen(false);
-        handleRef.current?.focus();
+        handleRef.current?.focus({ preventScroll: true });
       }}
     >
       <span className={styles.foldBody} data-fold-body="">

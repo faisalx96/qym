@@ -1,4 +1,5 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { keepInPlace } from '@/lib/keepInPlace';
 import {
   Button as AriaButton,
   Label,
@@ -101,6 +102,7 @@ export function Select<T extends SelectItem>({
   const isSet = selected !== undefined && selected.key !== items[0]?.key;
   const search = searchable === 'auto' ? items.length > 8 : Boolean(searchable);
   const { contains } = useFilter({ sensitivity: 'base' });
+  const rootRef = useRef<HTMLDivElement>(null);
   const [open, setOpenState] = useState(defaultOpen);
   const setOpen = (next: boolean) => {
     setOpenState(next);
@@ -130,10 +132,12 @@ export function Select<T extends SelectItem>({
   );
   return (
     <AriaSelect
+      ref={rootRef}
       className={[fieldStyles.field, className].filter(Boolean).join(' ')}
       selectedKey={value}
       disabledKeys={disabledKeys}
-      onSelectionChange={(k) => onChange(k)}
+      // the field stays where it is while the content the choice filters changes around it
+      onSelectionChange={(k) => keepInPlace(rootRef.current, () => onChange(k))}
       isDisabled={isDisabled}
       isRequired={isRequired}
       isInvalid={isInvalid ?? (errorMessage ? true : undefined)}

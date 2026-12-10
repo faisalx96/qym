@@ -170,10 +170,6 @@
   color: var(--text-muted);
 }
 
-.loadingJobs {
-  padding: var(--space-sm) var(--space-lg);
-}
-
 /* D-29: the Problems count is a white band number that links to the block: accent on hover, no underline (E-52). */
 .statLink {
   color: inherit;

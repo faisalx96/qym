@@ -14,6 +14,7 @@ import { useCompare } from '../../CompareContext';
 import { columnName } from '../../lib/columnName';
 import { inDisplayOrder } from '../../lib/order';
 import { RunTag } from '../RunTag';
+import { keepSectionInPlace } from '../sectionIds';
 import cardStyles from './Errors.module.css';
 import styles from './Panel.module.css';
 
@@ -80,7 +81,12 @@ export function RootCauseTab() {
         <Select
           label="Metric"
           value={metric}
-          onChange={(k) => k !== null && c.setView({ filters: { ...f, rootCauseMetric: String(k) } })}
+          onChange={(k) =>
+            k !== null &&
+            keepSectionInPlace('root-cause', () =>
+              c.setView({ filters: { ...f, rootCauseMetric: String(k) } }),
+            )
+          }
           items={[{ key: 'all', label: 'All metrics' }, ...model.metrics.map((m) => ({ key: m, label: m }))]}
           width="16ch"
         />
@@ -89,9 +95,11 @@ export function RootCauseTab() {
         causes={causes}
         isActive={isActive}
         onToggle={(cat) =>
-          c.setView({
-            filters: { ...f, rootCause: isActive(cat) && f.rootCause?.length === 1 ? null : [cat] },
-          })
+          keepSectionInPlace('root-cause', () =>
+            c.setView({
+              filters: { ...f, rootCause: isActive(cat) && f.rootCause?.length === 1 ? null : [cat] },
+            }),
+          )
         }
         extra={(cat) => (
           <span className={cardStyles.runs} data-part="root-cause-runs">

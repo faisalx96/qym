@@ -124,6 +124,8 @@ function columns(skeleton: boolean): Column<FeedbackRow>[] {
 export interface RequestsTableProps {
   data: FeedbackList | undefined;
   loading: boolean;
+  /** The rows are the previous query's while a changed filter, sort or page loads (a bar, not a skeleton). */
+  refreshing?: boolean;
   error: unknown;
   onRetry: () => void;
   sort: SortState;
@@ -158,6 +160,7 @@ export function RequestsTable(p: RequestsTableProps) {
       columns={cols}
       rows={shown}
       rowKey={(r) => r.id}
+      refreshing={p.refreshing}
       sort={p.sort}
       onSortChange={p.onSortChange}
       allowUnsorted={false}

@@ -1,4 +1,5 @@
-import { useId, type ReactNode } from 'react';
+import { useId, useRef, type ReactNode } from 'react';
+import { keepInPlace } from '@/lib/keepInPlace';
 import { Radio, RadioGroup } from 'react-aria-components';
 import buttonStyles from '../Button/Button.module.css';
 import styles from './SegmentedControl.module.css';
@@ -37,12 +38,15 @@ export function SegmentedControl<K extends string>({
   isDisabled,
 }: SegmentedControlProps<K>) {
   const baseId = useId();
+  const rootRef = useRef<HTMLDivElement>(null);
   const reasons = options.some((o) => o.disabled && o.disabledReason);
   return (
     <RadioGroup
       aria-label={label}
+      ref={rootRef}
       value={value}
-      onChange={(v) => onChange(v as K)}
+      // the control stays where it is while the content it switches changes around it
+      onChange={(v) => keepInPlace(rootRef.current, () => onChange(v as K))}
       orientation="horizontal"
       isDisabled={isDisabled}
       className={[styles.segmented, className].filter(Boolean).join(' ')}

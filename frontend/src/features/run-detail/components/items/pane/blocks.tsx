@@ -12,6 +12,7 @@ import {
   TextBlock,
   ToggleChips,
 } from '@/ui';
+import { keepInPlace } from '@/lib/keepInPlace';
 import type { Row } from '../../../types';
 import { verdictTone } from '../../../lib/verdictMark';
 import { MetricAnalysisCards } from '../../analysis/MetricAnalysisCards';
@@ -208,7 +209,7 @@ export function Block({
               className={s.partToggle}
               aria-expanded={open}
               aria-controls={bodyId}
-              onClick={() => setOpen(!open)}
+              onClick={(e) => keepInPlace(e.currentTarget, () => setOpen(!open))}
             >
               <Arrow open={open} />
               {heading}
@@ -268,7 +269,7 @@ export function PaneSection({
               className={s.partToggle}
               aria-expanded={open}
               aria-controls={bodyId}
-              onClick={() => setOpen(!open)}
+              onClick={(e) => keepInPlace(e.currentTarget, () => setOpen(!open))}
             >
               <Arrow open={open} />
               {title}
@@ -602,7 +603,7 @@ export function OutputRow({
               className={s.partToggle}
               aria-expanded={open}
               aria-controls={bodyId}
-              onClick={() => setOpen(!open)}
+              onClick={(e) => keepInPlace(e.currentTarget, () => setOpen(!open))}
             >
               <Arrow open={open} />
               {heading}

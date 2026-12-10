@@ -10,6 +10,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { DataTable, promptPreview, ScoreValue, type Column } from '@/ui';
+import { keepInPlace, scrollParentOf } from '@/lib/keepInPlace';
 import { readLocal, writeLocal } from '@/lib/storage';
 import { textDirAttrs } from '@/lib/text';
 import { rowMetricPasses } from '@/lib/metrics';
@@ -192,10 +193,10 @@ export function ItemList() {
     [slice, clamped, pageSize],
   );
   const wrapRef = useRef<HTMLDivElement>(null);
-  // A shared ?item= link lands on its page, then scrolls to the row once.
-  const target = c.view.item;
-  const scrolled = useRef<string | null>(null);
+  // A shared ?item= link lands on its page, then scrolls to the row once. Only the link the page opened with: an
+  // item the reader opened later must not pull the list back to its page (paging away, a filter) or scroll to it.
   useEffect(() => {
+    const target = ui.deepLink.current;
     if (!target) return;
     const at = items.findIndex((i) => i.itemId === target);
     if (at < 0) return;
@@ -204,22 +205,24 @@ export function ItemList() {
       c.setView({ page: wanted }, { keepPage: true });
       return;
     }
-    if (scrolled.current === target) return;
-    scrolled.current = target;
     ui.toggleExpanded(target, true);
     // Land once; the second pass only corrects a layout shift (details loading) and
     // never fights a reader who has scrolled since.
+    // The page scrolls in the shell scroller, not the window (window.scrollY stays 0).
     let landedAt: number | null = null;
+    const row = () => document.getElementById(`item-${target}`);
     const land = () => {
-      document.getElementById(`item-${target}`)?.scrollIntoView({ block: 'start' });
-      landedAt = window.scrollY;
+      const el = row();
+      el?.scrollIntoView({ block: 'start' });
+      landedAt = scrollParentOf(el)?.scrollTop ?? null;
     };
     requestAnimationFrame(land);
     window.setTimeout(() => {
-      if (landedAt === null || Math.abs(window.scrollY - landedAt) < 2) land();
+      const top = scrollParentOf(row())?.scrollTop;
+      if (landedAt === null || top === undefined || Math.abs(top - landedAt) < 2) land();
     }, 400);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [target, items, clamped, pageSize]);
+  }, [items, clamped, pageSize]);
 
   // the item opened last is the one the pane shows
   const openId = [...ui.expanded].pop() ?? null;
@@ -232,15 +235,15 @@ export function ItemList() {
     requestAnimationFrame(() => {
       const active = document.activeElement;
       if (active && active !== document.body && document.contains(active)) return;
-      wrapRef.current?.querySelector<HTMLElement>(`tr[data-item-id="${CSS.escape(was)}"]`)?.focus();
+      wrapRef.current
+        ?.querySelector<HTMLElement>(`tr[data-item-id="${CSS.escape(was)}"]`)
+        ?.focus({ preventScroll: true });
     });
   }, [openId]);
 
-  // A row the reader opened is not a deep link to scroll to when the URL catches up.
-  const onToggle = (id: string, open?: boolean) => {
-    scrolled.current = id;
-    ui.toggleExpanded(id, open);
-  };
+  const onToggle = (id: string, open?: boolean) => ui.toggleExpanded(id, open);
+  // The pager in the footer (src/ui Pagination's nav), held while a page swaps.
+  const pager = () => wrapRef.current?.querySelector('nav[aria-label="items pagination"]') ?? wrapRef.current;
 
   const ctxs = useMemo(
     () =>
@@ -395,12 +398,14 @@ export function ItemList() {
             pageSize,
             noun: 'items',
             pageSizeOptions: PAGE_SIZES,
+            // Pagination holds the pager for a page change itself; a page size change is held here.
             onPageChange: (p) => c.setView({ page: p }, { keepPage: true }),
-            onPageSizeChange: (n) => {
-              // keep the first row of the page in view
-              c.setView({ page: Math.floor(((clamped - 1) * pageSize) / n) + 1 }, { keepPage: true });
-              setPageSize(n);
-            },
+            onPageSizeChange: (n) =>
+              keepInPlace(pager(), () => {
+                // keep the first row of the page in view
+                c.setView({ page: Math.floor(((clamped - 1) * pageSize) / n) + 1 }, { keepPage: true });
+                setPageSize(n);
+              }),
             scrollTarget: wrapRef,
           }}
         />

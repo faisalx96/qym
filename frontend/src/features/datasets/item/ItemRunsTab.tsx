@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useItemRuns, type Dataset, type DatasetVersion, type ItemRunRow } from '@/api/datasets';
 import { runPath } from '@/app/routes';
+import { keepInPlace } from '@/lib/keepInPlace';
 import { tableLoading, useDelayedPending } from '@/lib/pending';
 import {
   Button,
@@ -111,7 +112,11 @@ export function ItemRunsTab({
       header: (
         <span className={styles.outputHead}>
           Output
-          <Button variant="neutral" size="sm" onPress={() => setExpandAll((v) => !v)}>
+          <Button
+            variant="neutral"
+            size="sm"
+            onPress={(e) => keepInPlace(e.target, () => setExpandAll((v) => !v))}
+          >
             {expandAll ? 'Collapse' : 'Expand'}
           </Button>
         </span>

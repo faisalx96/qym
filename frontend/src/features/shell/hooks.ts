@@ -3,6 +3,7 @@ import { useLocation, useNavigationType } from 'react-router-dom';
 import { KEYS, readLocal, writeLocal } from '@/lib/storage';
 
 import { useOptionalProject } from './ProjectContext';
+import { scrollShellToTop } from '@/lib/keepInPlace';
 
 const TITLE_SUFFIX = 'قيِّم';
 
@@ -102,17 +103,17 @@ export function useContentScrollRestoration(ref: React.RefObject<HTMLElement | n
     const samePath = currentPath.current === location.pathname;
     currentKey.current = location.key;
     currentPath.current = location.pathname;
-    // A replace that only rewrites the query string (filters, tabs, ?item=) is in-page
-    // state: keep the scroll, carry the entry's offset to its new key, and let any
-    // in-flight Back restore finish.
-    if (navigationType === 'REPLACE' && samePath) {
+    // A navigation that only rewrites the query string (filters, tabs, ?item=), pushed or
+    // replaced, is in-page state: keep the scroll, carry the entry's offset to its new key,
+    // and let any in-flight Back restore finish.
+    if (navigationType !== 'POP' && samePath) {
       offsets.current.set(location.key, offsets.current.get(previousKey) ?? el.scrollTop);
       return;
     }
     clearTimeout(timer.current);
     if (navigationType !== 'POP') {
       restoring.current = false;
-      el.scrollTop = 0;
+      scrollShellToTop(el);
       return;
     }
     const saved = offsets.current.get(location.key) ?? 0;

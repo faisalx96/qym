@@ -7,7 +7,16 @@
 import { useEffect, useMemo, useRef, useState, type Ref } from 'react';
 import type { Key } from 'react-aria-components';
 import type { Facets } from '@/api/dashboardTypes';
-import { BarTrigger, Button, ClearFiltersButton, Drawer, Icon, MultiSelect, Popover, SearchField } from '@/ui';
+import {
+  BarTrigger,
+  Button,
+  ClearFiltersButton,
+  Drawer,
+  Icon,
+  MultiSelect,
+  Popover,
+  SearchField,
+} from '@/ui';
 import { FACET_SINGULAR, inlineFacets } from './filterBarModel';
 import { buildFacetDefs, FiltersPanel, TimeOriginControls, type FacetDef } from './FiltersPopover';
 import {
@@ -120,6 +129,7 @@ function FacetRow({
         defs.map((d) => d.id),
         text,
         count > 0,
+        defs.filter((d) => d.selected.length).map((d) => d.id),
       ),
     );
   }, [width, defs, count]);

@@ -19,6 +19,7 @@ import { useScope } from '../hooks/useScope';
 import type { DeltaKind } from '../lib/baseline';
 import { AUTO_CATEGORIES, categoryGroups, categoryKeys, errorDistribution } from '../lib/breakdown';
 import { categoryIsOn, toggleCategory } from '../lib/scope';
+import { keepItemsInPlace } from './sectionIds';
 import styles from './QuickFilters.module.css';
 
 // D11 B: "With errors" is the Items toolbar's Errors outcome (the same `filter=errors`), so it is not here too;
@@ -42,6 +43,8 @@ export function QuickFilters({ onHide, onViewItems }: { onHide?: () => void; onV
   const scope = useScope();
   const info = useColumns(model, c.view);
   const stats = useColumnStats(model, info ?? { columns, baseline, order }, ctx);
+  // Every section above Items follows these filters (D13-A): hold the Items toolbar while their heights change.
+  const setView: typeof c.setView = (patch, opts) => keepItemsInPlace(() => c.setView(patch, opts));
   const f = c.view.filters;
   const dir = ctx.direction;
   const ids = useMemo(() => items.map((i) => i.itemId), [items]);
@@ -62,7 +65,7 @@ export function QuickFilters({ onHide, onViewItems }: { onHide?: () => void; onV
     f.baseline && f.baseline.metric === metric ? `${f.baseline.columnKey}|${f.baseline.kind}` : null;
   const toggleChange = (id: string) => {
     const [columnKey, kind] = id.split('|') as [string, DeltaKind];
-    c.setView({
+    setView({
       filters: {
         ...f,
         baseline: id === activeChange ? null : { metric, columnKey, baselineKey: baseline.key, kind },
@@ -120,7 +123,7 @@ export function QuickFilters({ onHide, onViewItems }: { onHide?: () => void; onV
     const next = { ...f.errors };
     if (same) delete next[slot];
     else next[slot] = { kind: kind!, label };
-    c.setView({ filters: { ...f, errors: next } });
+    setView({ filters: { ...f, errors: next } });
   };
 
   return (
@@ -151,7 +154,7 @@ export function QuickFilters({ onHide, onViewItems }: { onHide?: () => void; onV
             chips={scope.chips.map((chip) => ({
               key: chip.key,
               label: chip.label,
-              onClear: () => scope.clearChip(chip),
+              onClear: () => keepItemsInPlace(() => scope.clearChip(chip)),
             }))}
             maxChips={20}
           />
@@ -162,22 +165,22 @@ export function QuickFilters({ onHide, onViewItems }: { onHide?: () => void; onV
         hideLabel
         placeholder="Search id, input, outputs"
         value={c.view.q}
-        onChange={(q) => c.setView({ q })}
-        onClear={() => c.setView({ q: '' })}
+        onChange={(q) => setView({ q })}
+        onClear={() => setView({ q: '' })}
       />
       <QuickFilterGroup
         label="Show"
         mode="single"
         options={SHOW}
         selected={SHOW.some((o) => o.id === c.view.show) ? [c.view.show] : []}
-        onToggle={(id) => c.setView({ show: c.view.show === id ? 'all' : id })}
+        onToggle={(id) => setView({ show: c.view.show === id ? 'all' : id })}
       />
       <QuickFilterGroup
         label="Winner"
         mode="single"
         options={winnerOptions}
         selected={c.view.winner === 'any' ? [] : [c.view.winner]}
-        onToggle={(id) => c.setView({ winner: c.view.winner === id ? 'any' : id })}
+        onToggle={(id) => setView({ winner: c.view.winner === id ? 'any' : id })}
       />
       <QuickFilterGroup
         label={`Change vs baseline · ${metric}`}
@@ -193,7 +196,7 @@ export function QuickFilters({ onHide, onViewItems }: { onHide?: () => void; onV
           mode="multi"
           options={cat.options}
           selected={cat.options.filter((o) => categoryIsOn(f, cat.key, o.id)).map((o) => o.id)}
-          onToggle={(id) => c.setView({ filters: toggleCategory(f, cat.key, id) })}
+          onToggle={(id) => setView({ filters: toggleCategory(f, cat.key, id) })}
         />
       ))}
       <QuickFilterGroup

@@ -17,6 +17,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { formatLatency, formatNumericValue, formatPercent, metricBand } from '@/lib/metrics';
 import { useSearchParamsState } from '@/lib/url-state';
+import { keepInPlace } from '@/lib/keepInPlace';
 import { Button, CardTitle, EmptyState, isBareRunId, ReportSection, Text, useScrollCue } from '@/ui';
 import { DEFAULT_VISIBLE_VALUES, barFraction, visibleValues } from '@/features/run-detail/lib/categoryModel';
 import { useColumnStep } from '@/features/run-detail/lib/columnStep';
@@ -36,7 +37,7 @@ import { useCompare } from '../../CompareContext';
 import { columnName } from '../../lib/columnName';
 import { columnNoun, comparesPasses } from '../../lib/labels';
 import { changeMark } from '../../lib/noise';
-import { scrollToSection, sectionDomId } from '../sectionIds';
+import { keepSectionInPlace, scrollToSection, sectionDomId } from '../sectionIds';
 import { BaselineTag, RunLetter, useRunMark } from '../RunTag';
 import styles from './Categories.module.css';
 
@@ -202,16 +203,20 @@ export function CategoriesSection() {
     const cur =
       key === 'complexity' ? f.complexity : key === 'domain' ? f.domain : (f.categories[key] ?? null);
     const next = cur && cur.length === 1 && cur[0] === value ? null : [value];
+    // Setting a filter travels to Items; clearing one stays here, so hold the pressed row.
+    const run = next ? (fn: () => void) => fn() : (fn: () => void) => keepSectionInPlace('categories', fn);
     if (next) scrollToSection('items');
-    if (key === 'complexity') c.setView({ filters: { ...f, complexity: next } });
-    else if (key === 'domain')
-      c.setView({ filters: { ...f, domain: next, domainMode: 'include', domainOnly: [] } });
-    else {
-      const cats = { ...f.categories };
-      if (next) cats[key] = next;
-      else delete cats[key];
-      c.setView({ filters: { ...f, categories: cats } });
-    }
+    run(() => {
+      if (key === 'complexity') c.setView({ filters: { ...f, complexity: next } });
+      else if (key === 'domain')
+        c.setView({ filters: { ...f, domain: next, domainMode: 'include', domainOnly: [] } });
+      else {
+        const cats = { ...f.categories };
+        if (next) cats[key] = next;
+        else delete cats[key];
+        c.setView({ filters: { ...f, categories: cats } });
+      }
+    });
   };
   const active = (key: string, value: string) => {
     const cur = key === 'complexity' ? f.complexity : key === 'domain' ? f.domain : f.categories[key];
@@ -515,7 +520,7 @@ export function CategoryTable({
       </div>
       {ordered.length > DEFAULT_VISIBLE_VALUES ? (
         <div className={rd.more}>
-          <Button size="sm" variant="neutral" onPress={() => setAll(!all)}>
+          <Button size="sm" variant="neutral" onPress={(e) => keepInPlace(e.target, () => setAll(!all))}>
             {all ? 'Show fewer' : `Show ${ordered.length - DEFAULT_VISIBLE_VALUES} more`}
           </Button>
         </div>

@@ -1,6 +1,7 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, Collapse, Icon, Tag } from '@/ui';
+import { keepInPlace } from '@/lib/keepInPlace';
 import { plural } from '../../lib/format';
 import { sectionBodyId, sectionHeadingId, SECTION_TITLES, useLaunch, type SectionId } from '../LaunchContext';
 import { SectionProblems } from './SectionProblems';
@@ -111,7 +112,7 @@ export function LaunchSection({
                 variant="neutral"
                 aria-expanded={open}
                 aria-controls={sectionBodyId(id)}
-                onPress={() => sectionState.toggle(id)}
+                onPress={(e) => keepInPlace(e.target, () => sectionState.toggle(id))}
               >
                 {open ? `Hide ${hideBehind}` : `Show ${hideBehind}`}
               </Button>
@@ -141,7 +142,7 @@ export function LaunchSection({
           className={styles.toggle}
           aria-expanded={open}
           aria-controls={sectionBodyId(id)}
-          onClick={() => sectionState.toggle(id)}
+          onClick={(e) => keepInPlace(e.currentTarget, () => sectionState.toggle(id))}
         >
           <span className={styles.chevron} data-open={open}>
             <Icon name="chevron-right" />

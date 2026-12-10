@@ -72,12 +72,20 @@ function SettingsSection({
   const [expanded, setExpanded] = useState(false);
   const error = failedCheckText(section, read);
   const attention = differsFromRunning || invalid || Boolean(error);
+  // A section opened for attention stays open when the reason clears (a poll, or an edit back to the running
+  // value): closing it under the reader would move the page and drop the focused field.
+  const forced = attention || targeted;
+  const [wasForced, setWasForced] = useState(forced);
+  if (forced !== wasForced) {
+    setWasForced(forced);
+    if (!forced) setExpanded(true);
+  }
   const models = section === 'models' ? read.running?.models : null;
   return (
     <section id={`settings-${section}`} className={styles.settingsSection} aria-label={title}>
       <Disclosure
         layout="columns"
-        open={expanded || attention || targeted}
+        open={expanded || forced}
         onOpenChange={setExpanded}
         title={
           <span className={styles.inline}>

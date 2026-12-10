@@ -88,7 +88,7 @@ function ShellView({ me, children }: { me: Me | null; children?: ReactNode }) {
     if (!narrow || !overlayOpen) return;
     const close = () => {
       setOverlayOpen(false);
-      toggleRef.current?.focus();
+      toggleRef.current?.focus({ preventScroll: true });
     };
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
     const onPointer = (e: PointerEvent) => {

@@ -23,8 +23,15 @@ export function RunsTab({
   /** The project has an active environment and the reader may launch: a published version offers a run (C130). */
   canLaunch: boolean;
 }) {
-  const [page, setPage] = useState(1);
-  const query = useDatasetRuns(slug, datasetRef, version?.version ?? null, (page - 1) * DATASET_RUNS_PAGE);
+  // The page belongs to one version: another version starts at page 1 (a stale offset showed an empty page).
+  const versionKey = version?.version ?? null;
+  const [paging, setPaging] = useState<{ version: string | null; page: number }>({
+    version: versionKey,
+    page: 1,
+  });
+  const page = paging.version === versionKey ? paging.page : 1;
+  const setPage = (p: number) => setPaging({ version: versionKey, page: p });
+  const query = useDatasetRuns(slug, datasetRef, versionKey, (page - 1) * DATASET_RUNS_PAGE);
   const showSkeleton = useDelayedPending(query.isPending);
   const navigate = useNavigate();
   const runs = query.data?.runs ?? [];

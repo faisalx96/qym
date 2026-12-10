@@ -1,4 +1,5 @@
 import { useId, useMemo, useRef, useState } from 'react';
+import { keepInPlace } from '@/lib/keepInPlace';
 import { Button } from '../Button';
 import { Collapse } from '../Collapse';
 import { DataTable, type Column } from '../DataTable';
@@ -179,7 +180,7 @@ function Section({ id, name, value, open, onToggle, textMode, lines }: SectionPr
           className={styles.toggle}
           aria-expanded={open}
           aria-controls={bodyId}
-          onClick={onToggle}
+          onClick={(e) => keepInPlace(e.currentTarget, onToggle)}
         >
           <Icon name="chevron-right" size={12} className={styles.chevron} />
           {/* a data key keeps its case and wraps; it is never cut (round 7, D2) */}

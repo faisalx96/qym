@@ -2,7 +2,8 @@
  * The page's view state lives in the query string (brief 04 §8 "URL"):
  * q, sort, view, metric, threshold, show, filters, page, hide_field[],
  * hide_metric_field[], plus item / pass / trace / list which are read here
- * too. Writes use replaceState and never scroll.
+ * too. Writes use replaceState and never scroll; a view write the reader
+ * caused holds their place while the page redraws (viewAnchor).
  */
 import { useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -17,6 +18,7 @@ import {
   type PageFilters,
   type RunView,
 } from '../lib/filterRules';
+import { holdView, useViewAnchorTracking } from '../lib/viewAnchor';
 import type { RunModel } from '../lib/runModel';
 
 export interface RunViewApi {
@@ -51,6 +53,7 @@ const NOT_VIEW = ['item', 'item_id', 'trace', 'trace_pass'];
 
 export function useRunView(model: RunModel): RunViewApi {
   const [params, setParams] = useSearchParams();
+  useViewAnchorTracking();
   const repeatAggregate = model.isRepeat && !model.viewPass;
   const decodeCtx = useMemo(
     () => ({
@@ -80,10 +83,13 @@ export function useRunView(model: RunModel): RunViewApi {
 
   const write = useCallback(
     (next: RunView, extra: QueryUpdates = {}) => {
-      setParams((prev) => applyQueryUpdates(prev, { ...writeRunView(next, model, defs), ...extra }), {
-        replace: true,
-        preventScrollReset: true,
-      });
+      // the scope bar, the sidebar and every section change with the view: the control pressed stays in place
+      holdView(() =>
+        setParams((prev) => applyQueryUpdates(prev, { ...writeRunView(next, model, defs), ...extra }), {
+          replace: true,
+          preventScrollReset: true,
+        }),
+      );
     },
     [defs, model, setParams],
   );

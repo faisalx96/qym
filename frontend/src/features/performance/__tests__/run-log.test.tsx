@@ -128,8 +128,16 @@ describe('the Log tab', () => {
     expect(screen.getByRole('switch', { name: 'Follow' })).toBeChecked();
 
     await user.click(screen.getByRole('button', { name: 'Level filter' }));
+    // While the narrowed lines load, the lines in hand stay (a skeleton in their place shrank the page, which jumped).
+    let skeleton = false;
+    const watch = new MutationObserver(() => {
+      skeleton ||= !!document.querySelector('[aria-label="Loading the log"]');
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
     await user.click(await screen.findByRole('checkbox', { name: /^Info/ }));
     await waitFor(() => expect(reads(fetch, '/log').at(-1)!.getAll('level')).toEqual(['error', 'warning']));
+    watch.disconnect();
+    expect(skeleton).toBe(false);
   });
 
   it('shows the events newest first', async () => {

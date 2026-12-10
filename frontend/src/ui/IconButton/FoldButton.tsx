@@ -1,3 +1,4 @@
+import { keepInPlace } from '@/lib/keepInPlace';
 import { Tooltip } from '../Tooltip';
 import { IconButton } from './IconButton';
 
@@ -21,7 +22,8 @@ export function FoldButton({ action, label, onPress, isDisabled }: FoldButtonPro
     <IconButton
       label={label ?? words}
       icon={action === 'open' ? 'unfold' : 'fold'}
-      onPress={onPress}
+      // the button stays where it is while the tree under it opens or closes (no page jump)
+      onPress={(e) => keepInPlace(e.target, onPress)}
       isDisabled={isDisabled}
       data-fold={action}
     />

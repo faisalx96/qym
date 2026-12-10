@@ -3,6 +3,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Button, useStickyShift } from '@/ui';
 import { useScrollMargin, useShellScroller, useStickyOffset } from '../../hooks/useScrollMargin';
 import { useVirtualizer } from '@tanstack/react-virtual';
+import { keepInPlace } from '@/lib/keepInPlace';
 import { metricBand } from '@/lib/metrics';
 import { scopeRowToPass } from '../../lib/passScope';
 import { metricCell } from '../../lib/rowDisplay';
@@ -127,7 +128,8 @@ export function Heatmap({
               Show {Math.min(PAGE, all.length - items.length)} more
             </Button>
           ) : (
-            <Button size="sm" variant="neutral" onPress={() => setLimit(PAGE)}>
+            // the rows above go: the button stays under the pointer, not the page end
+            <Button size="sm" variant="neutral" onPress={(e) => keepInPlace(e.target, () => setLimit(PAGE))}>
               Show fewer
             </Button>
           )}

@@ -479,7 +479,10 @@ export function PaneShell({
       requestAnimationFrame(() => {
         const active = document.activeElement;
         if (active && active !== document.body && document.contains(active)) return;
-        document.querySelector<HTMLElement>(`tr[data-item-id="${CSS.escape(id)}"]`)?.focus();
+        // the row takes the focus where it is: closing the pane does not scroll the page to it
+        document
+          .querySelector<HTMLElement>(`tr[data-item-id="${CSS.escape(id)}"]`)
+          ?.focus({ preventScroll: true });
       });
     };
   }, []);
@@ -682,7 +685,9 @@ function PaneItem({
   const close = useCallback(() => {
     toggleExpanded(row.item_id, false);
     requestAnimationFrame(() =>
-      document.querySelector<HTMLElement>(`tr[data-item-id="${CSS.escape(row.item_id)}"]`)?.focus(),
+      document
+        .querySelector<HTMLElement>(`tr[data-item-id="${CSS.escape(row.item_id)}"]`)
+        ?.focus({ preventScroll: true }),
     );
   }, [row.item_id, toggleExpanded]);
 

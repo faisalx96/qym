@@ -9,6 +9,7 @@ import {
   type WorkerEventsFilters,
 } from '@/api/liveWorker';
 import { formatRelative } from '@/lib/format';
+import { keepInPlace } from '@/lib/keepInPlace';
 import { textDirAttrs } from '@/lib/text';
 import { workerTime } from './format';
 import { humanizeKey } from '@/lib/humanizeKey';
@@ -95,6 +96,8 @@ export interface ProblemsProps {
   eventsFilters: WorkerEventsFilters;
   onEventsFilters: (filters: WorkerEventsFilters) => void;
   eventsPending?: boolean;
+  /** The rows on screen are the last answer while a newer one loads (a filter or page change). */
+  eventsRefreshing?: boolean;
   eventsError?: unknown;
   onEventsRetry?: () => void;
 }
@@ -107,6 +110,7 @@ export function ProblemsBlock({
   eventsFilters,
   onEventsFilters,
   eventsPending,
+  eventsRefreshing,
   eventsError,
   onEventsRetry,
 }: ProblemsProps) {
@@ -318,6 +322,7 @@ export function ProblemsBlock({
           rows={rows}
           rowKey={(e) => e.id}
           rowProps={(e) => ({ 'data-worker-event': String(e.id) })}
+          refreshing={eventsRefreshing}
           responsive="cards"
           columns={problemColumns}
         />
@@ -373,7 +378,7 @@ function RawDetail({ name, text }: { name: string; text: string }) {
         variant="text"
         aria-expanded={expanded}
         aria-controls={id}
-        onPress={() => setExpanded(!expanded)}
+        onPress={(event) => keepInPlace(event.target, () => setExpanded(!expanded))}
       >
         {expanded ? 'Show less' : 'Show full error'}
       </Button>

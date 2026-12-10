@@ -624,6 +624,9 @@ export function useCompare(
       ),
     initialPageParam: 0,
     getNextPageParam: (last) => last.page?.next_offset ?? null,
+    // A kind tab change keeps the previous rows (same two versions only) instead of a skeleton that moves the page.
+    placeholderData: (prev, prevQuery) =>
+      prevQuery && prevQuery.queryKey[3] === head && prevQuery.queryKey[4] === base ? prev : undefined,
     enabled: enabled && Boolean(ref && head && base),
     retry: false,
   });
