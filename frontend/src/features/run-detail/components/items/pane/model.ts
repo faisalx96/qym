@@ -396,14 +396,33 @@ export function passReplacedBy(order: number[], pass: number): number | undefine
 }
 
 /**
- * The passes a multi-pass item opens with: all of them up to three; with more, three passes in a row that start at
- * the first pass that did not pass (moved back so the window stays three wide).
+ * A pass that has a result for this item: a Pass, a Fail, an error (task or scorer), or an output with no verdict
+ * (`done`). A pending or running pass, or one that never arrived, has nothing to show yet.
+ */
+export function passFinished(p: Pick<ItemPass, 'kind'>): boolean {
+  return p.kind === 'pass' || p.kind === 'fail' || p.kind === 'error' || p.kind === 'done';
+}
+
+/**
+ * The passes the reader can put in view: the finished ones, in pass order. While no pass has finished (the item has
+ * not started), every pass, as before: the pane then shows the item's empty passes rather than nothing.
+ */
+export function passesOffered(passes: ItemPass[]): ItemPass[] {
+  const finished = passes.filter(passFinished);
+  return finished.length ? finished : passes;
+}
+
+/**
+ * The passes a multi-pass item opens with, among the passes offered (`passesOffered`: the finished ones): all of them
+ * up to three; with more, three in a row that start at the first one that did not pass (moved back so the window
+ * stays three wide). A live item opens on the passes that finished, and a pass that finishes later joins them.
  */
 export function defaultOpenPasses(passes: ItemPass[]): number[] {
-  if (passes.length <= OPEN_PASSES) return passes.map((p) => p.pass);
-  const first = passes.findIndex((p) => p.kind !== 'pass');
-  const start = Math.min(Math.max(0, first), passes.length - OPEN_PASSES);
-  return passes.slice(start, start + OPEN_PASSES).map((p) => p.pass);
+  const offered = passesOffered(passes);
+  if (offered.length <= OPEN_PASSES) return offered.map((p) => p.pass);
+  const first = offered.findIndex((p) => p.kind !== 'pass');
+  const start = Math.min(Math.max(0, first), offered.length - OPEN_PASSES);
+  return offered.slice(start, start + OPEN_PASSES).map((p) => p.pass);
 }
 
 export { bodyText, latencyLabel };
