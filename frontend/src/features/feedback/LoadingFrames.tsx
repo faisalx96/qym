@@ -51,7 +51,9 @@ export function ChatLoadingFrame() {
         title="New feedback"
         description="Answer the assistant’s questions. Nothing is submitted until you confirm a proposal."
         meta={[
-          <Tag key="s">Platform</Tag>,
+          <Tag key="s" kind="data">
+            Platform
+          </Tag>,
           'Draft, only you can see it',
           'Deleted after 30 days without a submit',
         ]}

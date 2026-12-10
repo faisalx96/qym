@@ -10,7 +10,7 @@ import { useMediaQuery } from '@/features/shell/hooks';
 import { constrained } from '@/features/shell/layout';
 import { readLastShape } from '@/features/shell/skeletons/lastShape';
 import { INERT } from '@/features/shell/skeletons/parts';
-import { Bone, Button, DataTable, Icon, MultiSelect, PageHeader, SearchField, SegmentedControl } from '@/ui';
+import { Bone, Button, DataTable, Icon, MultiSelect, PageHeader, SearchField, Select } from '@/ui';
 import { DraftsStripSkeleton } from './DraftsStripSkeleton';
 import { sortToState, viewFromParams } from './listModel';
 import { RequestsTable } from './RequestsTable';
@@ -71,7 +71,7 @@ export function FeedbackListSkeleton() {
         description={FEEDBACK_DESCRIPTION}
         meta={FEEDBACK_META_LOADING}
         actions={
-          <Button variant="accent" size="md" icon={<Icon name="plus" size={12} />}>
+          <Button variant="primary" icon={<Icon name="plus" size={12} />}>
             New feedback
           </Button>
         }
@@ -97,6 +97,7 @@ export function FeedbackListSkeleton() {
                   label="Search requests"
                   placeholder="Search requests"
                   width="var(--search-width)"
+                  hint="/"
                 />
               }
               rows={
@@ -118,14 +119,16 @@ export function FeedbackListSkeleton() {
                         />
                       ))}
                     </span>
-                    <SegmentedControl
-                      label="Whose requests"
+                    <Select
+                      label="Created by"
+                      hideLabel
+                      triggerVariant="bar"
+                      items={[
+                        { key: 'all', label: 'Everyone' },
+                        { key: 'mine', label: 'Me' },
+                      ]}
                       value={view.mine ? 'mine' : 'all'}
                       onChange={noop}
-                      options={[
-                        { value: 'all', label: 'Everyone' },
-                        { value: 'mine', label: 'Mine' },
-                      ]}
                     />
                   </div>
                 )

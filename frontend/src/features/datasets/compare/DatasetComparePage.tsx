@@ -15,12 +15,15 @@ import {
   type CompareKind,
   type DatasetVersion,
 } from '@/api/datasets';
-import { INERT, SkeletonHeader } from '@/features/shell/skeletons/parts';
+import {
+  COMPARE_KINDS,
+  CompareBodySkeleton,
+  DatasetCompareSkeleton,
+} from '@/features/shell/skeletons/datasets';
 import { useCrumbLabel } from '@/lib/crumb-label';
 import { useDocumentTitle, useProjectContext } from '@/features/shell';
 import { fullWidth } from '@/features/shell/layout';
 import {
-  Bone,
   Button,
   EmptyState,
   ErrorState,
@@ -29,7 +32,6 @@ import {
   LinkButton,
   PageHeader,
   Select,
-  SkeletonFrame,
   TabPanel,
   Tabs,
   Tag,
@@ -44,13 +46,6 @@ import { comparePath, datasetPath, parseDatasetRoute } from '../lib/route';
 import { resolveActiveVersion, versionStatusLabel } from '../lib/versions';
 import styles from './DatasetComparePage.module.css';
 import { APP_LOCALE } from '@/lib/dates';
-
-const KINDS: { id: CompareKind; label: string }[] = [
-  { id: 'changed', label: 'Changed' },
-  { id: 'added', label: 'Added' },
-  { id: 'removed', label: 'Removed' },
-  { id: 'unchanged', label: 'Unchanged' },
-];
 
 export function DatasetComparePage({ datasetRef }: { datasetRef: string }) {
   const { slug, project } = useProjectContext();
@@ -93,12 +88,7 @@ export function DatasetComparePage({ datasetRef }: { datasetRef: string }) {
   }, [versions.length, head, base, route.head, route.base, route.compareTab, navigate, slug, datasetRef]);
 
   if (dsQuery.isPending || (Boolean(dsQuery.data) && versionsQuery.isPending))
-    return (
-      <div className={fullWidth}>
-        <SkeletonHeader title="Compare versions" description={20} />
-        <CompareBodySkeleton kind={route.compareTab} />
-      </div>
-    );
+    return <DatasetCompareSkeleton />;
   if (dsQuery.isError)
     return (
       <div className={fullWidth}>
@@ -344,7 +334,7 @@ function CompareBody({
       {/* The tabs carry the counts; the strip that repeated them is gone (C240). */}
       <Tabs
         label="Comparison kinds"
-        items={KINDS.map((k) => ({ id: k.id, label: k.label, count: summary[k.id] }))}
+        items={COMPARE_KINDS.map((k) => ({ id: k.id, label: k.label, count: summary[k.id] }))}
         selected={kind}
         onSelect={(id) => onKind(id as CompareKind)}
       >
@@ -391,82 +381,6 @@ function CompareBody({
         </TabPanel>
       </Tabs>
     </div>
-  );
-}
-
-/**
- * The counts of a comparison known before it loads: when the head is a direct child of the base, its stored change
- * counts are this comparison's counts.
- */
-function knownCounts(base: DatasetVersion, head: DatasetVersion): Record<CompareKind, number> | null {
-  const c = head.change_counts;
-  if (!c || head.parent_version_id !== base.id) return null;
-  return {
-    changed: c.modified,
-    added: c.added,
-    removed: c.deleted,
-    unchanged: Math.max(0, base.item_count - c.deleted - c.modified),
-  };
-}
-
-/** The comparison while it loads (skeleton polish): the kind tabs, then collapsed row bones and the footer line. */
-function CompareBodySkeleton({
-  base,
-  head,
-  kind,
-}: {
-  base?: DatasetVersion;
-  head?: DatasetVersion;
-  kind: CompareKind;
-}) {
-  const counts = base && head ? knownCounts(base, head) : null;
-  const rows = counts ? Math.min(50, counts[kind]) : 3;
-  return (
-    <SkeletonFrame label="Comparing versions" className={styles.body}>
-      <div {...INERT}>
-        <Tabs
-          label="Comparison kinds"
-          items={KINDS.map((k) => ({
-            id: k.id,
-            label: counts ? (
-              k.label
-            ) : (
-              <>
-                {k.label} <Bone w="2ch" />
-              </>
-            ),
-            count: counts?.[k.id],
-          }))}
-          selected={kind}
-          onSelect={() => undefined}
-        >
-          <TabPanel id={kind}>
-            {rows === 0 ? (
-              <EmptyState compact title={`No ${kind} items between ${base?.version} and ${head?.version}`} />
-            ) : (
-              <ul className={styles.list}>
-                {Array.from({ length: rows }, (_, i) => (
-                  <li key={i} className={styles.row}>
-                    <div className={styles.rowHead}>
-                      <Icon name="chevron-right" size={12} />
-                      <span className={styles.rowId}>
-                        <Bone w="7ch" />
-                      </span>
-                      <Bone w="8ch" />
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <div className={styles.footer}>
-              <Text variant="sm" tone="muted">
-                <Bone w="14ch" />
-              </Text>
-            </div>
-          </TabPanel>
-        </Tabs>
-      </div>
-    </SkeletonFrame>
   );
 }
 

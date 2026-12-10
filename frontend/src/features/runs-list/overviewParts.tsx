@@ -4,7 +4,7 @@
  * the loaded page (skeleton redesign).
  */
 import type { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import type { PendingCorrection, RunRow } from '@/api/dashboardTypes';
 import {
   Bone,
@@ -194,8 +194,17 @@ export function ReviewsSkeleton({ rows = 3 }: { rows?: number }) {
 }
 
 /** The panels below the KPI strip, every query still loading (the counts the parts last loaded with). */
-export function OverviewPanels({ slug, readOnly }: { slug: string; readOnly?: boolean }) {
-  const hint = overviewHints(slug);
+export function OverviewPanels({
+  slug,
+  readOnly,
+  days = '7',
+}: {
+  slug: string;
+  readOnly?: boolean;
+  /** The Trend range from the URL (OverviewPage reads `range`). */
+  days?: '7' | '30' | '90';
+}) {
+  const hint = overviewHints(slug, days);
   return (
     <>
       <Card
@@ -205,7 +214,7 @@ export function OverviewPanels({ slug, readOnly }: { slug: string; readOnly?: bo
         hideViewAll
         aside={
           <div className={styles.trendControls}>
-            <SegmentedControl label="Trend range" value="7" onChange={noop} options={DAYS_OPTIONS} />
+            <SegmentedControl label="Trend range" value={days} onChange={noop} options={DAYS_OPTIONS} />
           </div>
         }
         skeleton={<TrendSkeleton empty={hint.trendEmpty} />}
@@ -270,16 +279,22 @@ export function OverviewPanels({ slug, readOnly }: { slug: string; readOnly?: bo
 
 /** The whole Overview page before the project (or the page's chunk) has loaded. */
 export function OverviewSkeleton({ slug }: { slug: string }) {
+  // The page's origin and range come from the URL; the frame shows the same picks (OverviewPage).
+  const [params] = useSearchParams();
+  const originParam = params.get('origin');
+  const origin = originParam === 'official' || originParam === 'local' ? originParam : 'all';
+  const range = params.get('range');
+  const days = range === '30d' ? '30' : range === '90d' ? '90' : '7';
   return (
     <div className={constrained} aria-busy="true" {...({ inert: '' } as Record<string, string>)}>
       <PageHeader
         title="Dashboard"
         description="Project overview and recent activity."
-        actions={<SegmentedControl label="Origin" value="all" onChange={noop} options={ORIGIN_OPTIONS} />}
+        actions={<SegmentedControl label="Origin" value={origin} onChange={noop} options={ORIGIN_OPTIONS} />}
       />
       <div className={styles.screen} style={{ padding: 0 }}>
         <KpiStripSkeleton />
-        <OverviewPanels slug={slug} />
+        <OverviewPanels slug={slug} days={days} />
       </div>
     </div>
   );

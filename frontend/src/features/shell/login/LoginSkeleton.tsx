@@ -43,7 +43,7 @@ export function LoginFormSkeleton() {
           size="auth"
           value=""
           placeholder="name@company.com"
-          isDisabled
+          isRequired
         />
         <TextField
           label="Password"
@@ -52,10 +52,10 @@ export function LoginFormSkeleton() {
           value=""
           placeholder="Enter your password"
           help="Forgot your password? Ask an admin to reset it."
-          isDisabled
+          isRequired
         />
         <p className={styles.status} aria-hidden="true" />
-        <Button variant="primary" size="md" className={styles.submit} isDisabled>
+        <Button variant="primary" size="md" className={styles.submit}>
           Sign in
         </Button>
       </div>

@@ -6,7 +6,7 @@
  */
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { CompareSkeleton } from '@/features/compare/components/CompareSkeleton';
-import { readSelection } from '@/features/compare/lib/refs';
+import { passRefBase, readSelection } from '@/features/compare/lib/refs';
 import compareStyles from '@/features/compare/ComparePage.module.css';
 import { RunSkeleton } from '@/features/run-detail/components/RunSkeleton';
 import { ChartsSkeleton } from '@/features/runs-list/chartsSkeleton';
@@ -72,11 +72,16 @@ function RouteFrame({ pathname }: { pathname: string }) {
   return Page ? <Page /> : null;
 }
 
+/** ComparePage's loading frame: no page header (the hero takes its place), the same runs, passes and refs. */
 function CompareRouteSkeleton({ params }: { params: URLSearchParams }) {
+  const { refs } = readSelection(params, safeSession());
   return (
     <div className={`${fullWidth} ${compareStyles.page}`}>
-      <PageHeader title="Compare runs" />
-      <CompareSkeleton runs={readSelection(params, safeSession()).refs.length} />
+      {refs.length ? (
+        <CompareSkeleton runs={refs.length} passes={new Set(refs.map(passRefBase)).size === 1} refs={refs} />
+      ) : (
+        <PageHeader title="Compare runs" />
+      )}
     </div>
   );
 }

@@ -159,6 +159,7 @@ export function ExperimentsTableSkeleton({ slug }: { slug?: string }) {
               label="Search experiments"
               placeholder="Search experiments"
               width="var(--search-width)"
+              hint="/"
             />
           }
           rows={
@@ -262,6 +263,7 @@ export function QueueBodySkeleton({ projectId, slug }: { projectId?: string; slu
                   label="Search jobs"
                   placeholder="Search experiment or environment"
                   width="var(--search-width)"
+                  hint="/"
                 />
               }
               rows={

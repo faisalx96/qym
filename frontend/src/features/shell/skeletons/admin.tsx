@@ -76,8 +76,8 @@ const ADMIN_USER_COLUMNS: SkeletonColumn[] = [
   { header: 'Role', width: 110, priority: 2 },
 ];
 
-const adminSearch = (placeholder: string, width: number) => (
-  <SearchField label={placeholder} placeholder={placeholder} width={width} />
+const adminSearch = (label: string, placeholder = label) => (
+  <SearchField label={label} placeholder={placeholder} width="var(--search-width)" hint="/" />
 );
 
 /** Admin tables while they load: the real headers, toolbars and footers of the loaded tables. */
@@ -97,22 +97,16 @@ export const AdminTableSkeleton = {
       columns={ADMIN_RECENT_COLUMNS}
       rows={4}
       density="comfortable"
-      toolbar={
-        <div
-          {...INERT}
-          style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'var(--space-sm)' }}
-        >
-          {adminSearch('Search run name or ID', 280)}
-          <Select
-            label="Project"
-            hideLabel
-            items={[]}
-            value={null}
-            onChange={noop}
-            placeholder="All projects"
-            width={220}
-          />
-        </div>
+      toolbar={adminSearch('Search runs', 'Search run name or ID')}
+      filters={
+        <Select
+          label="Project"
+          hideLabel
+          triggerVariant="bar"
+          items={[{ key: '', label: 'All projects' }]}
+          value=""
+          onChange={noop}
+        />
       }
       footer={<Bone w="10ch" />}
     />
@@ -123,7 +117,7 @@ export const AdminTableSkeleton = {
       columns={ADMIN_PROJECT_COLUMNS}
       rows={4}
       density="comfortable"
-      toolbar={adminSearch('Filter by name or slug', 320)}
+      toolbar={adminSearch('Search projects')}
       footer={<Bone w="10ch" />}
     />
   ),
@@ -133,7 +127,7 @@ export const AdminTableSkeleton = {
       columns={ADMIN_USER_COLUMNS}
       rows={4}
       density="comfortable"
-      toolbar={adminSearch('Filter by name or email', 320)}
+      toolbar={adminSearch('Search users')}
       footer={<Bone w="8ch" />}
     />
   ),
@@ -337,7 +331,15 @@ function AdminTabBody({ tab }: { tab: string }) {
   switch (tab) {
     case 'projects':
       return (
-        <Section title="Projects" description={<Bone w="22ch" />} actions={<Bone control w={120} />}>
+        <Section
+          title="Projects"
+          description={<Bone w="22ch" />}
+          actions={
+            <Button variant="primary" icon={<Icon name="plus" size={12} />}>
+              New project
+            </Button>
+          }
+        >
           <AdminTableSkeleton.Projects />
         </Section>
       );

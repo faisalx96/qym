@@ -15,6 +15,8 @@ import {
   Button,
   Card,
   Checkbox,
+  DataTable,
+  EmptyState,
   Icon,
   IconButton,
   KeyValueGrid,
@@ -30,6 +32,7 @@ import {
   TabPanel,
   Tabs,
   Text,
+  type Column,
 } from '@/ui';
 import docsStyles from '@/features/docs/DocsPage.module.css';
 import docsArticleStyles from '@/features/docs/DocsArticle.module.css';
@@ -43,6 +46,8 @@ import trashStyles from '@/features/trash/TrashPage.module.css';
 import reviewsStyles from '@/features/reviews/ReviewsPage.module.css';
 import reviewRowStyles from '@/features/reviews/ReviewRow.module.css';
 import { parseDatasetRoute } from '@/features/datasets/lib/route';
+import { CATALOG_SORTS } from '@/features/datasets/lib/versions';
+import { readLastCount } from '@/lib/lastCount';
 import analyzerStyles from '@/features/analyzer/analyzer.module.css';
 import paneStyles from '@/features/analyzer/blocks/pane.module.css';
 import { readPaneWidth } from '@/features/analyzer/paneWidth';
@@ -80,7 +85,7 @@ import {
 import { readOnlySettingsNote } from '../settings/copy';
 import { AdminSkeleton } from './admin';
 import { ExperimentsTableSkeleton, NewExperimentButtonSkeleton, QueueBodySkeleton } from './experiments';
-import { DatasetDetailSkeleton, DatasetItemSkeleton } from './datasets';
+import { DatasetCompareSkeleton, DatasetDetailSkeleton, DatasetItemSkeleton } from './datasets';
 
 /** The admin tabs import their loading frames from here. */
 export {
@@ -194,12 +199,24 @@ function EnvironmentsSkeleton() {
       </div>
     );
   }
+  // EnvironmentsPage: the description and the Add button follow the role (unknown before the project loads: a manager)
+  const canManage = project?.canManage ?? true;
   return (
     <div className={fullWidth}>
       <SkeletonHeader
         title="Environments"
-        description="Register Evaluation Service deployments; experiments launch jobs on them."
-        actions={<Bone control w="16ch" />}
+        description={
+          canManage
+            ? 'Register Evaluation Service deployments; experiments launch jobs on them.'
+            : 'Only project managers and admins can add or change environments.'
+        }
+        actions={
+          canManage && !project?.readOnly ? (
+            <Button variant="primary" size="md" icon={<Icon name="plus" size={12} />}>
+              Add environment
+            </Button>
+          ) : undefined
+        }
         tabs={<ExperimentsTabsSkeleton current="environments" />}
       />
       <EnvironmentsTableSkeleton />
@@ -340,27 +357,37 @@ export function DatasetGridSkeleton({ count = 3 }: { count?: number }) {
   );
 }
 
-/** The catalog header's actions before the list loads: search, sort, Deleted datasets and New dataset. */
+/** The catalog header's actions before the list loads, in the page's order: sort, search, New dataset, Deleted datasets. */
 export function DatasetCatalogActionsSkeleton() {
+  const [params] = useSearchParams();
+  const readOnly = useOptionalProject()?.readOnly ?? false;
+  const sortRaw = params.get('sort') ?? 'updated_desc';
+  const sort = CATALOG_SORTS.some((s) => s.key === sortRaw) ? sortRaw : 'updated_desc';
   return (
     <>
+      <Select
+        label="Sort"
+        hideLabel
+        items={CATALOG_SORTS.map((s) => ({ key: s.key, label: s.label }))}
+        value={sort}
+        onChange={noop}
+        searchable={false}
+        width={150}
+      />
       <SearchField
         label="Search datasets"
         placeholder="Search datasets"
         width="var(--search-width)"
-        shortcut="/"
+        hint="/"
       />
-      <Select
-        label="Sort"
-        hideLabel
-        items={[]}
-        value={null}
-        onChange={noop}
-        placeholder="Last updated"
-        width={150}
-      />
-      <Bone control w="17ch" />
-      <Bone control w="14ch" />
+      {readOnly ? null : (
+        <Button variant="primary" icon={<Icon name="plus" size={12} />}>
+          New dataset
+        </Button>
+      )}
+      <LinkButton to="" variant="neutral">
+        Deleted datasets
+      </LinkButton>
     </>
   );
 }
@@ -368,22 +395,75 @@ export function DatasetCatalogActionsSkeleton() {
 /* The dataset page and the item page: skeletons/datasets.tsx. The pages import them from here. */
 export { DatasetDetailSkeleton, DatasetItemSkeleton };
 
+const DELETED_EMPTY_TITLE = 'No deleted datasets';
+const DELETED_EMPTY_BODY = 'Datasets you delete appear here and can be restored.';
+const DELETED_COLUMNS: Omit<Column<unknown>, 'cell'>[] = [
+  { id: 'name', header: 'Dataset', flex: true, minWidth: 220, pin: 'start', hideable: false, priority: 1 },
+  { id: 'deleted_at', header: 'Deleted', type: 'date', width: 130, priority: 2 },
+  { id: 'deleted_by', header: 'Deleted by', width: 180, priority: 2 },
+  { id: 'latest', header: 'Latest version', type: 'id', width: 150, priority: 3 },
+  { id: 'restore', header: 'Restore', type: 'actions', hideLabel: true, width: 110, hideable: false },
+];
+
+/**
+ * DeletedDatasetsPage before its list loads: the same table, with the rows of the last visit as bones, or (none, or
+ * never visited) the empty state's box held invisible, and the same pagination footer.
+ */
+function DeletedDatasetsSkeleton({ slug }: { slug: string }) {
+  const last = readLastCount('datasets-deleted', slug);
+  return (
+    <div className={constrained}>
+      <SkeletonHeader
+        title="Deleted datasets"
+        description="Deleted datasets keep their versions, items and history until a project manager restores them."
+      />
+      <div {...INERT} style={{ display: 'contents' }}>
+        <DataTable<unknown>
+          aria-label="Deleted datasets"
+          storageKey="datasets.deleted.v2"
+          density="regular"
+          rows={[]}
+          rowKey={() => ''}
+          loading={Boolean(last)}
+          skeletonRows={last || undefined}
+          empty={
+            last ? undefined : (
+              <SkeletonFrame label="Loading deleted datasets" style={{ visibility: 'hidden' }}>
+                <EmptyState title={DELETED_EMPTY_TITLE} body={DELETED_EMPTY_BODY} />
+              </SkeletonFrame>
+            )
+          }
+          columns={DELETED_COLUMNS.map((c) => ({ ...c, cell: () => null }))}
+        >
+          <DataTable.Footer
+            pagination={{ total: 0, page: 1, pageSize: 1, noun: 'deleted datasets', onPageChange: noop }}
+          />
+        </DataTable>
+      </div>
+    </div>
+  );
+}
+
 function DatasetsSkeleton() {
   const { pathname } = useLocation();
   const [params] = useSearchParams();
+  const project = useOptionalProject();
   const route = parseDatasetRoute(pathname.replace(/^.*?\/datasets\/?/, ''), params);
-  if (route.mode === 'catalog' || route.mode === 'deleted')
+  if (route.mode === 'deleted')
+    return <DeletedDatasetsSkeleton slug={project?.slug ?? pathname.split('/')[2] ?? ''} />;
+  if (route.mode === 'catalog')
     return (
-      <div className={fullWidth}>
+      <div className={constrained}>
         <SkeletonHeader
-          title={route.mode === 'deleted' ? 'Deleted datasets' : 'Datasets'}
+          title="Datasets"
           description="Versioned test sets for this project"
-          actions={route.mode === 'catalog' ? <DatasetCatalogActionsSkeleton /> : undefined}
+          actions={<DatasetCatalogActionsSkeleton />}
         />
         <DatasetGridSkeleton />
       </div>
     );
   if (route.mode === 'item') return <DatasetItemSkeleton />;
+  if (route.mode === 'compare') return <DatasetCompareSkeleton />;
   return <DatasetDetailSkeleton />;
 }
 
@@ -534,7 +614,7 @@ function AnalysisSkeleton() {
 /** Review rows while the list loads: the real list box and ReviewRow grid (check, three text lines, actions). */
 export function ReviewRowsSkeleton({ rows = 7 }: { rows?: number }) {
   return (
-    <SkeletonFrame label="Loading diagnoses">
+    <SkeletonFrame label="Loading issues">
       <div className={reviewsStyles.layout}>
         <ul className={reviewsStyles.rows}>
           {Array.from({ length: rows }, (_, i) => (
@@ -557,6 +637,13 @@ export function ReviewRowsSkeleton({ rows = 7 }: { rows?: number }) {
   );
 }
 
+/** ReviewsPage's SORTS. */
+const REVIEW_SORTS = [
+  { key: 'oldest', label: 'Oldest first' },
+  { key: 'confidence', label: 'Lowest confidence' },
+  { key: 'newest', label: 'Most recent' },
+];
+
 function ReviewsSkeleton() {
   const [params] = useSearchParams();
   const filters = filtersFromParams(params, null);
@@ -564,11 +651,9 @@ function ReviewsSkeleton() {
     <div className={fullWidth}>
       <PageHeader
         title="Reviews"
-        description="Approve or reject root-cause diagnoses. Approved ones become examples for auto-analysis."
+        description="Approve or reject root-cause issues. Approved ones become examples for auto-analysis."
         meta={[
-          <span key="q">
-            Queue: <strong>–</strong> to review
-          </span>,
+          <span key="q">Queue: – to review</span>,
           <span key="p" className={reviewsStyles.progress}>
             – reviewed
             <span className={reviewsStyles.bar} />
@@ -589,10 +674,10 @@ function ReviewsSkeleton() {
         >
           <TabPanel id={filters.status}>
             <div className={reviewsStyles.toolbar}>
-              <Checkbox aria-label="Select all visible diagnoses" hideLabel />
+              <Checkbox aria-label="Select all visible issues" hideLabel />
               <SearchField
-                label="Search diagnoses"
-                placeholder="Search diagnoses"
+                label="Search issues"
+                placeholder="Search issues"
                 hint="/"
                 width="var(--search-width)"
               />
@@ -600,13 +685,14 @@ function ReviewsSkeleton() {
               <span className={reviewsStyles.grow} />
               <Select
                 label="Sort"
-                hideLabel
-                items={[]}
-                value={null}
+                triggerVariant="bar"
+                showValue="always"
+                items={REVIEW_SORTS}
+                value={filters.sort}
                 onChange={noop}
-                placeholder="Oldest first"
-                width={170}
+                searchable={false}
               />
+              <Text as="span" variant="sm" tone="muted" />
               <IconButton label="Keyboard shortcuts" icon="info" />
             </div>
             <FacetRow filters={filters} facets={undefined} onChange={noop} onClear={noop} />
@@ -813,22 +899,33 @@ export const TRASH_COLUMNS: SkeletonColumn[] = [
 function TrashSkeleton() {
   return (
     <div className={fullWidth}>
-      <SkeletonHeader title="Deleted runs" description={40} meta={[14, 14, 'Only admins can restore runs']} />
+      <SkeletonHeader
+        title="Deleted runs"
+        description={40}
+        meta={[
+          <>
+            Retention <Bone w="8ch" />
+          </>,
+          '–',
+          'Only admins can restore runs',
+        ]}
+      />
       <div {...INERT} className={trashStyles.toolbar}>
         <SearchField
           label="Search run name or ID"
           placeholder="Search run name or ID"
           width="var(--search-width)"
+          hint="/"
         />
         <Select
           label="Project"
           hideLabel
-          items={[]}
-          value={null}
+          triggerVariant="bar"
+          items={[{ key: '', label: 'All projects' }]}
+          value=""
           onChange={noop}
-          placeholder="All projects"
-          width={260}
         />
+        <span className={trashStyles.grow} />
       </div>
       <TableSkeleton
         label="Loading deleted runs"

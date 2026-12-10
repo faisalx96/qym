@@ -15,7 +15,11 @@ import {
   Button,
   Card,
   Icon,
+  IconButton,
   PageHeader,
+  SearchField,
+  SegmentedControl,
+  Select,
   SkeletonFrame,
   TabPanel,
   Tabs,
@@ -23,6 +27,7 @@ import {
   Text,
   boneWidth,
 } from '@/ui';
+import { RULE_KINDS, RULE_STATUSES } from './lib/copy';
 import type { FactoryTab } from './lib/route';
 import listStyles from './FactoryListPage.module.css';
 import styles from './FactoryDetailPage.module.css';
@@ -90,13 +95,15 @@ export function FactoryListSkeleton() {
   );
 }
 
+const noop = () => undefined;
+
 const rowCount = (n: number | undefined, fallback = 3) =>
   n === undefined ? fallback : Math.min(Math.max(n, 1), 8);
 
 /** Rules tab: the toolbar's controls and the rules table header with bone rows. */
 export function RulesTabSkeleton({ seed, canModify }: { seed?: Factory; canModify: boolean }) {
   const columns: SkeletonColumn[] = [
-    { header: 'Rule', flex: true, priority: 1, cardTitle: true },
+    { header: 'Rule', flex: true, minWidth: 280, priority: 1, cardTitle: true },
     { header: 'Status', width: 120, priority: 1 },
     { header: 'Categories', width: 220, priority: 2 },
     {
@@ -111,11 +118,37 @@ export function RulesTabSkeleton({ seed, canModify }: { seed?: Factory; canModif
   return (
     <div className={styles.tab}>
       <div className={styles.toolbar} {...INERT}>
-        <Bone control w={160} />
-        <Bone control w={158} />
-        <Bone control w={128} />
-        <Bone control w={158} />
-        <Bone control w={152} />
+        <SearchField label="Search rules" hideLabel placeholder="Title or rule text" hint="/" />
+        <Select
+          label="Category"
+          hideLabel
+          items={[{ key: 'all', label: 'All categories' }]}
+          value="all"
+          onChange={noop}
+          searchable={false}
+          triggerVariant="bar"
+          showValue="always"
+        />
+        <Select
+          label="Group"
+          hideLabel
+          items={[{ key: 'all', label: 'All groups' }]}
+          value="all"
+          onChange={noop}
+          triggerVariant="bar"
+          showValue="always"
+        />
+        <Select
+          label="Kind"
+          hideLabel
+          items={RULE_KINDS}
+          value="all"
+          onChange={noop}
+          searchable={false}
+          triggerVariant="bar"
+          showValue="always"
+        />
+        <SegmentedControl label="Rule status" value="all" onChange={noop} options={RULE_STATUSES} />
         <span className={styles.toolbarEnd}>
           <Text as="span" variant="sm" tone="muted">
             <Bone w="6ch" />
@@ -171,6 +204,12 @@ export function CategoriesTabSkeleton({ seed, canModify }: { seed?: Factory; can
                     <Bone w="5ch" />
                   </Tag>
                 </span>
+                {canModify ? (
+                  <span className={styles.rowActions}>
+                    <IconButton tile icon="edit" label="Edit" />
+                    <IconButton tile tone="danger" icon="trash" label="Remove" />
+                  </span>
+                ) : null}
               </div>
               <p className={styles.description}>
                 <Bone w={boneWidth(i, 55, 35)} />
@@ -216,7 +255,7 @@ export function JobsTableSkeleton({ rows }: { rows: number }) {
       columns={[
         { header: 'Job', width: 180, flex: false, priority: 1, cardTitle: true },
         { header: 'Status', width: 120, priority: 1 },
-        { header: 'Progress', flex: true, priority: 2 },
+        { header: 'Progress', flex: true, minWidth: 220, priority: 2 },
         { header: 'Dataset', width: 220, priority: 1 },
         { header: 'Started by', width: 170, priority: 3 },
         { header: 'Started', width: 130, priority: 3 },
@@ -273,7 +312,7 @@ export function FactoryDetailSkeleton({
   return (
     <div className={constrained} data-testid="factory-detail-skeleton">
       <PageHeader
-        title={seed?.dataset ? seed.dataset.name : <Bone w="18ch" />}
+        title={seed ? (seed.dataset?.name ?? 'Deleted dataset') : <Bone w="18ch" />}
         description={<Bone w="30ch" />}
         meta={
           seed

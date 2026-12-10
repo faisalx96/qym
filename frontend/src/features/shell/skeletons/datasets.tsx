@@ -11,7 +11,7 @@
 import type { ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocation, useSearchParams } from 'react-router-dom';
-import type { Dataset, DatasetVersion } from '@/api/datasets';
+import type { CompareKind, Dataset, DatasetVersion } from '@/api/datasets';
 import type { EvalEnvironment } from '@/api/evalCommon';
 import { evalEnvironmentsKey } from '@/api/evalKeys';
 import {
@@ -20,6 +20,7 @@ import {
   ClearFiltersButton,
   CopyButton,
   DataTable,
+  EmptyState,
   Flag,
   HelpMarker,
   Icon,
@@ -34,7 +35,10 @@ import {
   Select,
   SkeletonFrame,
   StatusMark,
+  TabPanel,
+  Tabs,
   Tag,
+  Text,
   BarTrigger,
   type Column,
 } from '@/ui';
@@ -55,6 +59,7 @@ import workspaceStyles from '@/features/datasets/detail/ItemsWorkspace.module.cs
 import switcherStyles from '@/features/datasets/components/VersionSwitcher.module.css';
 import itemStyles from '@/features/datasets/item/ItemPage.module.css';
 import fieldStyles from '@/features/datasets/components/FieldEditor.module.css';
+import compareStyles from '@/features/datasets/compare/DatasetComparePage.module.css';
 import { useOptionalProject } from '../ProjectContext';
 import { fullWidth } from '../layout';
 import { INERT, SkeletonTabs } from './parts';
@@ -736,6 +741,140 @@ export function DatasetItemSkeleton() {
           )}
         </SkeletonFrame>
       </SkeletonTabs>
+    </div>
+  );
+}
+
+/* ── Compare versions ─────────────────────────────────────────────────────────────────────────────────── */
+
+export const COMPARE_KINDS: { id: CompareKind; label: string }[] = [
+  { id: 'changed', label: 'Changed' },
+  { id: 'added', label: 'Added' },
+  { id: 'removed', label: 'Removed' },
+  { id: 'unchanged', label: 'Unchanged' },
+];
+
+/**
+ * The counts of a comparison known before it loads: when the head is a direct child of the base, its stored change
+ * counts are this comparison's counts.
+ */
+function knownCompareCounts(base: DatasetVersion, head: DatasetVersion): Record<CompareKind, number> | null {
+  const c = head.change_counts;
+  if (!c || head.parent_version_id !== base.id) return null;
+  return {
+    changed: c.modified,
+    added: c.added,
+    removed: c.deleted,
+    unchanged: Math.max(0, base.item_count - c.deleted - c.modified),
+  };
+}
+
+/** The comparison while it loads (skeleton polish): the kind tabs, then collapsed row bones and the footer line. */
+export function CompareBodySkeleton({
+  base,
+  head,
+  kind,
+}: {
+  base?: DatasetVersion;
+  head?: DatasetVersion;
+  kind: CompareKind;
+}) {
+  const counts = base && head ? knownCompareCounts(base, head) : null;
+  const rows = counts ? Math.min(50, counts[kind]) : 3;
+  return (
+    <SkeletonFrame label="Comparing versions" className={compareStyles.body}>
+      <div {...INERT}>
+        <Tabs
+          label="Comparison kinds"
+          items={COMPARE_KINDS.map((k) => ({
+            id: k.id,
+            label: counts ? (
+              k.label
+            ) : (
+              <>
+                {k.label} <Bone w="2ch" />
+              </>
+            ),
+            count: counts?.[k.id],
+          }))}
+          selected={kind}
+          onSelect={noop}
+        >
+          <TabPanel id={kind}>
+            {rows === 0 ? (
+              <EmptyState compact title={`No ${kind} items between ${base?.version} and ${head?.version}`} />
+            ) : (
+              <ul className={compareStyles.list}>
+                {Array.from({ length: rows }, (_, i) => (
+                  <li key={i} className={compareStyles.row}>
+                    <div className={compareStyles.rowHead}>
+                      <Icon name="chevron-right" size={12} />
+                      <span className={compareStyles.rowId}>
+                        <Bone w="7ch" />
+                      </span>
+                      <Bone w="8ch" />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className={compareStyles.footer}>
+              <Text variant="sm" tone="muted">
+                <Bone w="14ch" />
+              </Text>
+            </div>
+          </TabPanel>
+        </Tabs>
+      </div>
+    </SkeletonFrame>
+  );
+}
+
+const VERSION_BONE = [{ key: 'bone', label: '' }];
+
+/** A version pick of the compare header: the real field, a bone for the version it shows. */
+function VersionPickSkeleton({ label }: { label: string }) {
+  return (
+    <Select
+      label={label}
+      items={VERSION_BONE}
+      value="bone"
+      onChange={noop}
+      renderValue={() => <Bone w="16ch" />}
+      width={220}
+    />
+  );
+}
+
+/**
+ * The compare page while the dataset and its versions load: the real header with its six controls (the version
+ * picks as bones), then the comparison's frame. The route skeleton and DatasetComparePage draw it.
+ */
+export function DatasetCompareSkeleton() {
+  const { route, dataset } = useCachedDataset();
+  return (
+    <div className={fullWidth}>
+      <PageHeader
+        title="Compare versions"
+        description={dataset ? dataset.name : <Bone w="20ch" />}
+        actions={
+          <div className={compareStyles.heroActions} {...INERT}>
+            <VersionPickSkeleton label="Base" />
+            <IconButton label="Swap base and head" icon="swap" />
+            <VersionPickSkeleton label="Head" />
+            <LinkButton to="" variant="neutral">
+              Open base
+            </LinkButton>
+            <LinkButton to="" variant="neutral">
+              Open head
+            </LinkButton>
+            <Button variant="accent" icon={<Icon name="download" size={12} />}>
+              Download diff
+            </Button>
+          </div>
+        }
+      />
+      <CompareBodySkeleton kind={route.compareTab} />
     </div>
   );
 }

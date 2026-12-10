@@ -159,7 +159,9 @@ function CapacityFrame() {
         <div className={homeStyles.aside}>
           {control('16em')}
           {tag('7em')}
-          {control('10em')}
+          <span {...INERT} style={{ display: 'contents' }}>
+            <LinkButton to="">Run on this target</LinkButton>
+          </span>
         </div>
       }
     >
@@ -412,7 +414,9 @@ function TargetStepFrame() {
               <Words words={[8, 8, 8, 8, 8, 7]} />
             </span>
           </span>
-          {control('7em')}
+          <span {...INERT} style={{ display: 'contents' }}>
+            <Button icon={<Icon name="edit" size={12} />}>Edit target</Button>
+          </span>
         </div>
         <div className={`${newStyles.row} ${newStyles.between}`}>
           <span className={newStyles.row}>
