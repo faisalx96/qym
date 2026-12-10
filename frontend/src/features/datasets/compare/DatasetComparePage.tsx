@@ -21,6 +21,7 @@ import {
   DatasetCompareSkeleton,
 } from '@/features/shell/skeletons/datasets';
 import { useCrumbLabel } from '@/lib/crumb-label';
+import { keepInPlace } from '@/lib/keepInPlace';
 import { useDocumentTitle, useProjectContext } from '@/features/shell';
 import { fullWidth } from '@/features/shell/layout';
 import {
@@ -307,30 +308,37 @@ function CompareBody({
       />
     );
   if (!first || !summary || !query.data) return null;
-  const total = first.page?.total ?? summary[kind];
+  // While a kind tab's rows load, the previous kind's rows stay on screen (placeholder data): build from the kind
+  // the data is for, not the tab just picked, or the old rows would read as an empty new kind.
+  const shownKind: CompareKind = first.page?.kind ?? kind;
+  const total = first.page?.total ?? summary[shownKind];
 
   const rows: { id: string; node: React.ReactNode }[] = [];
   for (const page of query.data.pages) {
-    if (kind === 'changed') {
+    if (shownKind === 'changed') {
       for (const entry of page.field_diffs ?? page.changed ?? [])
         rows.push({ id: entry.item_id, node: <ChangedRow entry={entry} defaultOpen={rows.length < 3} /> });
     } else {
       const list =
-        (kind === 'added'
+        (shownKind === 'added'
           ? page.added_items
-          : kind === 'removed'
+          : shownKind === 'removed'
             ? page.removed_items
             : page.unchanged_items) ?? [];
       for (const item of list)
         rows.push({
           id: item.item_id,
-          node: <ItemRow item={item} kind={kind} head={head.version} defaultOpen={rows.length < 3} />,
+          node: <ItemRow item={item} kind={shownKind} head={head.version} defaultOpen={rows.length < 3} />,
         });
     }
   }
 
   return (
-    <div className={styles.body} data-compare-kind={kind}>
+    <div
+      className={styles.body}
+      data-compare-kind={shownKind}
+      aria-busy={query.isPlaceholderData || undefined}
+    >
       {/* The tabs carry the counts; the strip that repeated them is gone (C240). */}
       <Tabs
         label="Comparison kinds"
@@ -349,15 +357,15 @@ function CompareBody({
                 .join(' · ')}
             </Text>
           ) : null}
-          {kind === 'changed' && rows.length ? (
+          {shownKind === 'changed' && rows.length ? (
             <Text variant="sm" tone="muted">
               Listed in the order the changes happened, oldest first.
             </Text>
           ) : null}
           {rows.length === 0 ? (
-            <EmptyState compact title={`No ${kind} items between ${base.version} and ${head.version}`} />
+            <EmptyState compact title={`No ${shownKind} items between ${base.version} and ${head.version}`} />
           ) : (
-            <ul className={styles.list} aria-label={`${kind} items`}>
+            <ul className={styles.list} aria-label={`${shownKind} items`}>
               {rows.map((r) => (
                 <li key={r.id}>{r.node}</li>
               ))}
@@ -437,7 +445,7 @@ function ChangedRow({ entry, defaultOpen }: { entry: CompareChangedEntry; defaul
         type="button"
         className={styles.rowHead}
         aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
+        onClick={(e) => keepInPlace(e.currentTarget, () => setOpen((o) => !o))}
       >
         <Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} />
         <span className={styles.rowId}>
@@ -501,7 +509,7 @@ function ItemRow({
         type="button"
         className={styles.rowHead}
         aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
+        onClick={(e) => keepInPlace(e.currentTarget, () => setOpen((o) => !o))}
       >
         <Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} />
         <span className={styles.rowId}>{itemIdentity(item.item_id, item.index)}</span>

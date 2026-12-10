@@ -22,6 +22,7 @@ import {
 } from 'react';
 import { Button as AriaButton } from 'react-aria-components';
 import { useInRouterContext, useNavigate } from 'react-router-dom';
+import { keepInPlace } from '@/lib/keepInPlace';
 import { Checkbox } from '../Checkbox';
 import { DropdownMenu, type MenuItemSpec } from '../DropdownMenu';
 import { EmptyState } from '../EmptyState';
@@ -273,6 +274,15 @@ export interface DataTableProps<R> {
 }
 
 type TableEntry<R> = Extract<DisplayRow<R>, { kind: 'row' | 'child' }>;
+
+/**
+ * Keyboard focus on a row or a header cell: scroll only as far as it takes to show it. A plain `focus()` centres a
+ * row that is off screen (the page jumps by half a viewport per j/k step) and scrolls a wide row back to its start.
+ */
+function focusNearest(el: HTMLElement) {
+  el.focus({ preventScroll: true });
+  el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+}
 
 type PseudoColumn = Column<never> & { pseudo: 'select' | 'expand' | 'actions'; collapsed?: boolean };
 
@@ -576,6 +586,8 @@ function DataTableInner<R>({
   const bodyRef = useRef<HTMLTableSectionElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const uid = useId();
+  const rowElement = (key: Key) =>
+    cardRef.current?.querySelector<HTMLElement>(`[data-row-key="${CSS.escape(String(key))}"]`) ?? null;
 
   /* sort: controlled when onSortChange is given, otherwise the table sorts itself */
   const [ownSort, setOwnSort] = useState<SortState | null>(null);
@@ -608,7 +620,8 @@ function DataTableInner<R>({
     const next = new Set(expanded);
     if (next.has(key)) next.delete(key);
     else next.add(key);
-    setExpanded(next);
+    // the row holds its place on screen: a detail that closes above it (one open row at a time) must not pull it up
+    keepInPlace(rowElement(key), () => setExpanded(next));
   };
 
   /* display rows */
@@ -974,7 +987,7 @@ function DataTableInner<R>({
     const el = bodyRef.current?.querySelector<HTMLElement>(
       `tr[data-row-id="${CSS.escape(`${uid}:${String(focusedProp)}`)}"]`,
     );
-    if (el && !el.contains(document.activeElement)) el.focus();
+    if (el && !el.contains(document.activeElement)) focusNearest(el);
   }, [focusedProp, uid]);
 
   // Page-scroller sticky header: translate the header cells so they stay under the bars above the table.
@@ -1010,9 +1023,16 @@ function DataTableInner<R>({
     return () => ro.disconnect();
   }, [virtual, scrollParent]);
 
-  // A requested row (deep link) is brought into view once; measured heights settle, so align twice.
+  // A requested row (deep link) is brought into view once; measured heights settle, so align twice. Once it has
+  // landed, a row set that changes under a key the page has not cleared yet (an expand, a poll) does not pull the
+  // page back to it.
+  const landedKey = useRef<Key | null>(null);
   useEffect(() => {
-    if (scrollToKey === null || scrollToKey === undefined) return undefined;
+    if (scrollToKey === null || scrollToKey === undefined) {
+      landedKey.current = null;
+      return undefined;
+    }
+    if (landedKey.current === scrollToKey) return undefined;
     const idx = display.findIndex((d) => d.kind === 'row' && d.key === scrollToKey);
     if (idx < 0) return undefined;
     const go = () => {
@@ -1025,6 +1045,7 @@ function DataTableInner<R>({
     go();
     const t = setTimeout(() => {
       go();
+      landedKey.current = scrollToKey;
       onScrolledToKey?.();
     }, 200);
     return () => clearTimeout(t);
@@ -1054,7 +1075,8 @@ function DataTableInner<R>({
     else next.delete(key);
     anchor.current = key;
     shiftRef.current = false;
-    selection.onChange(next);
+    // the first pick adds the selection bar above the rows (the last one removes it): the row stays put
+    keepInPlace(rowElement(key), () => selection.onChange(next));
   };
   const allSelected = orderKeys.length > 0 && orderKeys.every((k) => selected.has(k));
   const someSelected = !allSelected && orderKeys.some((k) => selected.has(k));
@@ -1064,7 +1086,8 @@ function DataTableInner<R>({
     for (const k of orderKeys)
       if (on) next.add(k);
       else next.delete(k);
-    selection.onChange(next);
+    // the selection bar and the select-all banner come and go above the rows: the rows stay put
+    keepInPlace(bodyRef.current, () => selection.onChange(next));
   };
 
   const open = (r: R, e?: { metaKey?: boolean; ctrlKey?: boolean }) => {
@@ -1103,7 +1126,7 @@ function DataTableInner<R>({
       if (e.key === 'Escape') {
         e.preventDefault();
         if (singleTabStop) lockRow(tr);
-        tr.focus();
+        tr.focus({ preventScroll: true });
       }
       return;
     }
@@ -1131,8 +1154,8 @@ function DataTableInner<R>({
         e.preventDefault();
         const mounted = bodyRef.current?.querySelector<HTMLElement>(`tr[data-index="${di}"]`);
         if (mounted) {
-          // already in the window: focus it at once (the browser scrolls it into view)
-          mounted.focus();
+          // already in the window: focus it at once, scrolled just into view
+          focusNearest(mounted);
           pendingNav.current = null;
           return;
         }
@@ -1152,7 +1175,7 @@ function DataTableInner<R>({
       }
       const el = els[target];
       if (el) {
-        el.focus();
+        focusNearest(el);
         e.preventDefault();
       }
     };
@@ -1345,9 +1368,10 @@ function DataTableInner<R>({
   const focusHead = (id: string | undefined) => {
     if (!id) return;
     setHeadFocus(id);
-    requestAnimationFrame(() =>
-      tableRef.current?.querySelector<HTMLElement>(`thead th[data-col="${CSS.escape(id)}"]`)?.focus(),
-    );
+    requestAnimationFrame(() => {
+      const th = tableRef.current?.querySelector<HTMLElement>(`thead th[data-col="${CSS.escape(id)}"]`);
+      if (th) focusNearest(th);
+    });
   };
   const onHeadKeyDown = (col: Column<R>, e: ReactKeyboardEvent<HTMLElement>) => {
     if (e.target !== e.currentTarget) return;
@@ -1477,7 +1501,7 @@ function DataTableInner<R>({
   const fitWidths = (() => {
     if (!natural || !(scrollerWidth > 0) || (minWidth ?? 0) > scrollerWidth) return null;
     let fixed = 0;
-    const want: { id: string; w: number; min?: number }[] = [];
+    const want: { id: string; w: number; min?: number; grow?: boolean }[] = [];
     for (const c of renderCols) {
       const user = model.widths[c.id];
       if (pseudoOf(c)) fixed += fixedWidth(c) ?? floorWidth(c);
@@ -1490,13 +1514,30 @@ function DataTableInner<R>({
         const floor = Math.max(c.minWidth ?? 0, headMin(c), DEFAULT_MIN_WIDTH);
         const w = Math.max(floor, Math.min(content, c.maxWidth ?? FIT_MAX_WIDTH));
         // a flex column may give width back (down to its floor) so the rest still fit their content
-        want.push(c.flex ? { id: c.id, w, min: floor } : { id: c.id, w });
+        want.push(c.flex ? { id: c.id, w, min: floor, grow: c.grow } : { id: c.id, w, grow: c.grow });
       }
+    }
+    return fitColumnWidths(want, scrollerWidth - fixed);
+  })();
+  /* declared widths (no content fit: rows windowed or loading) in a table wider than its columns: the fixed layout would
+     stretch every column, a `grow: false` one too, so the spare width is shared here among the others */
+  const spreadWidths = (() => {
+    if (fitWidths || capped || !(scrollerWidth > 0) || (minWidth ?? 0) > scrollerWidth) return null;
+    if (!renderCols.some((c) => c.grow === false)) return null;
+    let fixed = 0;
+    const want: { id: string; w: number; grow?: boolean }[] = [];
+    for (const c of renderCols) {
+      const w = fixedWidth(c);
+      if (pseudoOf(c)) fixed += w ?? floorWidth(c);
+      // a flex column has no declared width and takes the spare width itself
+      else if (w === undefined) return null;
+      else want.push({ id: c.id, w, grow: c.grow });
     }
     return fitColumnWidths(want, scrollerWidth - fixed);
   })();
   const widthStyle = (c: Column<R>) => {
     if (fitWidths) return fitWidths[c.id] ?? fixedWidth(c);
+    if (spreadWidths) return spreadWidths[c.id] ?? fixedWidth(c);
     if (!capped) return fixedWidth(c);
     if (c.id === frozenFlex!.id) return capped.pinnedW;
     const w = floorWidth(c);
@@ -1518,6 +1559,10 @@ function DataTableInner<R>({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detailFit, Boolean(renderExpanded), cardMode]);
   const isEmpty = !loading && !error && rows.length === 0;
+  // Bones only stand in for rows the table has never had: a reload with rows on screen (a filter, sort or page whose
+  // query keeps its previous data) keeps them, under the refresh bar, so the table never collapses to the skeleton
+  // height and the page above it never jumps.
+  const bones = Boolean(loading) && rows.length === 0;
   const showFilteredEmpty = isEmpty && isFiltered && filteredEmpty !== undefined;
   const emptyNode = showFilteredEmpty ? filteredEmpty : empty;
 
@@ -1537,6 +1582,7 @@ function DataTableInner<R>({
     model: model as unknown as DataTableModel,
     columns: columns as unknown as Column<never>[],
     selectedCount: selected.size,
+    selectedNotShown: selection?.notShown ?? 0,
     clearSelection: () => selection?.onChange(new Set()),
     bulkActions: bulkActions ?? null,
     bulkOwnSummary: Boolean(bulkOwnSummary),
@@ -1551,7 +1597,7 @@ function DataTableInner<R>({
     selection?.selectAllMatching &&
     multi &&
     allSelected &&
-    selection.selectAllMatching.total > selected.size ? (
+    selection.selectAllMatching.total > selected.size - (selection.notShown ?? 0) ? (
       <div className={styles.banner} role="status">
         {selected.size} selected.
         <Button variant="neutral" onPress={selection.selectAllMatching.onSelectAll}>
@@ -1871,7 +1917,7 @@ function DataTableInner<R>({
               className={styles.groupToggle}
               aria-expanded={!d.collapsed}
               aria-label={`${d.collapsed ? 'Expand' : 'Collapse'} group ${d.groupKey}`}
-              onPress={() => toggleGroupKey(d.groupKey)}
+              onPress={(e) => keepInPlace(e.target, () => toggleGroupKey(d.groupKey))}
             >
               <Icon name={d.collapsed ? 'chevron-right' : 'chevron-down'} size={12} />
             </AriaButton>
@@ -1986,7 +2032,7 @@ function DataTableInner<R>({
     );
   });
 
-  const progress = refreshing;
+  const progress = refreshing || (Boolean(loading) && !bones);
 
   // singleTabStop: keep every control inside a body row out of the Tab order, except in the row entered with F2. A
   // MutationObserver re-locks rows that mount or re-render (virtual windows, child rows, live updates).
@@ -2063,7 +2109,7 @@ function DataTableInner<R>({
       </thead>
       <EnterContext.Provider value={entering}>
         <tbody ref={bodyRef} className={styles.tbody} onKeyDown={onBodyKeyDown} onMouseOver={onBodyMouseOver}>
-          {loading
+          {bones
             ? Array.from({ length: skeletonRows }, (_, i) => (
                 <tr key={`sk-${i}`} className={styles.tr} aria-hidden="true" data-skeleton-row="">
                   {renderCols.map((c, ci) => (
@@ -2082,7 +2128,7 @@ function DataTableInner<R>({
               ]}
         </tbody>
       </EnterContext.Provider>
-      {visible.some((c) => c.summary) && !groupBy && !loading && rows.length > 0 ? (
+      {visible.some((c) => c.summary) && !groupBy && !bones && rows.length > 0 ? (
         <tfoot className={styles.tfoot}>
           <tr>
             {renderCols.map((c) => (
@@ -2156,7 +2202,7 @@ function DataTableInner<R>({
               setSort={setSort}
               unsortedOk={unsortedOk}
               sortable={sortable}
-              loading={Boolean(loading)}
+              loading={bones}
               skeletonRows={skeletonRows}
               ariaLabel={tableLabel}
               rowState={rowState}
@@ -2385,7 +2431,7 @@ function CardList<R>({
                       className={styles.groupToggle}
                       aria-expanded={!d.collapsed}
                       aria-label={`${d.collapsed ? 'Expand' : 'Collapse'} group ${d.groupKey}`}
-                      onPress={() => toggleGroupKey?.(d.groupKey)}
+                      onPress={(e) => keepInPlace(e.target, () => toggleGroupKey?.(d.groupKey))}
                     >
                       <Icon name={d.collapsed ? 'chevron-right' : 'chevron-down'} size={12} />
                     </AriaButton>
@@ -2583,14 +2629,18 @@ function CardList<R>({
                   <Button
                     variant="neutral"
                     aria-expanded={isMore}
-                    onPress={() =>
-                      setMore((s) => {
-                        const n = new Set(s);
-                        if (n.has(d.key)) n.delete(d.key);
-                        else n.add(d.key);
-                        return n;
-                      })
-                    }
+                    onPress={(e) => {
+                      const toggle = () =>
+                        setMore((s) => {
+                          const n = new Set(s);
+                          if (n.has(d.key)) n.delete(d.key);
+                          else n.add(d.key);
+                          return n;
+                        });
+                      // Less removes the fields above the button: hold the button so the card does not jump up
+                      if (isMore) keepInPlace(e.target, toggle);
+                      else toggle();
+                    }}
                   >
                     {isMore ? 'Less' : 'More'}
                   </Button>

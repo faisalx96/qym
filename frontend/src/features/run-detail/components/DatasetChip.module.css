@@ -68,7 +68,7 @@ a.chip:focus-visible {
 .deleted {
   padding-inline: var(--space-xs);
   border-radius: var(--control-radius);
-  background: var(--bg-active);
+  background: var(--chip-fill-strong);
   font-size: var(--font-sm);
   line-height: 1.5;
   color: var(--text-muted);

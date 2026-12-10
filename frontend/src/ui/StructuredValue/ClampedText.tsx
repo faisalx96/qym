@@ -1,4 +1,5 @@
 import { useState, type CSSProperties } from 'react';
+import { keepInPlace } from '@/lib/keepInPlace';
 import { Button } from '../Button';
 import { TextBlock, type TextBlockProps } from '../TextBlock';
 import styles from './StructuredValue.module.css';
@@ -23,7 +24,12 @@ export function ClampedText({ text, lines = 12, ...rest }: ClampedTextProps) {
         <TextBlock text={text} {...rest} />
       </div>
       {long ? (
-        <Button variant="neutral" size="sm" aria-expanded={open} onPress={() => setOpen(!open)}>
+        <Button
+          variant="neutral"
+          size="sm"
+          aria-expanded={open}
+          onPress={(e) => (open ? keepInPlace(e.target, () => setOpen(false)) : setOpen(true))}
+        >
           {open ? 'Show less' : 'Show more'}
         </Button>
       ) : null}

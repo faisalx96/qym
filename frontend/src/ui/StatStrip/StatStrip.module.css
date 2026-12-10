@@ -88,12 +88,12 @@
   width: 24px;
   height: 24px;
   border-radius: var(--control-radius);
-  background: var(--bg-elevated);
+  background: var(--chip-fill);
   color: var(--text-muted);
 }
 
 .item[data-tone] .icon {
-  background: color-mix(in srgb, var(--tone) var(--tint-soft), transparent);
+  background: color-mix(in srgb, var(--tone-fill, var(--tone)) var(--tint-soft), transparent);
   color: var(--tone-text);
 }
 
@@ -155,7 +155,7 @@
 
 @keyframes stat-flash {
   from {
-    background: color-mix(in srgb, var(--accent-secondary) var(--tint-soft), transparent);
+    background: color-mix(in srgb, var(--accent-secondary-fill) var(--tint-soft), transparent);
   }
 }
 
@@ -168,7 +168,7 @@
   min-block-size: 20px;
   padding-inline: var(--space-sm);
   border-radius: var(--radius-pill);
-  background: var(--bg-elevated);
+  background: var(--chip-fill);
   color: var(--text-muted);
   font-family: var(--font-mono);
   font-size: var(--font-sm);
@@ -176,12 +176,12 @@
 }
 
 .trend[data-verdict='good'] {
-  background: color-mix(in srgb, var(--score-5) var(--tint-soft), transparent);
+  background: color-mix(in srgb, var(--score-5-fill) var(--tint-soft), transparent);
   color: var(--score-5);
 }
 
 .trend[data-verdict='bad'] {
-  background: color-mix(in srgb, var(--score-1) var(--tint-soft), transparent);
+  background: color-mix(in srgb, var(--score-1-fill) var(--tint-soft), transparent);
   color: var(--error-text);
 }
 
@@ -258,7 +258,7 @@
   inline-size: 100%;
   block-size: 2px;
   border-radius: var(--radius-pill);
-  background: var(--bg-active);
+  background: var(--chip-fill-strong);
   overflow: hidden;
 }
 

@@ -46,11 +46,11 @@
 }
 
 .verdict[data-verdict='regressed']::after {
-  background: var(--error);
+  background: var(--error-fill);
 }
 
 .verdict[data-verdict='improved']::after {
-  background: var(--success);
+  background: var(--success-fill);
 }
 
 /* the badge keeps its word on one line; the text beside it wraps (390 px) */
@@ -234,7 +234,7 @@
   margin-inline-end: var(--space-xs);
   padding: 0 var(--space-sm);
   border-radius: var(--control-radius);
-  background: var(--bg-active);
+  background: var(--chip-fill-strong);
   color: var(--info);
   font-family: var(--font-mono);
   font-size: var(--font-sm);
@@ -281,8 +281,8 @@
 }
 
 .dot[data-pass] {
-  border-color: var(--success);
-  background: var(--success);
+  border-color: var(--success-fill);
+  background: var(--success-fill);
 }
 
 .move {

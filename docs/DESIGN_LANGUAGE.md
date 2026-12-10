@@ -185,27 +185,51 @@ Enforced by `npm run test:design` (vitest), ESLint (TSX rules) and Stylelint.
    browser draws itself (form controls, `<dialog>`, scrollbars, native popups)
    comes up dark even before a stylesheet has loaded. No stylesheet paints a
    surface in raw `#fff`/`white`; use `var(--bg-*)`.
-   **Light theme.** The sun/moon button in the top bar (and "Switch to light
-   theme" in the command palette) sets `data-theme="light"` on `<html>` through
+   **Light theme.** The sun/moon switch in the top bar (`ThemeToggle`, a
+   `role="switch"` named "Light theme": a sliding thumb under the active
+   icon; where the browser has View Transitions and motion is allowed, the new
+   theme opens in a circle from the switch) and "Switch to light theme" in the
+   command palette set `data-theme="light"` on `<html>` through
    `lib/theme.ts`; the choice is kept in `localStorage['qym:theme']` and an
    inline script in `index.html` applies it before first paint. The light
    palette is one block in `tokens.css`, `:root[data-theme='light']`, which
    re-values every colour token and nothing else; no other file may branch on
    the theme. Roles keep their meaning in both themes: void is the page ground,
-   surface the card, elevated the fill of chips, tags, inputs, table heads and
-   resting buttons and must stay visibly distinct from void and surface. A card
+   surface the card, elevated the fill of inputs, table heads, code wells and
+   resting buttons. In light the layers brighten inward: page `--bg-base`
+   #f1f3f7, card `--bg-surface` #f9fafc, and the inner card, table or well in
+   it `--bg-elevated` #ffffff, so each nested box is one clear step brighter
+   than its parent and none reads as a grey slab (`--bg-hover` #eceef3,
+   `--bg-active` #e3e6ec). A small resting chip, tag, pill, kv tag,
+   meter track or skeleton bone paints `--chip-fill`; a count badge, a
+   progress or share track, a readonly field or a head inside the item pane
+   paints `--chip-fill-strong`. Both equal elevated / active in dark and sit
+   a step under the card in light, so a chip still reads as a chip on white. `--bg-hover` and `--bg-active` are for state only (hover, pressed);
+   a selected row paints the accent wash `--row-selected`. A card
    inside a panel body paints `--inset-bg` / `--inset-edge` (dark: elevated, no
    outline; light: near-white with a hairline) and a small number box inside a
-   card paints `--stat-bg`, so light pages never stack grey blocks. Every hue
-   read as text clears 4.5:1 on `--bg-surface`; a mark (bar, dot, line, legend
-   key) paints the `--score-N-fill` / `--chart-N-fill` twin, or `--tone-fill`
-   under a band or series, which light makes brighter (about 3:1, as a mark
-   needs). `tones.css` derives the light `--tone-text` by lowering the tone's
-   OKLCH lightness with its chroma kept, so a tinted pill stays AA on its own
-   wash without greying. Accent text on an accent wash (a selected segment,
-   an active filter, the accent button) uses `--accent-ink`, and text printed
-   on a solid score fill uses `--text-on-fill`; both equal the dark values in
-   dark and keep 4.5:1 in light. `contrast.spec.ts` runs axe in both themes.
+   card paints `--stat-bg`, so light pages never stack grey blocks. A mark
+   (bar, dot, line, legend key, strip segment, status dot) paints the `-fill`
+   twin of its hue: `--score-N-fill`, `--chart-N-fill`, `--success-fill`,
+   `--warning-fill`, `--error-fill`, `--metric-error-fill`,
+   `--accent-primary-fill`, or `--tone-fill` under a tone, band or series
+   (`toneFill()` maps an inline tone). In light a `-fill` is the dark theme's
+   own colour, unchanged, so a bar keeps one colour in both themes. A **wash**
+   (tag, pill, chip, selected segment, tinted row) mixes the `-fill` twin,
+   never the text hue: `color-mix(in srgb, var(--tone-fill, var(--tone))
+   var(--tint-soft), transparent)`. Light **text** hues follow one rule: the
+   dark hue made 7% darker in OKLCH lightness, then darker again until its
+   contrast on white is 0.5 higher, hue and chroma kept, so text stays as
+   vivid as in dark. This chooses colour over WCAG AA: light hue text is
+   2.4:1 to 5.3:1 on white, so a coloured label always has a neutral word,
+   number or icon that carries its meaning. A **solid accent** (primary
+   button, checked box, switch, progress fill) paints `--accent-solid` (the
+   dark mint) with `--accent-on-solid` near-black ink in both themes; its
+   hover is brighter, as in dark. The accent button tints with
+   `--accent-wash` / `--accent-wash-hover` and writes `--accent-ink`. The run
+   metric ring draws `--ring-stroke` wide (6 in light), so it reads the same
+   colour as its number. `contrast.spec.ts` runs axe in both themes; the
+   color-contrast rule gates dark only.
    Check new UI in both themes.
    The SDK viewer and the exported HTML report stay dark.
 9. **The shared scale is defined once.** Only `tokens.css` declares
@@ -832,9 +856,10 @@ Latency-sensitive or Required is a `Flag`, and no page draws its own filled pill
   2. A condition now, or the result of a check (health of an environment or worker, a connection, a credential, a
      setting that is configured or not, an item's Pass or Fail, a SQL statement or check, a service call, a canary, a
      turn diagnosis, a comparison verdict, a decision in a review log)? A `StateTag`.
-  3. An exception on an item that is normally on (archived project, disabled user, item or environment, revoked key or
-     token)? A grey `Flag` after the item's name: `archive` glyph for Archived, `ban` for Disabled and Revoked. The
-     normal state shows nothing, and a table has no Status column for an on/off state.
+  3. An on/off state of an item that is normally on (archived project or target, disabled user, member, item or
+     environment, revoked key or token)? In a list that holds both, the "On/off state" recipe below: an `OnOffFlag` in
+     a Status column on every row and `rowState="off"` on the off row. A single item (page header, pane, menu entry)
+     keeps the grey `Flag` after its name: `archive` glyph for Archived, `ban` for Disabled and Revoked.
   4. A save state? Plain text: `--text-muted`, `--error` only when the save failed. No figure.
 
   A row may show a `StatusMark` and a `StateTag` together: a job can be Running on an environment that is Healthy.
@@ -867,6 +892,28 @@ Latency-sensitive or Required is a `Flag`, and no page draws its own filled pill
   (Error, Fail, Stale, Rejected in a review log), neutral unknown, skipped, not yet or no verdict. A priority keeps its
   own scale. The environment of a live source is a StateTag (cv5 M2): production `success`, staging or another
   pre-production environment `info`, an unknown name neutral (`features/live/lib/environment.ts`).
+
+- **On/off state** (`OnOffFlag` in `ui/Flag`, `rowState="off"` on `DataTable`; owner 2026-12-10: "for things like
+  and similar to api key revoked status, its so visually unclear that i look for the rows where the revoke red button
+  is not there"). It replaces "only the exception shows" in lists: a grey word after a name read as a caption, and the
+  only clear cue was the missing Revoke button. Use it in every list where an item that is normally on can be off and
+  both kinds show together: API keys and Evaluation Service keys, dataset read and experiment tokens, admin Users and
+  Projects, project Members, Environments, performance Targets.
+  - **Label on every row, at one x.** A `Status` column (`type: 'status'`, 110px, priority 1) right after the name
+    column holds `<OnOffFlag on={...} off="revoked|disabled|archived" />`. On is `Active`: the success Flag with the
+    `check` glyph. Off is the word with its glyph (`ban` Revoked and Disabled, `archive` Archived) in `--text-secondary`
+    / 600, one step brighter than the neutral Flag. The word and the glyph shape carry the state, the colour only
+    adds to it. No tinted pill: a row may already hold a role tag (one tint fill per row). Its `data-status` is
+    `active`, `revoked`, `disabled` or `archived`.
+  - **The off row reads quieter.** `rowState={(r) => (off ? 'off' : undefined)}`: cell text steps down to
+    `--text-muted` and a name that is white at rest (`a[data-link='name']`, `TwoLine` primary) to
+    `--text-secondary`. No rail, no wash, no opacity and never `--text-dim`: every value stays readable (AA in both
+    themes), tags keep their own colours, and hover still turns the name green.
+  - **Order.** Where the list has no sort of its own, the off rows come after the on rows, the API's order kept
+    inside each part (API keys and tokens, Targets). A sortable list sorts by Status (on first) from its header.
+  - **Exceptions.** A list that shows only off or only on rows through a filter (dataset items: Active, Disabled,
+    All) has no Status column: the off row keeps `rowState="off"` and an `OnOffFlag on={false}` after its ID. A
+    single item (page header, pane, menu, card head) keeps the grey `Flag` after its name.
 
 - **Flag** (`Flag`): a fact attached to an item that is not a lifecycle (Private test set, Restricted, View only,
   Duplicate, Needs examples, Irreversible, a purge due date). An optional 12px glyph and the word in the tone
@@ -1060,7 +1107,8 @@ range; a toolbar has no count. A count tag after a card title or a name is not a
   first priority-1 column, or any element with `data-row-primary`, `RunName` links included) turns `--accent-primary`
   while the row is hovered or holds keyboard focus, never underlined; **flush corner (cv4 F2):** under a toolbar (or
   over a footer) the body is square at that edge, so the header row and the rows sit flush with the card edge; `rowState` draws a 3px rail (error, warn, live,
-  new) and `error` and `live` also wash the row at `--tint-faint` (6%), the only washes allowed in a table; `live` is
+  new) and `error` and `live` also wash the row at `--tint-faint` (6%), the only washes allowed in a table; `off` draws
+  no rail and no wash, it steps the row's text down the ramp (see "On/off state"); `live` is
   not drawn when a Status column already shows the live step (Experiments, cv5 M4; the runs list, 17 Nov R6). Numeric/ID columns add mono and `tabular-nums` per column type, scalar numbers are centred, header and values, in every
   table (C236: the default for numeric column types in `ui/DataTable/model.ts`; `align` overrides it); a column
   whose primary content is a score bar aligns its header to the bar's left edge. Column groups render a

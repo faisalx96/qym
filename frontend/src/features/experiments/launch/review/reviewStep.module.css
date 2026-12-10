@@ -157,7 +157,7 @@
   inline-size: var(--space-sm);
   block-size: var(--space-sm);
   border-radius: var(--radius-pill);
-  background: var(--accent-primary);
+  background: var(--accent-solid);
 }
 
 /* Under 760 px each run is a card: label | value. */

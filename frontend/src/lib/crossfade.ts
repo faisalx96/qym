@@ -87,7 +87,7 @@ function pathOf(to: unknown, from: string): string | null {
   if (p === undefined || p === '') return from;
   if (typeof p !== 'string') return null;
   if (p.startsWith('?') || p.startsWith('#')) return from;
-  if (p.startsWith('/')) return p.split(/[?#]/)[0];
+  if (p.startsWith('/')) return p.replace(/[?#][\s\S]*$/, '');
   // A relative target, resolved against the current URL: close enough to tell a page change from a stay.
   try {
     return new URL(p, `http://x${from.endsWith('/') ? from : from + '/'}`).pathname;

@@ -11,6 +11,7 @@ import { Button as AriaButton } from 'react-aria-components';
 import type { MetricType } from '@/api/dashboardTypes';
 import { DataTable, Icon, NumberCell, ScoreBar, ScoreValue, Tag, Text, Tooltip, type Column } from '@/ui';
 import type { MetricDirection } from '@/lib/metrics';
+import { keepInPlace } from '@/lib/keepInPlace';
 import { formatDateParts, formatLatency, formatNumericValue, formatPercentValue } from '@/lib/format';
 import { runPath } from '@/app/routes';
 import { BoltLabel, Mono, ModelMark } from './cells';
@@ -181,7 +182,7 @@ export function ChartsTable(p: ChartsTableProps) {
             className={styles.toggle}
             aria-expanded={open}
             aria-label={`${open ? 'Collapse' : 'Expand'} ${g.label}`}
-            onPress={() => toggle(g.id)}
+            onPress={(e) => keepInPlace(e.target, () => toggle(g.id))}
           >
             <Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} />
           </AriaButton>

@@ -162,7 +162,7 @@ table,
 }
 
 /* A theme switch (lib/theme.ts) repaints in one frame: no control animates its colours to the new palette. */
-[data-theme-switching] *,
+[data-theme-switching] *:not([data-theme-thumb]),
 [data-theme-switching] *::before,
 [data-theme-switching] *::after {
   transition: none !important;
@@ -209,4 +209,12 @@ html[data-fade='page']::view-transition-new(page) {
   from {
     opacity: 0;
   }
+}
+
+/* The theme toggle's reveal (lib/theme.ts toggleThemeFrom): the new palette grows as a circle over the old one,
+   so neither snapshot fades or blends on its own. */
+:root[data-theme-reveal]::view-transition-old(root),
+:root[data-theme-reveal]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
 }

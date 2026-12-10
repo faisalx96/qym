@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocation } from 'react-router-dom';
 import { useModelIndex } from '@/api/dashboard';
@@ -152,6 +152,11 @@ function WorkerPage({ slug, source }: { slug: string; source: string }) {
   const read = query.data ?? lastSuccess?.read;
   const events = useLiveWorkerEvents(slug, source, { ...filters, limit: PROBLEMS_PAGE_SIZE });
   const { data: eventsData, isSuccess, isPlaceholderData, isFetching, isFetchedAfterMount } = events;
+  // A changed component or level filter has no placeholder: the last answer stays on screen, marked as
+  // refreshing, so the Problems block keeps its height instead of swapping to a skeleton and back.
+  const [heldEvents, setHeldEvents] = useState(eventsData);
+  if (eventsData && eventsData !== heldEvents) setHeldEvents(eventsData);
+  const shownEvents = eventsData ?? heldEvents;
   useEffect(() => {
     if (
       !isSuccess ||
@@ -191,10 +196,15 @@ function WorkerPage({ slug, source }: { slug: string; source: string }) {
   const createJob = useCreateWorkerJob(slug, source);
   const cancelJob = useCancelWorkerJob(slug, source);
   const modelIndex = useModelIndex(slug);
+  // Scroll to #problems once per navigation, when the block is first on screen: a poll or a longer jobs list
+  // changes query.data and must not pull the page back to the block.
+  const loaded = Boolean(query.data);
+  const scrolledFor = useRef<string | null>(null);
   useEffect(() => {
-    if (location.hash === '#problems' && query.data)
-      document.getElementById('problems')?.scrollIntoView?.({ block: 'start' });
-  }, [location.hash, query.data]);
+    if (location.hash !== '#problems' || !loaded || scrolledFor.current === location.key) return;
+    scrolledFor.current = location.key;
+    document.getElementById('problems')?.scrollIntoView?.({ block: 'start' });
+  }, [location.hash, location.key, loaded]);
   const status = sources.data?.sources.find((item) => item.key === source || item.id === source);
   const sourceControl = <SourceControl key="source" slug={slug} source={source} status={status} />;
   if (!read)
@@ -227,11 +237,12 @@ function WorkerPage({ slug, source }: { slug: string; source: string }) {
         status={status}
         sourceControl={sourceControl}
         modelIndex={modelIndex}
-        events={events.data?.events ?? []}
-        eventsTotal={events.data?.total}
+        events={shownEvents?.events ?? []}
+        eventsTotal={shownEvents?.total}
         eventsFilters={filters}
         onEventsFilters={setFilters}
-        eventsPending={events.isPending}
+        eventsPending={events.isPending && !shownEvents}
+        eventsRefreshing={(events.isPending && Boolean(shownEvents)) || events.isPlaceholderData}
         eventsError={events.error}
         onEventsRetry={() => void events.refetch()}
         busy={{

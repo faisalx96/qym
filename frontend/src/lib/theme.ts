@@ -36,6 +36,42 @@ export function toggleTheme(): void {
   setTheme(readTheme() === 'light' ? 'dark' : 'light');
 }
 
+type TransitionDocument = Document & {
+  startViewTransition?: (update: () => void) => { ready: Promise<void>; finished: Promise<void> };
+};
+
+/**
+ * Toggle the theme from a control on screen: the new palette opens as a circle that grows from the control's
+ * centre to the far corner of the window (a View Transition). Without View Transitions, or with reduced motion,
+ * the palette switches at once, as toggleTheme does.
+ */
+export function toggleThemeFrom(origin: Element | null): void {
+  const next: Theme = readTheme() === 'light' ? 'dark' : 'light';
+  const doc = document as TransitionDocument;
+  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (!origin || !doc.startViewTransition || reduce) {
+    setTheme(next);
+    return;
+  }
+  const r = origin.getBoundingClientRect();
+  const x = r.left + r.width / 2;
+  const y = r.top + r.height / 2;
+  const radius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+  const root = document.documentElement;
+  // base.css turns the default cross-fade off only while this attribute is on: the circle is the whole transition.
+  root.setAttribute('data-theme-reveal', '');
+  const t = doc.startViewTransition(() => setTheme(next));
+  t.ready
+    .then(() =>
+      root.animate(
+        { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
+        { duration: 520, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', pseudoElement: '::view-transition-new(root)' },
+      ),
+    )
+    .catch(() => {});
+  t.finished.finally(() => root.removeAttribute('data-theme-reveal')).catch(() => {});
+}
+
 function subscribe(onChange: () => void): () => void {
   // Another tab changed the theme: follow it here too.
   const onStorage = (e: StorageEvent) => {

@@ -4,8 +4,7 @@
  * analytics live in a side panel that follows the filter. `/compare` and
  * `/projects/:slug/compare` share this page; the URL is the whole state.
  */
-import { useEffect, useLayoutEffect, useMemo } from 'react';
-import { restoreScroll } from '@/lib/scrollToElement';
+import { useEffect, useMemo } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { projectPath } from '@/app/routes';
 import { useDocumentTitle, useOptionalProject } from '@/features/shell';
@@ -52,10 +51,6 @@ export function ComparePage() {
   useDocumentTitle(
     c.model && c.model.runs.length >= 2 && titleInfo ? compareTitle(c.model, titleInfo.baseline) : 'Compare',
   );
-  // A run removed from the comparison unmounts the body while the new set loads; put the reader back where they were.
-  useLayoutEffect(() => {
-    if (c.model) restoreScroll();
-  }, [c.model]);
   // Round 19: runs of one project compare inside it ("<project> › Runs › Compare" and its sidebar, as a run page)
   const navigate = useNavigate();
   const location = useLocation();
@@ -114,7 +109,7 @@ export function ComparePage() {
   else if (c.query.error)
     body = <ErrorState error={c.query.error} title="Couldn’t load this comparison" onRetry={c.retry} />;
   // The skeleton mounts at once: its bones wait out the shared reveal clock, so a fast load shows no flash.
-  else if (c.query.isPending)
+  else if (c.query.isPending && !c.data)
     body = (
       <CompareSkeleton
         runs={c.refs.length}
@@ -146,7 +141,7 @@ export function ComparePage() {
     <div className={`${fullWidth} ${styles.page}`} data-testid="compare-page">
       {/* C245: every state but the report keeps the page header; round 19: the loading frame has the hero instead */}
       {(c.model && c.selectionState === 'ok' && !c.tooMany && !c.query.error && c.model.runs.length >= 2) ||
-      (c.query.isPending && c.selectionState === 'ok' && !c.tooMany) ? null : (
+      (c.query.isPending && !c.data && c.selectionState === 'ok' && !c.tooMany) ? null : (
         <PageHeader title="Compare runs" />
       )}
       {body}

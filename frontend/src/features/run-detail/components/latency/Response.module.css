@@ -131,8 +131,8 @@
   background: linear-gradient(
     90deg,
     color-mix(in srgb, var(--text-secondary) 52%, transparent) 0 var(--p90),
-    color-mix(in srgb, var(--score-3) 92%, transparent) var(--p90) var(--p95),
-    color-mix(in srgb, var(--score-2) 95%, transparent) var(--p95) 100%
+    color-mix(in srgb, var(--score-3-fill) 92%, transparent) var(--p90) var(--p95),
+    color-mix(in srgb, var(--score-2-fill) 95%, transparent) var(--p95) 100%
   );
 }
 
@@ -188,7 +188,7 @@
 
 .pin:hover,
 .pin:focus-visible {
-  background: color-mix(in srgb, var(--tone) var(--tint-soft), transparent);
+  background: color-mix(in srgb, var(--tone-fill, var(--tone)) var(--tint-soft), transparent);
 }
 
 .pin:focus-visible {
@@ -302,13 +302,13 @@
 
 /* One colour per bar: the band of its slowest item (p95 and up orange, p90 to p95 yellow, else neutral). */
 .bar[data-tone='p90'] {
-  --top: color-mix(in srgb, var(--score-3) 92%, transparent);
-  --base: color-mix(in srgb, var(--score-3) 50%, transparent);
+  --top: color-mix(in srgb, var(--score-3-fill) 92%, transparent);
+  --base: color-mix(in srgb, var(--score-3-fill) 50%, transparent);
 }
 
 .bar[data-tone='p95'] {
-  --top: color-mix(in srgb, var(--score-2) 95%, transparent);
-  --base: color-mix(in srgb, var(--score-2) 55%, transparent);
+  --top: color-mix(in srgb, var(--score-2-fill) 95%, transparent);
+  --base: color-mix(in srgb, var(--score-2-fill) 55%, transparent);
 }
 
 .bar:not([data-empty]) {
@@ -391,7 +391,7 @@
   left: calc(var(--a) * 1%);
   width: calc(var(--w) * 1%);
   border-radius: 5px;
-  background: color-mix(in srgb, var(--accent-primary) 10%, transparent);
+  background: color-mix(in srgb, var(--accent-primary-fill) 10%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-primary) 45%, transparent);
   pointer-events: none;
 }
@@ -460,11 +460,11 @@
 }
 
 .swZone[data-zone='good'] {
-  background: color-mix(in srgb, var(--success) 30%, transparent);
+  background: color-mix(in srgb, var(--success-fill) 30%, transparent);
 }
 
 .swZone[data-zone='bad'] {
-  background: color-mix(in srgb, var(--error) 30%, transparent);
+  background: color-mix(in srgb, var(--error-fill) 30%, transparent);
 }
 
 .swPass {

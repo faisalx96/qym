@@ -5,7 +5,7 @@ import { adminKeys } from '@/api/admin';
 import type { Project } from '@/api/types';
 import { projectPath } from '@/app/routes';
 import { ArchiveProjectDialog, UnarchiveProjectDialog } from '@/features/shell/dialogs';
-import { DataTable, Flag, Identicon, RelativeTime, SearchField, Text, type Column } from '@/ui';
+import { DataTable, Identicon, OnOffFlag, RelativeTime, SearchField, Text, type Column } from '@/ui';
 import styles from './projects.module.css';
 
 export interface ProjectsTableProps {
@@ -45,14 +45,18 @@ export function ProjectsTable({ projects }: ProjectsTableProps) {
             <Link to={projectPath(p.slug)} data-link="name" data-row-primary="">
               {p.name}
             </Link>
-            {/* on/off state: only the exception shows, after the name (no Status column) */}
-            {p.is_active ? null : (
-              <Flag icon="archive" data-status="archived">
-                Archived
-              </Flag>
-            )}
           </span>
         ),
+      },
+      {
+        // on/off state (§3.3): Active or Archived at one x on every row; an archived row also reads quieter
+        id: 'status',
+        header: 'Status',
+        type: 'status',
+        width: 110,
+        priority: 1,
+        sort: { key: 'status', compare: (a, b) => Number(b.is_active) - Number(a.is_active) },
+        cell: (p) => <OnOffFlag on={p.is_active} off="archived" />,
       },
       { id: 'slug', header: 'Slug', type: 'id', width: 160, priority: 2, cell: (p) => p.slug },
       {
@@ -105,6 +109,7 @@ export function ProjectsTable({ projects }: ProjectsTableProps) {
         columns={columns}
         rows={shown}
         rowKey={(p) => p.id}
+        rowState={(p) => (p.is_active ? undefined : 'off')}
         storageKey="admin-projects"
         density="comfortable"
         densityLocked

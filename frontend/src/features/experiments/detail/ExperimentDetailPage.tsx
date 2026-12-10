@@ -120,14 +120,21 @@ function Loaded({ detail: x }: { detail: ExperimentDetail }) {
     if (!scrollTo) return;
     let tries = 0;
     let frame = 0;
+    let lastHeight = -1;
+    let still = 0;
     const find = () => {
-      const row = document
-        .querySelector(`[data-exp-jobs] [data-job-id="${CSS.escape(scrollTo)}"]`)
-        ?.closest('tr');
-      if (row) {
-        row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      const card = document.querySelector<HTMLElement>('[data-exp-jobs]');
+      const row = card?.querySelector(`[data-job-id="${CSS.escape(scrollTo)}"]`)?.closest('tr');
+      // Scroll once the Job history card has stopped growing: it is the last card, and a scroll aimed while its
+      // panel still opens is clamped at the old page bottom and lands short of the row.
+      const height = card?.getBoundingClientRect().height ?? -1;
+      still = height === lastHeight ? still + 1 : 0;
+      lastHeight = height;
+      if (row && (still >= 2 || tries >= 60)) {
+        const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        row.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
         setScrollTo(null);
-      } else if (tries++ < 20) frame = requestAnimationFrame(find);
+      } else if (tries++ < 60) frame = requestAnimationFrame(find);
       else setScrollTo(null);
     };
     frame = requestAnimationFrame(find);

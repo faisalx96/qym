@@ -8,7 +8,7 @@
   gap: var(--space-xs);
   padding: 0 2px;
   border-radius: var(--control-radius);
-  background: var(--bg-elevated);
+  background: var(--chip-fill);
   font-size: var(--font-sm);
   color: var(--text-muted);
 }

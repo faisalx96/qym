@@ -390,12 +390,12 @@
 }
 
 .hold {
-  fill: color-mix(in srgb, var(--tone) var(--tint-strong), transparent);
+  fill: color-mix(in srgb, var(--tone-fill, var(--tone)) var(--tint-strong), transparent);
   stroke: none;
 }
 
 .hold[data-tone='neutral'] {
-  fill: color-mix(in srgb, var(--tone) var(--tint-faint), transparent);
+  fill: color-mix(in srgb, var(--tone-fill, var(--tone)) var(--tint-faint), transparent);
 }
 
 .holdLabel {
@@ -509,7 +509,7 @@
 
 .option[aria-checked='true'] {
   border-color: var(--accent-primary);
-  background: color-mix(in srgb, var(--accent-primary) var(--tint-soft), var(--bg-elevated));
+  background: color-mix(in srgb, var(--accent-primary-fill) var(--tint-soft), var(--bg-elevated));
   box-shadow: inset var(--rail-width) 0 0 var(--accent-primary);
 }
 

@@ -224,7 +224,9 @@ export function FeedbackListPage() {
     />
   ) : null;
 
-  const empty = data && data.counts.all === 0 && !filtered && !list.isFetching;
+  // Not while the rows are another query's (a filter or sort just changed): a background refetch of an empty list
+  // keeps the empty card, instead of swapping it for the table frame and back.
+  const empty = data && data.counts.all === 0 && !filtered && !list.isPlaceholderData;
   return (
     <div className={`${constrained} ${styles.page}`} data-testid="feedback-list-page">
       <PageHeader
@@ -268,6 +270,7 @@ export function FeedbackListPage() {
           <RequestsTable
             data={data}
             loading={list.isPending}
+            refreshing={list.isPlaceholderData}
             error={list.error}
             onRetry={() => void list.refetch()}
             sort={sortToState(view.sort)}

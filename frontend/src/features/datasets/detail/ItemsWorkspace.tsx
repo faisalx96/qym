@@ -17,6 +17,7 @@ import {
 } from '@/api/datasets';
 import { useQueryClient } from '@tanstack/react-query';
 import { actionErrorMessage } from '@/lib/http';
+import { keepInPlace } from '@/lib/keepInPlace';
 import { Button, ConfirmDialog, useToast } from '@/ui';
 import { DisableItemDialog } from '../components/dialogs';
 import type { BatchCriteria } from '../lib/batchCopy';
@@ -53,7 +54,12 @@ export function ItemsWorkspace({
   const [rows, setRows] = useState<DatasetItem[]>([]);
   const [selected, setSelected] = useState<Set<Key>>(new Set());
   const [confirmBulk, setConfirmBulk] = useState(false);
-  const [batch, setBatch] = useState<{ action: BatchAction; criteria: BatchCriteria } | null>(null);
+  const [batch, setBatch] = useState<{
+    action: BatchAction;
+    criteria: BatchCriteria;
+    /** the picked rows (Enable only); without it the batch acts on the filter */
+    itemIds?: string[];
+  } | null>(null);
   const [disableSelected, setDisableSelected] = useState(false);
   const selectedBatch = useItemsBatch(slug, dataset.slug, version.version);
   const [guard, setGuard] = useState<{ proceed: () => void } | null>(null);
@@ -67,6 +73,19 @@ export function ItemsWorkspace({
     if (dirty.current.dirty) setGuard({ proceed });
     else proceed();
   }, []);
+
+  // Opening or closing the pane narrows or widens the table, so wrapped rows change height: the row the reader
+  // acted on stays where it is on screen and the page does not jump.
+  const tableRef = useRef<HTMLDivElement>(null);
+  const showPane = useCallback(
+    (id: string | null) => {
+      if (Boolean(id) === Boolean(paneId)) return setPaneId(id);
+      const key = id ?? paneId;
+      const row = key ? tableRef.current?.querySelector(`tbody tr[data-row-key="${CSS.escape(key)}"]`) : null;
+      keepInPlace(row ?? tableRef.current, () => setPaneId(id));
+    },
+    [paneId],
+  );
 
   const itemQuery = new URLSearchParams(params);
   itemQuery.set('item', paneId ?? '');
@@ -89,7 +108,7 @@ export function ItemsWorkspace({
         )
       )
         return;
-      attempt(() => setPaneId(null));
+      attempt(() => showPane(null));
     };
     // Capture phase: the table also maps j / k to row focus; the pane stepping wins while it is open.
     const onStep = (e: KeyboardEvent) => {
@@ -119,7 +138,7 @@ export function ItemsWorkspace({
       document.removeEventListener('keydown', onEscape);
       document.removeEventListener('keydown', onStep, true);
     };
-  }, [paneId, attempt]);
+  }, [paneId, attempt, showPane]);
 
   // Leaving the Items tab / version / dataset with unsaved edits asks first; sorting, paging and
   // searching keep the pane (and its edits) mounted, so they pass.
@@ -143,7 +162,13 @@ export function ItemsWorkspace({
     if (!paneId) dirty.current = { dirty: false, save: async () => true, reset: () => undefined };
   }, [paneId]);
 
-  const clearSelection = useCallback(() => setSelected(new Set()), []);
+  // The selection survives a search, filter, sort or page change (2026-12-10), not a move to another dataset or version.
+  const scope = `${dataset.slug}\u0000${version.version}`;
+  const [selectionScope, setSelectionScope] = useState(scope);
+  if (selectionScope !== scope) {
+    setSelectionScope(scope);
+    setSelected(new Set());
+  }
 
   const index = paneId ? rows.findIndex((r) => r.item_id === paneId) : -1;
   const byId = new Map(rows.map((r) => [r.item_id, r] as const));
@@ -153,7 +178,7 @@ export function ItemsWorkspace({
   });
   const open = (item: DatasetItem) => {
     if (item.item_id === paneId) return;
-    attempt(() => setPaneId(item.item_id));
+    attempt(() => showPane(item.item_id));
   };
   const move = (delta: -1 | 1) => {
     const next = rows[index + delta];
@@ -210,7 +235,7 @@ export function ItemsWorkspace({
 
   return (
     <div className={styles.layout} data-has-pane={paneId ? '' : undefined}>
-      <div className={styles.table}>
+      <div className={styles.table} ref={tableRef}>
         <ItemsTab
           slug={slug}
           dataset={dataset}
@@ -233,7 +258,7 @@ export function ItemsWorkspace({
               >
                 Disable {selected.size}
               </Button>
-              {/* Enable only when a selected row is disabled (or not loaded on this page) (C228) */}
+              {/* Enable only when a selected row is disabled or not loaded (another search, filter or page) */}
               {selectedMayBeDisabled ? (
                 <Button
                   variant="neutral"
@@ -245,6 +270,21 @@ export function ItemsWorkspace({
                   Enable {selected.size}
                 </Button>
               ) : null}
+              {/* Enable only: the picked rows end enabled, every other item of the draft disabled */}
+              <Button
+                variant="neutral"
+                size="sm"
+                onPress={() =>
+                  setBatch({
+                    action: 'enable_only',
+                    criteria: { meta: [], selectedCount: selected.size },
+                    itemIds: [...selected].map(String),
+                  })
+                }
+                data-testid="bulk-enable-only-selected"
+              >
+                Enable only {selected.size}
+              </Button>
               <Button
                 variant="danger"
                 size="sm"
@@ -256,7 +296,6 @@ export function ItemsWorkspace({
             </>
           }
           onOpenItem={open}
-          onFilterChange={clearSelection}
           onDeleted={(id) => {
             if (id === paneId) setPaneId(null);
             setSelected((s) => {
@@ -278,7 +317,7 @@ export function ItemsWorkspace({
           onCreateDraft={onCreateDraft}
           position={{ index: Math.max(0, index), total: rows.length }}
           query={itemQuery.toString()}
-          onClose={() => attempt(() => setPaneId(null))}
+          onClose={() => attempt(() => showPane(null))}
           onNavigate={move}
           onDirtyChange={(d, save, reset) => {
             dirty.current = { dirty: d, save, reset };
@@ -299,6 +338,7 @@ export function ItemsWorkspace({
           version={version.version}
           action={batch.action}
           criteria={batch.criteria}
+          itemIds={batch.itemIds}
           total={version.item_count}
           onClose={() => setBatch(null)}
           onApplied={() => {

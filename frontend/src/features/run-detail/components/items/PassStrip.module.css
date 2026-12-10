@@ -34,15 +34,15 @@
 }
 
 .seg[data-seg='pass'] {
-  background: var(--success);
+  background: var(--success-fill);
 }
 
 .seg[data-seg='fail'] {
-  background: var(--error);
+  background: var(--error-fill);
 }
 
 .seg[data-seg='error'] {
-  background: var(--metric-error);
+  background: var(--metric-error-fill);
 }
 
 .seg[data-seg='not-received'] {

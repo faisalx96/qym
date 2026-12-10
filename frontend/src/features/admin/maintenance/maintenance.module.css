@@ -65,11 +65,11 @@
 }
 
 .worker[data-state='running'] .workerDot {
-  background: var(--success);
+  background: var(--success-fill);
 }
 
 .worker[data-state='stopped'] .workerDot {
-  background: var(--error);
+  background: var(--error-fill);
 }
 
 .worker[data-state='stopped'] {

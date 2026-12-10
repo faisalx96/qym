@@ -1,6 +1,6 @@
 /** Nested AND/OR rule builder over the item field defs (brief 04 J7). Typed values commit after 150 ms. */
 import { useSyncedInput } from '../../hooks/useSynced';
-import { Button, IconButton, MultiSelect, SegmentedControl, Select, TextField, Icon } from '@/ui';
+import { Button, Checkbox, IconButton, MultiSelect, SegmentedControl, Select, TextField, Icon } from '@/ui';
 import {
   defaultConditionFor,
   isFilterGroup,
@@ -174,6 +174,23 @@ function ConditionRow({
   );
 }
 
+/** What a group's head says it does, in plain words. */
+function groupHint(group: FilterGroup): string {
+  if (group.not)
+    return group.op === 'and'
+      ? 'exclude items where every rule below matches'
+      : 'exclude items where any rule below matches';
+  return group.op === 'and' ? 'every rule below must match' : 'any rule below may match';
+}
+
+/** The group with NOT set or removed (an un-negated group carries no key, so its URL stays as before). */
+function withNot(group: FilterGroup, on: boolean): FilterGroup {
+  const next = { ...group };
+  if (on) next.not = true;
+  else delete next.not;
+  return next;
+}
+
 function GroupView({
   group,
   defs,
@@ -203,9 +220,10 @@ function GroupView({
           value={group.op}
           onChange={(op) => onChange({ ...group, op })}
         />
-        <span className={styles.hint}>
-          {group.op === 'and' ? 'every rule below must match' : 'any rule below may match'}
-        </span>
+        <Checkbox isSelected={!!group.not} onChange={(on) => onChange(withNot(group, on))}>
+          NOT
+        </Checkbox>
+        <span className={styles.hint}>{groupHint(group)}</span>
         {onRemove ? <IconButton label="Remove group" icon="trash" tone="danger" onPress={onRemove} /> : null}
       </div>
       {group.children.length === 0 ? <div className={styles.empty}>no rules yet</div> : null}

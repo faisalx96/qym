@@ -13,6 +13,7 @@ import {
   type RemoteItem,
 } from '@/api/evalQueue';
 import { useProjectContext } from '@/features/shell';
+import { keepInPlace } from '@/lib/keepInPlace';
 import {
   Bone,
   Button,
@@ -31,6 +32,7 @@ import {
 } from '@/ui';
 import { experimentPath } from '../paths';
 import { relTime } from '../lib/format';
+import { useKeptData } from '../lib/keptData';
 import { CancelSplitDialog } from './CancelSplitDialog';
 import { plural, remoteSections, titleCase } from './lib';
 import styles from './RemoteQueueSection.module.css';
@@ -46,7 +48,11 @@ export function RemoteQueueSection({
 }) {
   const [open, setOpen] = useState(false);
   const query = useRemoteQueue(projectId, environmentId, open, open ? refetchInterval : false);
-  const data = query.data;
+  // An environment filter change keeps the last snapshot up until the new one arrives (no skeleton, no jump).
+  const kept = useKeptData(query.data, open);
+  // A failed load under the new filter shows its error, not the previous environment's jobs.
+  const data = kept.placeholder && query.isError ? undefined : kept.data;
+  const placeholder = kept.placeholder && !query.isError;
   const orphans = data?.environments.reduce((n, e) => n + e.orphan_count, 0) ?? 0;
   const stale = data?.environments.reduce((n, e) => n + e.stale_count, 0) ?? 0;
   const panelId = 'remote-queue-panel';
@@ -69,7 +75,7 @@ export function RemoteQueueSection({
             iconEnd={<Icon name={open ? 'chevron-up' : 'chevron-down'} size={12} />}
             aria-expanded={open}
             aria-controls={panelId}
-            onPress={() => setOpen((o) => !o)}
+            onPress={(e) => keepInPlace(e.target, () => setOpen((o) => !o))}
           >
             {open ? 'Hide' : 'Show'}
           </Button>
@@ -77,8 +83,8 @@ export function RemoteQueueSection({
       }
     >
       {open ? (
-        <div id={panelId} className={styles.body}>
-          {query.isPending ? <RemoteEnvSkeleton /> : null}
+        <div id={panelId} className={styles.body} aria-busy={placeholder || undefined}>
+          {query.isPending && !data ? <RemoteEnvSkeleton /> : null}
           {query.isError ? (
             <ErrorState
               error={query.error}

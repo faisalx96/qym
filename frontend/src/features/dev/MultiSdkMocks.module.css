@@ -138,7 +138,7 @@ a.dsChip:focus-visible {
 .bar {
   flex: 1;
   border-radius: var(--control-radius) var(--control-radius) 0 0;
-  background: var(--accent-primary);
+  background: var(--accent-solid);
   opacity: 0.8;
 }
 

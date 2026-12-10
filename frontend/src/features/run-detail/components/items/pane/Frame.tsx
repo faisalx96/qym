@@ -30,7 +30,7 @@ import { PAGE_SIZES } from '../ItemsTable';
 import { useItemsUi } from '../ItemsUi';
 import { Act, CopyAct } from './actions';
 import { Block, PaneSection, type BlockTone } from './blocks';
-import { OPEN_PASSES, defaultOpenPasses, promptLine, useItem, type ItemData } from './model';
+import { OPEN_PASSES, defaultOpenPasses, passesOffered, promptLine, useItem, type ItemData } from './model';
 import { ResizeHandle, WidthAct } from './resize';
 import { PaneTextMode } from './values';
 import { PaneGrowContext, defaultPaneWidth, paneWidth, type PaneGrow } from './width';
@@ -479,7 +479,10 @@ export function PaneShell({
       requestAnimationFrame(() => {
         const active = document.activeElement;
         if (active && active !== document.body && document.contains(active)) return;
-        document.querySelector<HTMLElement>(`tr[data-item-id="${CSS.escape(id)}"]`)?.focus();
+        // the row takes the focus where it is: closing the pane does not scroll the page to it
+        document
+          .querySelector<HTMLElement>(`tr[data-item-id="${CSS.escape(id)}"]`)
+          ?.focus({ preventScroll: true });
       });
     };
   }, []);
@@ -645,8 +648,10 @@ function PaneItem({
 
   // ---- the passes open side by side belong to one item: a new item opens on its own default (defaultOpenPasses).
   // At most OPEN_PASSES are in view; the state keeps the pick order, so a new pick replaces the one picked earliest.
+  // Only finished passes are offered (passesOffered). Until the reader picks, the view follows the default, so on a
+  // live run a pass that finishes joins it; a pick stays as it is.
   const [pick, setPick] = useState<{ id: string; passes: number[] } | null>(null);
-  const known = new Set(item.passes.map((p) => p.pass));
+  const known = new Set(passesOffered(item.passes).map((p) => p.pass));
   const picked = pick?.id === row.item_id ? pick.passes.filter((n) => known.has(n)) : [];
   const order = (picked.length ? picked : defaultOpenPasses(item.passes)).slice(-OPEN_PASSES);
   const open = [...order].sort((a, b) => a - b);
@@ -680,7 +685,9 @@ function PaneItem({
   const close = useCallback(() => {
     toggleExpanded(row.item_id, false);
     requestAnimationFrame(() =>
-      document.querySelector<HTMLElement>(`tr[data-item-id="${CSS.escape(row.item_id)}"]`)?.focus(),
+      document
+        .querySelector<HTMLElement>(`tr[data-item-id="${CSS.escape(row.item_id)}"]`)
+        ?.focus({ preventScroll: true }),
     );
   }, [row.item_id, toggleExpanded]);
 

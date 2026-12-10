@@ -8,8 +8,8 @@
  * URL (read once on mount): `?env=` (repeatable), `?clone=<xid>[&job=<jid>]`,
  * `?base=default|saved|best_run|scratch&preset=<id>`, and the view param `?step=`.
  */
-import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { useBlocker, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useBlocker, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
 import { useEvalEnvironments } from '@/api/evalCommon';
 import { useDocumentTitle, useMediaQuery, useProjectContext } from '@/features/shell';
 import { fullWidth } from '@/features/shell/layout';
@@ -25,6 +25,7 @@ import { entryKey, locationKey, useStep } from './state/useStep';
 import { LaunchWizard } from './wizard/LaunchWizard';
 import type { RevealStep } from './wizard/steps';
 import styles from './LaunchPage.module.css';
+import { scrollShellToTop } from '@/lib/keepInPlace';
 
 function LaunchBody({
   projectName,
@@ -39,6 +40,20 @@ function LaunchBody({
   const { step, goToStep } = useStep();
   // Phones drop the header link (the breadcrumb has Experiments) so the title is not pushed down.
   const narrow = useMediaQuery('(max-width: 760px)');
+
+  // The start view and the steps are two pages on one path: going from one to the other (Customize, Start, Back on
+  // the first step) opens the other at its top. The shell keeps the scroll on a query-only navigation, which would
+  // open it part-way down. A step change inside the wizard keeps the scroll (the wizard handles it), and browser
+  // Back and Forward keep the offset the shell restores.
+  const navigationType = useNavigationType();
+  const lastStep = useRef(step);
+  useLayoutEffect(() => {
+    const was = lastStep.current;
+    lastStep.current = step;
+    if (Boolean(was) !== Boolean(step) && navigationType !== 'POP') {
+      scrollShellToTop();
+    }
+  }, [step, navigationType]);
 
   // Unsaved-changes guard: closing the tab and leaving through the router. Moving between the home
   // view and the steps (`?step=`) is not leaving.
@@ -158,6 +173,15 @@ export function LaunchPage() {
     goRef.current(target, { replace: stepRef.current !== null });
   }, []);
   const formKey = useMemo(() => entryKey(location.search), [location.search]);
+  // A new form on the same path (its search string changed) is a new page: it opens at its top.
+  const navigationType = useNavigationType();
+  const lastFormKey = useRef(formKey);
+  useLayoutEffect(() => {
+    if (lastFormKey.current === formKey) return;
+    lastFormKey.current = formKey;
+    if (navigationType === 'POP') return;
+    scrollShellToTop();
+  }, [formKey, navigationType]);
   const header = (
     <PageHeader
       title="New experiment"

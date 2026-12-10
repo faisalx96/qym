@@ -7,10 +7,26 @@ import { MAX_META_FILTERS, type MetaFilter, type MetaMode } from './metaFilterPa
 
 export * from './metaFilterParse';
 
-/** The text of a chip: `domain: finance`, or `tags: billing, refund (any)` for several values. */
+/**
+ * The text of a chip: `domain: finance`, `tags: billing, refund (any)` for several values, and
+ * `domain: finance, legal` for several values of a scalar key with `any` (its only meaningful mode). A scalar key
+ * with `all` (a hand-written URL; it matches nothing) keeps the suffix so the label says what applies.
+ */
 export function metaChipLabel(filter: MetaFilter): string {
   if (filter.values.length < 2) return `${filter.path}: ${filter.values[0] ?? ''}`;
-  return `${filter.path}: ${filter.values.join(', ')} (${filter.mode})`;
+  const suffix = filter.scalar && filter.mode === 'any' ? '' : ` (${filter.mode})`;
+  return `${filter.path}: ${filter.values.join(', ')}${suffix}`;
+}
+
+/** Mark the filters whose key the facets list as scalar-style (not `list` or `mixed`); unknown keys stay unmarked. */
+export function markScalarKeys(
+  filters: MetaFilter[],
+  paths: readonly { path: string; kind?: string }[] | undefined,
+): MetaFilter[] {
+  if (!paths) return filters;
+  const scalar = new Set(paths.filter((p) => p.kind !== 'list' && p.kind !== 'mixed').map((p) => p.path));
+  if (!filters.some((f) => scalar.has(f.path))) return filters;
+  return filters.map((f) => (scalar.has(f.path) ? { ...f, scalar: true } : f));
 }
 
 export function canAddMetaFilter(current: readonly MetaFilter[]): boolean {

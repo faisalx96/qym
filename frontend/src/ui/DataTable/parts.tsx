@@ -23,11 +23,6 @@ export interface ToolbarProps {
   columnsMenu?: boolean;
   /** Density menu: default shown unless the table locks its density. */
   densityMenu?: boolean;
-  /**
-   * While rows are selected, the selection actions take the toolbar's place at the same height, so the table does not
-   * move down (C228). The toolbar's own controls stay laid out under them, hidden.
-   */
-  selectionReplaces?: boolean;
 }
 
 const DENSITIES: { id: Density; label: string }[] = [
@@ -45,7 +40,6 @@ export function Toolbar({
   trailing,
   columnsMenu,
   densityMenu,
-  selectionReplaces,
 }: ToolbarProps) {
   const {
     model,
@@ -53,6 +47,7 @@ export function Toolbar({
     reorderable,
     suspended,
     selectedCount,
+    selectedNotShown,
     bulkActions,
     bulkOwnSummary,
     bulkAlways,
@@ -71,7 +66,7 @@ export function Toolbar({
     >
       {bulkOwnSummary ? null : (
         <span className={styles.selCount} role="status">
-          {selectedCount} selected
+          {selectionCountText(selectedCount, selectedNotShown)}
         </span>
       )}
       {bulkActions}
@@ -89,17 +84,6 @@ export function Toolbar({
       {chips ? <div className={styles.chips}>{chips}</div> : null}
     </div>
   );
-  if (selectionReplaces && cluster)
-    return (
-      <div className={styles.toolbar} data-dt-toolbar="" data-selection-replaces="">
-        <div className={styles.selectionOverlay}>{cluster}</div>
-        {/* visibility: hidden also takes these controls out of the Tab order */}
-        <div className={styles.toolbarHidden} aria-hidden="true">
-          {main}
-          <div className={styles.toolbarEnd}>{trailing}</div>
-        </div>
-      </div>
-    );
   return (
     <div className={styles.toolbar} data-dt-toolbar="">
       {rows && cluster ? (
@@ -145,14 +129,19 @@ export function Toolbar({
   );
 }
 
+/** "5 selected", or "5 selected (2 not shown)" while some selected rows are off screen (another search, filter or page). */
+function selectionCountText(count: number, notShown: number) {
+  return notShown > 0 ? `${count} selected (${notShown} not shown)` : `${count} selected`;
+}
+
 export function SelectionBar() {
-  const { selectedCount, clearSelection, bulkActions, bulkAlways } = useDataTableCtx();
+  const { selectedCount, selectedNotShown, clearSelection, bulkActions, bulkAlways } = useDataTableCtx();
   if ((selectedCount === 0 && !bulkAlways) || !bulkActions) return null;
   return (
     <div className={styles.toolbar} data-selection-bar="" role="region" aria-label="Selection actions">
       <div className={styles.toolbarMain}>
         <span className={styles.selCount} role="status">
-          {selectedCount} selected
+          {selectionCountText(selectedCount, selectedNotShown)}
         </span>
         {bulkActions}
       </div>

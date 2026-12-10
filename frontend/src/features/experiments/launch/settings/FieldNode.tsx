@@ -1,6 +1,7 @@
 /** Recursive rendering of the settings tree: leaves, objects (with extra keys), collections, role tables. */
 import { useId, useState, type ReactNode } from 'react';
 import { Collapse, Icon, IconButton, RequiredFlag, Tag } from '@/ui';
+import { keepInPlace } from '@/lib/keepInPlace';
 import { plural } from '../../lib/format';
 import {
   addKey,
@@ -195,7 +196,9 @@ function StackedCollection({ node, ...tree }: { node: CollectionNode } & TreePro
                 aria-expanded={open}
                 aria-controls={bodyId}
                 aria-label={`${open ? 'Collapse' : 'Expand'} ${node.keyParam} ${item.key}`}
-                onClick={() => setClosed((c) => ({ ...c, [item.key]: open }))}
+                onClick={(e) =>
+                  keepInPlace(e.currentTarget, () => setClosed((c) => ({ ...c, [item.key]: open })))
+                }
               >
                 <span className={styles.chevron} data-open={open}>
                   <Icon name="chevron-right" size={12} />

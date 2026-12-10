@@ -4,6 +4,7 @@
  * evaluator: one row per step, whatever the model.
  */
 import { useMemo, useState } from 'react';
+import { toneFill } from '@/lib/toneFill';
 import { Card, Icon, TextLink } from '@/ui';
 import {
   FAMILY_ICON,
@@ -40,7 +41,7 @@ export function KindCards({ D, onOpenSteps }: { D: LatencyData; onOpenSteps: (fa
             key={p.family}
             as="section"
             className={styles.kind}
-            style={cssVars({ '--tone': tone })}
+            style={cssVars({ '--tone': tone, '--tone-fill': toneFill(tone) })}
             aria-label={FAMILY_LABEL[p.family]}
           >
             <div className={styles.kindHead}>
@@ -91,7 +92,9 @@ export function KindCards({ D, onOpenSteps }: { D: LatencyData; onOpenSteps: (fa
                       <i
                         style={cssVars({
                           '--w': (100 * v) / max,
-                          ...(stat.bad ? { '--tone': 'var(--error)' } : {}),
+                          ...(stat.bad
+                            ? { '--tone': 'var(--error)', '--tone-fill': 'var(--error-fill)' }
+                            : {}),
                         })}
                       />
                     </span>

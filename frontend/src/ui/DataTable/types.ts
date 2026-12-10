@@ -47,6 +47,11 @@ export interface Column<R> {
   maxWidth?: number;
   /** Absorbs leftover width unless the user resized it. */
   flex?: boolean;
+  /**
+   * `false`: the column keeps its content width (declared width without the content fit) when the table is wider than
+   * its columns; the spare width goes to the other columns. Default: it takes a share in proportion to its width.
+   */
+  grow?: boolean;
   pin?: 'start' | 'end';
   /** The column keeps its declared position: not reorderable in the Columns menu, ignores the saved order. */
   lockOrder?: boolean;
@@ -112,7 +117,8 @@ export interface RowAction<R> {
   onPress: (row: R) => void;
 }
 
-export type RowStateKind = 'error' | 'warn' | 'live' | 'new';
+/** `off`: an item that is normally on is revoked, disabled or archived; the row's text steps down the ramp (§3.3). */
+export type RowStateKind = 'error' | 'warn' | 'live' | 'new' | 'off';
 
 export interface SelectionConfig<R> {
   selected: Set<Key>;
@@ -124,6 +130,11 @@ export interface SelectionConfig<R> {
   isIndeterminate?: (row: R) => boolean;
   /** Server-paged tables: "Select all N matching" banner after a page is selected. */
   selectAllMatching?: { total: number; onSelectAll: () => void; noun?: string };
+  /**
+   * A selection kept across searches, filters and pages: how many selected rows are not on screen. The count reads
+   * "5 selected (2 not shown)", and the "Select all N" banner compares N with the rows selected on screen.
+   */
+  notShown?: number;
 }
 
 export interface GroupByConfig<R> {

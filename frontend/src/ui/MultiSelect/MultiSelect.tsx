@@ -143,7 +143,10 @@ export function MultiSelect<T extends MultiSelectItem>({
       idx === -1 ? (delta > 0 ? 0 : nodes.length - 1) : (idx + delta + nodes.length) % nodes.length;
     // The checkbox inside the row takes focus, so Space toggles it.
     const target = nodes[nextIdx];
-    (target?.querySelector<HTMLElement>('input[type=checkbox]') ?? target)?.focus();
+    // no browser scroll on focus (Chrome centres the node): the row only comes into view at the nearest edge
+    const node = target?.querySelector<HTMLElement>('input[type=checkbox]') ?? target;
+    node?.focus({ preventScroll: true });
+    target?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }
 
   const renderPanel = (close: () => void) => (
@@ -162,7 +165,7 @@ export function MultiSelect<T extends MultiSelectItem>({
           // Inline: fold the list only; the surrounding popover stays open for a second Escape.
           if (inline) e.stopPropagation();
           close();
-          if (inline) triggerRef.current?.focus();
+          if (inline) triggerRef.current?.focus({ preventScroll: true });
         }
       }}
     >

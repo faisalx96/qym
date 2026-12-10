@@ -21,7 +21,7 @@
 /* A silent worker: the warning wash and edge, the same recipe as an inline notice. */
 .line[data-state='stale'] {
   border-block-end-color: color-mix(in srgb, var(--tone) var(--tint-strong), var(--border-subtle));
-  background: color-mix(in srgb, var(--tone) var(--tint-faint), var(--bg-surface));
+  background: color-mix(in srgb, var(--tone-fill, var(--tone)) var(--tint-faint), var(--bg-surface));
 }
 
 .what {
@@ -37,7 +37,7 @@
 
 @keyframes activity-beat {
   from {
-    background: color-mix(in srgb, var(--accent-secondary) var(--tint-strong), transparent);
+    background: color-mix(in srgb, var(--accent-secondary-fill) var(--tint-strong), transparent);
   }
 }
 
@@ -55,7 +55,7 @@
   max-inline-size: 100%;
   block-size: 6px;
   border-radius: var(--radius-pill);
-  background: var(--bg-active);
+  background: var(--chip-fill-strong);
   overflow: hidden;
 }
 
@@ -63,7 +63,7 @@
   display: block;
   block-size: 100%;
   border-radius: var(--radius-pill);
-  background: var(--tone);
+  background: var(--tone-fill, var(--tone));
   /* M3: a reported change morphs; there is no entrance and no idle motion. */
   transition: inline-size var(--motion-fill) var(--ease-out);
 }
@@ -159,7 +159,7 @@
 }
 
 .step[data-state='stopped'] .stepBar {
-  background: var(--warning);
+  background: var(--warning-fill);
 }
 
 .stepState {

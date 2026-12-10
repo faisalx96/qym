@@ -39,18 +39,24 @@
   color: var(--text-primary);
 }
 
+/* A two-line item (a label and its description, as in the run page's Compare menu and New dataset): its two lines fill
+   the 32px row, so the row gets block padding. Without it the rows touch and the hover fill hugs the text. */
+.item[data-described] {
+  padding-block: 6px;
+}
+
 .item[data-tone='danger'] {
   color: var(--error);
 }
 .item[data-tone='danger'][data-focused] {
-  background: color-mix(in srgb, var(--error) var(--tint-soft), transparent);
+  background: color-mix(in srgb, var(--error-fill) var(--tint-soft), transparent);
 }
 
 .item[data-tone='meta'] {
   color: var(--accent-tertiary-soft);
 }
 .item[data-tone='meta'][data-focused] {
-  background: color-mix(in srgb, var(--accent-tertiary) var(--tint-soft), transparent);
+  background: color-mix(in srgb, var(--accent-tertiary-fill) var(--tint-soft), transparent);
 }
 
 .item[data-disabled] {

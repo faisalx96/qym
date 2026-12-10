@@ -67,13 +67,13 @@
 .env[data-state='selected'] {
   border-color: var(--accent-primary);
   border-inline-start: var(--rail-width) solid var(--accent-primary);
-  background: color-mix(in srgb, var(--accent-primary) var(--tint-soft), var(--bg-elevated));
+  background: color-mix(in srgb, var(--accent-primary-fill) var(--tint-soft), var(--bg-elevated));
 }
 
 /* Tags inside the tinted selected box sit on the plain elevated fill, so their tone tint does not stack on the box tint
    (axe: success and meta text kept 4.0 to 4.2:1 on the stacked fill, 4.5:1 needed). */
 .env[data-state='selected'] [data-tone] {
-  background: color-mix(in srgb, var(--tone) var(--tint-soft), var(--bg-elevated));
+  background: color-mix(in srgb, var(--tone-fill, var(--tone)) var(--tint-soft), var(--bg-elevated));
 }
 
 .env[data-state='selected'] .envTags > span:not([data-tone]) {
@@ -179,7 +179,7 @@
 .card[aria-checked='true'] {
   border-color: var(--accent-primary);
   border-inline-start: var(--rail-width) solid var(--accent-primary);
-  background: color-mix(in srgb, var(--accent-primary) var(--tint-soft), var(--bg-surface));
+  background: color-mix(in srgb, var(--accent-primary-fill) var(--tint-soft), var(--bg-surface));
 }
 
 .card[aria-disabled='true'] {
@@ -728,7 +728,7 @@
   inline-size: 3.5rem;
   block-size: var(--badge-height);
   border-radius: var(--control-radius);
-  background: var(--bg-elevated);
+  background: var(--chip-fill);
 }
 
 .srOnly {
@@ -854,7 +854,7 @@
   max-inline-size: 100%;
   block-size: var(--control-height);
   border-radius: var(--control-radius);
-  background: var(--bg-active);
+  background: var(--chip-fill-strong);
 }
 
 .avail {

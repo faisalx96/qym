@@ -1,6 +1,7 @@
 /** Composable rule builder (AND / OR groups) over aligned items; fields are evaluated across every compared run. */
 import {
   Button,
+  Checkbox,
   IconButton,
   MultiSelect,
   ScopeChips,
@@ -23,6 +24,7 @@ import {
   type FilterGroup,
   type FilterNode,
 } from '../../lib/filters';
+import { keepItemsInPlace } from '../sectionIds';
 import styles from './FilterBuilder.module.css';
 
 const NUMBER_OPS: Array<[string, string]> = [
@@ -206,6 +208,23 @@ function Condition({
   );
 }
 
+/** What a group's head says it does, in plain words. */
+function groupHint(group: FilterGroup): string {
+  if (group.not)
+    return group.op === 'and'
+      ? 'exclude items where every rule below matches'
+      : 'exclude items where any rule below matches';
+  return group.op === 'and' ? 'every rule below must match' : 'any rule below may match';
+}
+
+/** The group with NOT set or removed (an un-negated group carries no key, so its URL stays as before). */
+function withNot(group: FilterGroup, on: boolean): FilterGroup {
+  const next = { ...group };
+  if (on) next.not = true;
+  else delete next.not;
+  return next;
+}
+
 function Group({
   node,
   path,
@@ -236,8 +255,14 @@ function Group({
             { value: 'or', label: 'OR' },
           ]}
         />
+        <Checkbox
+          isSelected={!!node.not}
+          onChange={(on) => onChange(path, (n) => withNot(n as FilterGroup, on))}
+        >
+          NOT
+        </Checkbox>
         <Text variant="sm" tone="muted">
-          {node.op === 'and' ? 'every rule below must match' : 'any rule below may match'}
+          {groupHint(node)}
         </Text>
         {path.length ? (
           <IconButton
@@ -308,7 +333,9 @@ function ChangeRow() {
   if (!f) return null;
   const candidates = columns.filter((col) => col.key !== baseline.key);
   const set = (patch: Partial<NonNullable<typeof f>>) =>
-    c.setView({ filters: { ...c.view.filters, baseline: { ...f, baselineKey: baseline.key, ...patch } } });
+    keepItemsInPlace(() =>
+      c.setView({ filters: { ...c.view.filters, baseline: { ...f, baselineKey: baseline.key, ...patch } } }),
+    );
   return (
     <div
       className={styles.cond}
@@ -351,7 +378,7 @@ function ChangeRow() {
         label="Delete change rule"
         icon="trash"
         tone="danger"
-        onPress={() => c.setView({ filters: { ...c.view.filters, baseline: null } })}
+        onPress={() => keepItemsInPlace(() => c.setView({ filters: { ...c.view.filters, baseline: null } }))}
       />
     </div>
   );
@@ -362,22 +389,25 @@ export function FilterBuilder({ onClose }: { onClose?: () => void }) {
   // The placeholder condition becomes the page's baseline filter in one update (two updates would overwrite each other).
   const pickChange = (path: number[]) => {
     const first = columns.find((col) => col.key !== baseline.key);
-    c.setView({
-      filters: {
-        ...c.view.filters,
-        rules: replaceAt(c.view.filters.rules, path, () => null),
-        baseline:
-          c.view.filters.baseline ??
-          (first ? { metric, columnKey: first.key, baselineKey: baseline.key, kind: 'improved' } : null),
-      },
-    });
+    // Every section above Items follows these rules (D13-A): hold the Items toolbar while their heights change.
+    keepItemsInPlace(() =>
+      c.setView({
+        filters: {
+          ...c.view.filters,
+          rules: replaceAt(c.view.filters.rules, path, () => null),
+          baseline:
+            c.view.filters.baseline ??
+            (first ? { metric, columnKey: first.key, baselineKey: baseline.key, kind: 'improved' } : null),
+        },
+      }),
+    );
   };
   const scope = useScope();
   const map = new Map(defs.map((d) => [d.id, d]));
   const rules = c.view.filters.rules;
   const count = filterRuleCountRaw(rules, (x) => conditionHasValue(x) && map.has(x.field));
   const onChange = (path: number[], fn: (n: FilterNode) => FilterNode | null) =>
-    c.setView({ filters: { ...c.view.filters, rules: replaceAt(rules, path, fn) } });
+    keepItemsInPlace(() => c.setView({ filters: { ...c.view.filters, rules: replaceAt(rules, path, fn) } }));
   return (
     // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Escape closes the inline panel
     <section
@@ -404,7 +434,7 @@ export function FilterBuilder({ onClose }: { onClose?: () => void }) {
               chips={scope.chips.map((chip) => ({
                 key: chip.key,
                 label: chip.label,
-                onClear: () => scope.clearChip(chip),
+                onClear: () => keepItemsInPlace(() => scope.clearChip(chip)),
               }))}
               maxChips={20}
             />

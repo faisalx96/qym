@@ -317,7 +317,7 @@
 
 .progressFill {
   height: 100%;
-  background: var(--accent-primary);
+  background: var(--accent-solid);
   transition: width 150ms linear;
 }
 

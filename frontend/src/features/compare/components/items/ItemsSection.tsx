@@ -57,7 +57,7 @@ export function ItemsSection() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       setPanel(false);
-      document.querySelector<HTMLElement>('[data-part=items-filters-btn]')?.focus();
+      document.querySelector<HTMLElement>('[data-part=items-filters-btn]')?.focus({ preventScroll: true });
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
@@ -86,7 +86,9 @@ export function ItemsSection() {
         <FilterBuilder
           onClose={() => {
             setPanel(false);
-            document.querySelector<HTMLElement>('[data-part=items-filters-btn]')?.focus();
+            document
+              .querySelector<HTMLElement>('[data-part=items-filters-btn]')
+              ?.focus({ preventScroll: true });
           }}
         />
       ) : null}

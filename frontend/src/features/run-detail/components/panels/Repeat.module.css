@@ -81,11 +81,11 @@
 }
 
 .metricCell[data-extreme='best'] {
-  background: color-mix(in srgb, var(--success) var(--tint-soft), transparent);
+  background: color-mix(in srgb, var(--success-fill) var(--tint-soft), transparent);
 }
 
 .metricCell[data-extreme='worst'] {
-  background: color-mix(in srgb, var(--error) var(--tint-soft), transparent);
+  background: color-mix(in srgb, var(--error-fill) var(--tint-soft), transparent);
 }
 
 /* The word for a screen reader only. */

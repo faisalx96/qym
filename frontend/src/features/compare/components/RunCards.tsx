@@ -104,7 +104,7 @@ export function runGridLayout(count: number) {
 
 export function RunCards() {
   const { model, c, baseline, cohorts, order } = useCompare();
-  const payloads = new Map((c.query.data?.runs ?? []).map((p) => [p.run.file_path || p.run.run_id, p]));
+  const payloads = new Map((c.data?.runs ?? []).map((p) => [p.run.file_path || p.run.run_id, p]));
   const cards = displayBases(model, order)
     .map((base) => {
       const idx = model.runs.findIndex((r) => r.base === base);
@@ -182,7 +182,7 @@ export function RunCards() {
             onRemove={() => remove(card.base, at)}
             registerRemove={(el) => {
               if (el && takeFocusNext(card.base)) {
-                el.focus();
+                el.focus({ preventScroll: true });
               }
             }}
           />
@@ -437,7 +437,7 @@ function RunCard({
 /** "What differs between the runs": the settings (git, config, versioning, datasets) that are not the same on every run. In the Runs head, so the cards keep their height. */
 export function RunsDiff() {
   const { model, c, order } = useCompare();
-  const payloads = new Map((c.query.data?.runs ?? []).map((p) => [p.run.file_path || p.run.run_id, p]));
+  const payloads = new Map((c.data?.runs ?? []).map((p) => [p.run.file_path || p.run.run_id, p]));
   const cards = displayBases(model, order)
     .map((base) => {
       const idx = model.runs.findIndex((r) => r.base === base);

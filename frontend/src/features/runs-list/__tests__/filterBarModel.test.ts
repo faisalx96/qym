@@ -34,6 +34,13 @@ describe('inlineFacets', () => {
     expect(triggerWidth('x'.repeat(60))).toBe(168);
     expect(inlineFacets(761, facets, text, true)).toEqual(['tasks', 'datasets', 'models', 'statuses']);
   });
+  it('keeps a facet with a selection inline: an unselected one overflows instead', () => {
+    const facets = ALL.filter((id) => !id.startsWith('v.'));
+    const text = (id: string) => (id === 'owners' ? 'User · someone@example.com' : 'X');
+    expect(inlineFacets(560, facets, text, true)).toEqual(['tasks', 'models', 'statuses']);
+    expect(inlineFacets(560, facets, text, true, ['owners'])).toEqual(['models', 'statuses', 'owners']);
+    expect(inlineFacets(1200, ALL, undefined, true, ['owners'])).toHaveLength(6);
+  });
   it('never goes below Status, Model, Task and treats an unmeasured bar as wide', () => {
     expect(inlineFacets(200, ALL)).toEqual(['tasks', 'models', 'statuses']);
     expect(inlineFacets(0, ALL)).toHaveLength(6);

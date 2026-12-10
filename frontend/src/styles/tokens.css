@@ -296,6 +296,9 @@
   --accent-primary-hover: #00e6b8;
   /* Accent text that sits on an accent wash (selected segment, active filter, accent button). Dark: the accent itself. */
   --accent-ink: var(--accent-primary);
+  --accent-solid: var(--accent-primary); /* a solid accent fill: primary button, checked box, switch, progress */
+  --accent-solid-hover: var(--accent-primary-hover);
+  --accent-on-solid: var(--bg-void); /* text and glyphs on --accent-solid */
   /* Text printed on a solid score or series fill (ScoreBar labels). */
   --text-on-fill: var(--bg-void);
   --error-hover: #dc2626;
@@ -342,6 +345,9 @@
    chart palette (legacy compare COLORS); rail/card/motion tokens feed Card and the chart kit. */
 :root {
   --tint-faint: 6%; /* row/section wash (danger and live only) */
+  --ring-stroke: 4; /* the run metric ring's line */
+  --accent-wash: var(--tint-soft); /* the accent button's tint at rest */
+  --accent-wash-hover: var(--tint-strong);
   --tint-soft: 12%; /* Badge, Tag, Chip selected, score pill, icon tile fill */
   --tint-strong: 20%; /* hover/pressed on a tinted fill, selected pill */
   /* cv5 H2 (owner 2026-11-13: "a teeny tiny bit less bold ... smaller ... less bright"): the row action tile one small
@@ -364,6 +370,18 @@
   --role-admin: #e0bc4a; /* admin role tag (Q16 B) */
   --stripe-step: 2%; /* page list stripe: --text-primary mixed into the row base (resolution 14, owner tunes) */
   --stripe-step-report: 1%; /* report-table stripe: half the page stripe */
+  /* Nesting fills. Dark: a nested layer is a step lighter than its parent, as it always was. Light overrides them so
+     each nested layer is brighter than its parent too: a white table on the page, white wells on a tinted drawer. */
+  --table-bg: var(--bg-base); /* a DataTable card and its rows */
+  --table-head-bg: var(--bg-elevated); /* a DataTable header */
+  --pane-bg: var(--bg-surface); /* the item drawer ground */
+  --well-bg: var(--bg-elevated); /* a drawer block (Input, Expected, Output, Metrics) */
+  --well-tile-bg: color-mix(in srgb, var(--text-primary) 4%, transparent); /* a tile inside a block (one pass) */
+  --well-edge: transparent; /* the outline of a block or tile */
+  --well-head-bg: var(--bg-active); /* the metric table title line */
+  --well-thead-bg: var(--chip-fill-strong); /* a table head inside a block */
+  --well-row-bg: color-mix(in srgb, var(--text-primary) 2%, transparent); /* a table row inside a block */
+  --well-row-zebra: color-mix(in srgb, var(--text-primary) 5%, transparent); /* its zebra row */
   --error-text: color-mix(in srgb, var(--error) 75%, var(--text-primary)); /* 5.15:1 on a 12% error tint */
 
   --chart-6: #a3e635;
@@ -381,6 +399,9 @@
   --inset-bg: var(--bg-elevated); /* an inset card inside a ReportSection body */
   --inset-edge: transparent; /* its outline: none in dark (owner decision H6); a hairline in light */
   --stat-bg: var(--bg-elevated); /* a small number box (label over value) inside a card */
+  --chip-fill: var(--bg-elevated); /* a small neutral chip, tag, pill, track or placeholder bone inside a card */
+  --chip-fill-strong: var(--bg-active); /* a count badge, a meter track or a bone that must stand out a little more than a chip */
+  --switch-thumb: var(--bg-active); /* the knob of a two-state switch (the theme toggle) */
   /* Fill hues: the score and chart colours for marks only (bars, dots, lines, keys), never for text. In dark they are
      the hues themselves; the light theme makes them brighter, because a mark needs 3:1 where text needs 4.5:1. */
   --score-1-fill: var(--score-1);
@@ -388,6 +409,11 @@
   --score-3-fill: var(--score-3);
   --score-4-fill: var(--score-4);
   --score-5-fill: var(--score-5);
+  --accent-primary-fill: var(--accent-primary); /* the brand teal as a chart mark (the 100% bucket) */
+  --metric-error-fill: var(--metric-error); /* the errored-items bar of a pass/fail chart */
+  --success-fill: var(--success); /* a status mark: bar segment, dot, strip (text keeps --success) */
+  --warning-fill: var(--warning);
+  --error-fill: var(--error);
   --chart-1-fill: var(--chart-1);
   --chart-2-fill: var(--chart-2);
   --chart-3-fill: var(--chart-3);
@@ -396,6 +422,10 @@
   --chart-6-fill: var(--chart-6);
   --chart-7-fill: var(--chart-7);
   --chart-8-fill: var(--chart-8);
+  --accent-secondary-fill: var(--accent-secondary);
+  --accent-tertiary-fill: var(--accent-tertiary);
+  --info-fill: var(--accent-secondary-fill);
+  --role-admin-fill: var(--role-admin);
   --identicon-filter: none; /* the light theme darkens the per-seed hsl() marks so pale hues (yellow, lime) hold on white */
   --dot-opacity: 0.7; /* scatter dots: translucent so overlaps show; the light theme raises it so the hue stays bright on white */
   --shadow-card-hover: 0 2px 12px rgba(0, 0, 0, 0.28);
@@ -458,93 +488,130 @@
 :root[data-theme='light'] {
   color-scheme: light;
 
-  --bg-void: #eef0f4;
-  --bg-base: #f5f6f9;
-  --bg-surface: #ffffff;
-  --bg-elevated: #e7e9ef;
-  --bg-hover: #dee1e8;
-  --bg-active: #d5d9e2;
+  /* Layers brighten inward: page (base) < card (surface) < the inner card, well or table inside it (elevated, white). */
+  --bg-void: #eaecf1;
+  --bg-base: #f1f3f7;
+  --bg-surface: #f9fafc;
+  --bg-elevated: #ffffff;
+  --bg-hover: #eceef3;
+  --bg-active: #e3e6ec;
 
   /* Controls (cv5 depth by fill) on paper: a well is a soft fill with an edge that reads, a neutral button one fill
      step up with a white top highlight and a faint shade under it (the dark recipe's light-on-top, inverted grounds). */
   --control-edge: color-mix(in srgb, var(--text-primary) 12%, transparent);
   --control-edge-hover: color-mix(in srgb, var(--text-primary) 22%, transparent);
-  --button-fill: #e4e7ed;
-  --button-fill-hover: #dadee6;
-  --button-fill-pressed: #d2d6df;
+  --button-fill: #eceef2;
+  --button-fill-hover: #e5e8ed;
+  --button-fill-pressed: #dfe2e8;
   --button-highlight: rgba(255, 255, 255, 0.85);
   --button-lowlight: rgba(24, 24, 40, 0.12);
-  --button-text: #363646; /* 9.6:1 on --button-fill, 8.4:1 on --bg-active */
-  --role-admin: #8a6500; /* 5.3:1 on --bg-surface, 4.5:1 on its own 12% wash */
+  --button-text: #363646; /* 10.6:1 on --button-fill, 9.6:1 on --bg-active */
+  --role-admin: #bc9819; /* the dark-theme gold, darkened by the light hue rule */
 
   /* An inset card is near-white with a hairline: a grey fill under charts and figures read heavy on paper. */
-  --inset-bg: #fafbfc;
+  --inset-bg: #ffffff;
   --inset-edge: var(--border-subtle);
   /* A number box inside a card: a soft wash, lighter than a chip, so a row of them does not read as grey blocks. */
-  --stat-bg: #f0f2f5;
+  --stat-bg: #ffffff;
+  --chip-fill: #ebedf1; /* a small chip still reads as a chip on the white inner card */
+  --chip-fill-strong: #e6e8ed; /* tracks and counts: visible on white without the old #d5d9e2 slab */
+  --switch-thumb: #ffffff;
 
-  /* Mark fills: the brightest hue at each role that still keeps about 3:1 on white (the text hues above stay at 4.5:1). */
+  /* Mark fills: the dark theme's own colour, unchanged, so a bar, dot, tint or primary button looks the same in both
+     themes. */
   --score-1-fill: #ef4444;
-  --score-2-fill: #ea580c;
-  --score-3-fill: #ca8a04;
-  --score-4-fill: #16a34a;
-  --score-5-fill: #047857;
-  --chart-1-fill: #0b8ee0;
-  --chart-2-fill: #ec4899;
-  --chart-3-fill: #ea580c;
-  --chart-4-fill: #d97706;
-  --chart-5-fill: #6366f1;
-  --chart-6-fill: #65a30d;
-  --chart-7-fill: #0891b2;
-  --chart-8-fill: #64748b;
+  --score-2-fill: #f97316;
+  --score-3-fill: #facc15;
+  --score-4-fill: #4ade80;
+  --score-5-fill: #10b981;
+  --accent-primary-fill: #00d4aa; /* the 100% bucket and the primary button: the dark-theme mint */
+  --metric-error-fill: #eab308;
+  --success-fill: #10b981;
+  --warning-fill: #f59e0b;
+  --error-fill: #ef4444;
+  --chart-1-fill: #38bdf8;
+  --chart-2-fill: #f472b6;
+  --chart-3-fill: #fb923c;
+  --chart-4-fill: #fbbf24;
+  --chart-5-fill: #818cf8;
+  --chart-6-fill: #a3e635;
+  --chart-7-fill: #22d3ee;
+  --chart-8-fill: #9aa3af;
+  --accent-secondary-fill: #00a8ff;
+  --accent-tertiary-fill: #a855f7;
+  --role-admin-fill: #e0bc4a;
   --dot-opacity: 0.95;
   --identicon-filter: brightness(0.86) saturate(1.15);
 
   --text-primary: #1b1b26; /* 17.1:1 on --bg-surface */
   --text-secondary: #474759; /* 9.1:1 */
-  --text-muted: #5c5c70; /* 6.5:1 on --bg-surface, 5.6:1 on --bg-hover */
+  --text-muted: #5c5c70; /* 6.5:1 on --bg-surface, 5.8:1 on --bg-hover */
   --text-dim: #9a9aad; /* 2.8:1, decorative only */
 
-  --accent-primary: #007663; /* 5.6:1; 4.7:1 on its own 12% wash */
-  --accent-secondary: #0369a1;
-  --accent-tertiary: #8b3fd9;
-  --accent-tertiary-soft: #7e22ce;
+  /* One rule for every light hue (round 7): text paints the dark-theme hue made 7% darker in OKLCH lightness, then
+     darker again until its contrast on white is 0.5 higher (hue and chroma kept). Contrast is 2.4:1 to 5.3:1, a choice for colour over WCAG AA; the labels
+     these hues colour always have a neutral word or icon beside them. */
+  --accent-primary: #05ad8b;
+  --accent-secondary: #058cd6;
+  --accent-tertiary: #943de0;
+  --accent-tertiary-soft: #a468de;
 
-  --success: #047857;
+  --success: #069a6b;
   --success-dim: #d1fae5;
-  --warning: #b45309;
+  --warning: #cc8209;
   --warning-dim: #fef3c7;
-  --metric-error: #a16207;
-  --error: #dc2626;
+  --metric-error: #c09202;
+  --error: #d5262f;
   --error-dim: #fee2e2;
 
-  --score-1: #dc2626;
-  --score-2: #c2410c;
-  --score-3: #9a6b00;
-  --score-4: #16803c;
-  --score-5: #036b4e;
+  --score-1: var(--error);
+  --score-2: #d45e02;
+  --score-3: #cba406;
+  --score-4: #0ab75e;
+  --score-5: var(--success); /* a 90% score and a pass read as one green, as they do in dark */
 
-  --chart-1: #0272b8;
-  --chart-2: #c0267a;
-  --chart-3: #c2410c;
-  --chart-4: #9a6b00;
-  --chart-5: #4f46e5;
-  --chart-6: #4d7c0f;
-  --chart-7: #0e7490;
-  --chart-8: #475569;
+  --chart-1: #079cd3;
+  --chart-2: #d5569b;
+  --chart-3: #da730a;
+  --chart-4: #ce9a06;
+  --chart-5: #6a73dc;
+  --chart-6: #80ba08;
+  --chart-7: #08adc3;
+  --chart-8: #5b636e;
 
   --border-subtle: #e2e4eb;
   --border-default: #d0d3dd;
   --border-strong: #b3b7c6;
 
-  --accent-primary-hover: #00634f;
-  --accent-ink: #005a4a; /* 5.2:1 on a 20% accent wash over --bg-elevated, 4.9:1 over --bg-hover */
-  --text-on-fill: #ffffff; /* 4.7:1 or more on every light --score-N */
-  --error-hover: #b91c1c;
-  --focus-ring: 0 0 0 2px rgba(0, 118, 99, 0.2);
+  --accent-primary-hover: #049d7e; /* a link or accent button darkens on hover, keeping the mint saturated */
+  --accent-ink: #049d7e; /* accent-button and selected-segment text: one step deeper than the mint on its wash */
+  /* The primary button, a checked box and a switch: the dark-theme mint with near-black ink, as in dark. A deep teal
+     fill with white text read as a muted, different green. */
+  --accent-solid: var(--accent-primary-fill);
+  --accent-solid-hover: #00e6b8; /* the dark-theme hover: brighter, never a duller deeper mint */
+  --accent-on-solid: #101018;
+  --text-on-fill: #101018; /* near-black on every light --score-N, as in dark */
+  --error-hover: #9a0016;
+  --error-text: var(--error); /* a clean red, not the dark-theme mix towards the ink */
+  --accent-wash: 20%; /* the accent button needs more mint than a tag to read as a button on white */
+  --accent-wash-hover: 32%;
+  --ring-stroke: 6; /* a thin ring on white reads lighter than its bold number: a thicker line keeps one colour */
+  --table-bg: var(--bg-elevated);
+  --table-head-bg: var(--bg-base);
+  --pane-bg: var(--bg-base);
+  --well-bg: var(--bg-surface);
+  --well-tile-bg: var(--bg-elevated);
+  --well-edge: var(--border-subtle);
+  --well-head-bg: var(--bg-base);
+  --well-thead-bg: var(--bg-base);
+  --well-row-bg: transparent;
+  --well-row-zebra: color-mix(in srgb, var(--text-primary) 1.5%, transparent);
+  --stripe-step: 1.2%;
+  --tint-soft: 14%; /* a little more colour in every tag, pill and chip on paper */
+  --focus-ring: 0 0 0 2px rgba(0, 212, 170, 0.35);
   --shadow-popover: 0 12px 28px rgba(24, 24, 40, 0.14);
   --shadow-dialog: 0 20px 60px rgba(24, 24, 40, 0.22);
-  --bg-selected: rgba(0, 118, 99, 0.08);
+  --bg-selected: rgba(0, 212, 170, 0.12);
 
   --shadow-card-hover: 0 2px 12px rgba(24, 24, 40, 0.08);
   --pin-shade: rgba(24, 24, 40, 0.12);
@@ -557,8 +624,8 @@
   --scrollbar-thumb-from: rgba(150, 150, 170, 0.75);
   --scrollbar-thumb-to: rgba(120, 120, 140, 0.85);
   --scrollbar-thumb-edge: rgba(255, 255, 255, 0.85);
-  --scrollbar-thumb-hover-from: rgba(0, 118, 99, 0.75);
-  --scrollbar-thumb-hover-to: rgba(3, 105, 161, 0.75);
+  --scrollbar-thumb-hover-from: rgba(0, 212, 170, 0.8);
+  --scrollbar-thumb-hover-to: rgba(0, 168, 255, 0.75);
   --scrollbar-color: rgba(110, 110, 135, 0.5);
 
   --docs-body: #2a2a38;

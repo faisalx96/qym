@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Card, Skeleton, Stepper } from '@/ui';
+import { keepInPlace } from '@/lib/keepInPlace';
 import { plural } from '../../lib/format';
 import { EntryBlock } from '../entry/EntryBlock';
 import { StartFrom } from '../entry/StartFrom';
@@ -121,8 +122,10 @@ export function LaunchWizard({
   }, [step, stepList]);
 
   // A step change: the heading takes focus, and the view does not scroll (C171) unless the rail is above the view,
-  // where it jumps (no glide) so the new step reads from its top. The stage keeps the previous step's height for a
-  // moment, so a shorter step cannot clamp the scroll to 0.
+  // where it jumps (no glide) so the new step reads from its top. That holds on the first step too: the shell keeps
+  // the scroll on a query-only navigation, so Customize pressed far down the start view mounts the wizard scrolled
+  // past its rail. The stage keeps the previous step's height for a moment, so a shorter step cannot clamp the scroll.
+  // An edit in the stage holds the edited control in place while a problem callout or notice above it comes or goes.
   const stage = useRef<HTMLDivElement>(null);
   const lastHeight = useRef(0);
   const held = useRef(false);
@@ -147,18 +150,13 @@ export function LaunchWizard({
         held.current = false;
       }, 50);
     }
-    const wasFirst = firstStep.current;
     firstStep.current = false;
-    // The shell scrolls its content area to the top on every pushed location, after this effect.
-    // Read the offset now and put it back in a microtask, then glide to the rail from where the
-    // user was (no flash to the top first).
-    const scroller = scrollParent(rail.current);
-    const before = scroller?.scrollTop ?? 0;
+    // In a microtask: after the shell's own scroll handling of the navigation (a new pathname resets to the top).
     queueMicrotask(() => {
-      if (scroller && !wasFirst) scroller.scrollTop = before;
+      const scroller = scrollParent(rail.current);
       const top = rail.current?.getBoundingClientRect().top ?? 0;
       const viewTop = scroller?.getBoundingClientRect().top ?? 0;
-      if (!wasFirst && top < viewTop) rail.current?.scrollIntoView({ block: 'start', behavior: 'auto' });
+      if (scroller && top < viewTop) rail.current?.scrollIntoView({ block: 'start', behavior: 'auto' });
     });
     heading.current?.focus({ preventScroll: true });
     return () => {
@@ -314,7 +312,15 @@ export function LaunchWizard({
           {announce}
           {review.items.length ? `, ${plural(review.items.length, 'problem')} to fix` : ''}
         </div>
-        <div ref={stage}>{body}</div>
+        <div
+          ref={stage}
+          onChangeCapture={(e) => {
+            // Change events of popovers bubble here through their portal: only a control in the stage is held.
+            if (e.target instanceof Element && stage.current?.contains(e.target)) keepInPlace(e.target);
+          }}
+        >
+          {body}
+        </div>
         <StepsBar
           steps={stepList}
           step={step}

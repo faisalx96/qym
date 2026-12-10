@@ -868,6 +868,45 @@ def test_live_rebuild_does_not_wait_for_a_held_summary_row_on_postgres(database)
     assert projected(database)["total_items"] == 2
 
 
+def test_new_live_run_is_listed_while_ingest_holds_its_partition_row(database):
+    """A new live run is in the runs list before the worker wins its partition.
+
+    Every ingest write locks the run's ``dashboard_partition_state`` row until
+    it commits, and the worker takes that row with ``SKIP LOCKED``. With
+    overlapping ingest batches the row of a busy repeat run was never free, so
+    the run had no dimension row (absent from the Runs view and the dashboard,
+    present in the admin live list) until its writes paused after pass 1.
+    """
+    if database.dialect.name != "postgresql":
+        pytest.skip("Requires independent transactions and row locks")
+    from qym_platform.api.dashboard import _base_conditions, _query
+
+    with Session(database) as db:
+        run(db, samples=3, run_config={"samples": 3})
+        db.commit()
+    worker = service.DashboardSummaryWorker(sessionmaker(database, autoflush=False))
+    ingest = Session(database)
+    try:
+        item(ingest, "a")
+        ingest.flush()  # the outbox upsert now holds the partition row
+        for _ in range(3):
+            worker.tick()
+        with Session(database) as db:
+            assert db.get(Partition, "r").last_applied_version == 0
+            assert db.get(Dimension, "r") is not None, "run has no dimension row"
+            listed = db.scalars(
+                _query(Dimension.run_key).where(*_base_conditions({"id": "p"}))
+            ).all()
+            assert listed == ["r"]
+            assert db.get(Summary, "r").projection_revision == 0  # "pending"
+        ingest.commit()
+    finally:
+        ingest.close()
+    worker.tick()
+    assert projected(database)["total_items"] == 1
+    assert_legacy_parity(database)
+
+
 def test_projected_median_matches_python_median(database):
     import random
     import statistics

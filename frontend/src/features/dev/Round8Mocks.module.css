@@ -141,7 +141,6 @@
     justify-content: center;
     padding-inline: 0;
   }
-
 }
 
 /* ── page frame ── */
@@ -402,7 +401,7 @@
 }
 
 .removeBtn:hover {
-  background: color-mix(in srgb, var(--error) 14%, transparent);
+  background: color-mix(in srgb, var(--error-fill) 14%, transparent);
   color: var(--error-text);
 }
 
@@ -698,7 +697,6 @@
   padding: var(--space-md);
   background: var(--bg-surface);
 }
-
 
 .statLabel {
   font-size: var(--font-sm);
@@ -1111,7 +1109,7 @@
   min-inline-size: 16px;
   block-size: 16px;
   border-radius: 8px;
-  background: var(--accent-primary);
+  background: var(--accent-solid);
   font-family: var(--font-mono);
   font-size: var(--font-sm);
   font-weight: 650;
@@ -1231,7 +1229,7 @@
   justify-content: center;
   gap: var(--space-xs);
   border: 1px solid var(--error);
-  background: color-mix(in srgb, var(--error) 14%, transparent);
+  background: color-mix(in srgb, var(--error-fill) 14%, transparent);
   color: var(--error-text);
 }
 
@@ -1337,7 +1335,7 @@
 
 .block2[data-kind='expected'] {
   border-inline-start-color: var(--success);
-  background: color-mix(in srgb, var(--success) 14%, var(--bg-surface));
+  background: color-mix(in srgb, var(--success-fill) 14%, var(--bg-surface));
 }
 
 .block2 p {
@@ -1476,7 +1474,7 @@
 .bestTag {
   padding: 0 var(--space-sm);
   border-radius: var(--control-radius);
-  background: color-mix(in srgb, var(--error) 14%, transparent);
+  background: color-mix(in srgb, var(--error-fill) 14%, transparent);
   font-size: var(--font-sm);
   font-weight: 650;
   line-height: 20px;
@@ -1485,7 +1483,7 @@
 
 .passTag[data-pass],
 .bestTag {
-  background: color-mix(in srgb, var(--success) 14%, transparent);
+  background: color-mix(in srgb, var(--success-fill) 14%, transparent);
   color: var(--success);
 }
 
@@ -1524,7 +1522,7 @@
 
 .metricRow[data-open] {
   border-color: color-mix(in srgb, var(--accent-primary) 50%, transparent);
-  background: color-mix(in srgb, var(--accent-primary) 10%, var(--bg-surface));
+  background: color-mix(in srgb, var(--accent-primary-fill) 10%, var(--bg-surface));
 }
 
 .metricName {
@@ -1782,7 +1780,7 @@
 }
 
 .sweepDelta span[data-tone='bad'] {
-  background: color-mix(in srgb, var(--error) 14%, transparent);
+  background: color-mix(in srgb, var(--error-fill) 14%, transparent);
   color: var(--error-text);
 }
 
@@ -1934,12 +1932,12 @@
 }
 
 .move[data-tone='up'] {
-  background: color-mix(in srgb, var(--success) 14%, transparent);
+  background: color-mix(in srgb, var(--success-fill) 14%, transparent);
   color: var(--success);
 }
 
 .move[data-tone='down'] {
-  background: color-mix(in srgb, var(--error) 14%, transparent);
+  background: color-mix(in srgb, var(--error-fill) 14%, transparent);
   color: var(--error-text);
 }
 

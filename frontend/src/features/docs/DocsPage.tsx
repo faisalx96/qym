@@ -61,9 +61,16 @@ export function DocsPage() {
     }
     if (!window.location.hash) h1.current?.focus({ preventScroll: true });
   }, [ref.key]);
-  // Keep the current page visible in the sticky nav rail.
+  // Keep the current page visible in the sticky nav rail. Only the rail scrolls: scrollIntoView would also scroll the
+  // shell scroller when the rail runs past the visible area, moving the new page off its top.
   useEffect(() => {
-    navRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
+    const link = navRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
+    const rail = navRef.current?.parentElement;
+    if (!link || !rail || rail.scrollHeight <= rail.clientHeight) return;
+    const box = rail.getBoundingClientRect();
+    const at = link.getBoundingClientRect();
+    if (at.top < box.top) rail.scrollTop += at.top - box.top;
+    else if (at.bottom > box.bottom) rail.scrollTop += at.bottom - box.bottom;
   }, [ref.key]);
 
   const headings: DocsHeading[] = payload ? payload.headings : [];

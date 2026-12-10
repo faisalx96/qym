@@ -41,6 +41,8 @@ export interface RunTableProps {
   toolbar?: ReactNode;
   /** Live table: pulsing status + progress; recent: status badge + items. */
   variant: 'live' | 'recent';
+  /** The rows are the previous page or filter's while the new one loads (a bar over the table, not a skeleton). */
+  refreshing?: boolean;
 }
 
 export function RunTable({
@@ -52,6 +54,7 @@ export function RunTable({
   variant,
   pagination,
   toolbar,
+  refreshing,
   'aria-label': label,
 }: RunTableProps) {
   const columns = useMemo<Column<AdminRunSummary>[]>(
@@ -122,6 +125,7 @@ export function RunTable({
       columns={columns}
       rows={runs}
       rowKey={(r) => r.run_id}
+      refreshing={refreshing}
       storageKey={storageKey}
       density="comfortable"
       densityLocked

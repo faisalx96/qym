@@ -8,6 +8,23 @@ import { ProjectSwitcher, ProjectSwitcherSkeleton } from './ProjectSwitcher';
 import type { RouteContext } from './nav';
 import styles from './Breadcrumbs.module.css';
 
+/** The dataset page's tabs below its main page (Items), by their `tab=` value; `versions` is the legacy Lineage. */
+const DATASET_TAB_LABELS = new Map([
+  ['runs', 'Runs'],
+  ['lineage', 'Lineage'],
+  ['versions', 'Lineage'],
+  ['access', 'Access'],
+  ['settings', 'Settings'],
+]);
+
+/** The factory page's tabs below its main page (Rules), by their `tab=` value. */
+const FACTORY_TAB_LABELS = new Map([
+  ['categories', 'Categories'],
+  ['generation', 'Generation'],
+  ['access', 'Access'],
+  ['settings', 'Settings'],
+]);
+
 export interface BreadcrumbsProps {
   route: RouteContext;
   project: Project | null;
@@ -16,7 +33,7 @@ export interface BreadcrumbsProps {
 }
 
 /**
- * "<project switcher> / Page" or "Runs / <run id>" or "Experiments / Queue";
+ * "<project switcher> / Page" or "Runs / <run id>" or "Datasets / <dataset> / Lineage";
  * the current item carries aria-current="page".
  */
 export function Breadcrumbs({ route, project, projectPending }: BreadcrumbsProps) {
@@ -90,10 +107,39 @@ export function Breadcrumbs({ route, project, projectPending }: BreadcrumbsProps
         { label: 'Deleted datasets' },
       );
     } else if (route.page === 'datasets' && /\/datasets\/[^/]+/.test(pathname)) {
+      // Every page below a dataset (an item, a tab other than Items, the version comparison) links back to the
+      // dataset's main page, at the version in view; on the main page itself the dataset is the last crumb.
+      const datasetPath = pathname.replace(/\/compare$/, '');
       const item = params.get('item');
+      const sub =
+        pathname !== datasetPath
+          ? 'Compare versions'
+          : item
+            ? itemLabel || item
+            : DATASET_TAB_LABELS.get(params.get('tab') ?? '');
+      const version = params.get('v');
       crumbs.push({ label: 'Datasets', to: projectPath(projectSlug, 'datasets') });
-      if (item) crumbs.push({ label: pageLabel || 'Dataset', to: pathname }, { label: itemLabel || item });
-      else crumbs.push({ label: pageLabel || 'Dataset' });
+      if (sub) {
+        crumbs.push(
+          {
+            label: pageLabel || 'Dataset',
+            to: version ? `${datasetPath}?${new URLSearchParams({ tab: 'items', v: version })}` : datasetPath,
+          },
+          { label: sub },
+        );
+      } else crumbs.push({ label: pageLabel || 'Dataset' });
+    } else if (route.page === 'factory' && /\/factory\/[^/]+/.test(pathname)) {
+      // A factory's page sits under the Factory list; a tab other than Rules links back to its main page.
+      const tab = FACTORY_TAB_LABELS.get(params.get('tab') ?? '');
+      const factory = pageLabel || 'Dataset';
+      crumbs.push({ label: 'Factory', to: projectPath(projectSlug, 'factory') });
+      if (tab) crumbs.push({ label: factory, to: pathname }, { label: tab });
+      else crumbs.push({ label: factory });
+    } else if (route.page === 'bookmarks' && /\/bookmarks\/[^/]+/.test(pathname)) {
+      crumbs.push(
+        { label: 'Bookmarks', to: projectPath(projectSlug, 'bookmarks') },
+        { label: pageLabel || 'Group' },
+      );
     } else {
       crumbs.push({ label: route.label });
     }

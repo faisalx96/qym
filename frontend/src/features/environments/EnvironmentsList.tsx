@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { useTestEnvironment } from '@/api/evalEnvironments';
 import { errorMessage, useEvalEnvironments, type EvalEnvironment } from '@/api/evalCommon';
 import { EnvironmentsTableSkeleton } from '@/features/shell/skeletons/pages';
-import { DataTable, EmptyState, ErrorState, Icon, Tag, useToast, type Column, type RowAction } from '@/ui';
+import { DataTable, EmptyState, ErrorState, Icon, OnOffFlag, Tag, useToast, type Column, type RowAction } from '@/ui';
 import { titleCase } from '@/features/experiments/lib/format';
 import { DefaultPresetTag, HealthCell, SchemaCell, SlotsStatusTag } from './cells';
 import styles from './EnvironmentsTable.module.css';
@@ -85,7 +85,6 @@ export function EnvironmentsList({
             <Link className={styles.nameLink} to={rowHref(env)} data-part="env-row-link" data-link="name">
               {env.name}
             </Link>
-            {env.is_active ? null : <Tag tone="warning">Disabled</Tag>}
           </span>
           {env.description ? (
             <span className={styles.meta} title={env.description}>
@@ -94,6 +93,15 @@ export function EnvironmentsList({
           ) : null}
         </div>
       ),
+    },
+    {
+      // on/off state (§3.3): Active or Disabled at one x on every row; a disabled row also reads quieter
+      id: 'status',
+      header: 'Status',
+      type: 'status',
+      width: 110,
+      priority: 1,
+      cell: (env) => <OnOffFlag on={env.is_active} off="disabled" />,
     },
     {
       id: 'url',
@@ -175,6 +183,7 @@ export function EnvironmentsList({
         columns={columns}
         rows={envs}
         rowKey={(env) => env.id}
+        rowState={(env) => (env.is_active ? undefined : 'off')}
         rowHref={rowHref}
         rowProps={() => ({ 'data-part': 'env-row' })}
         minWidth={980}

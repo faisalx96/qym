@@ -44,7 +44,7 @@
 
 .side[data-ready] {
   color: var(--accent-ink);
-  background: color-mix(in srgb, var(--accent-primary) var(--tint-soft), transparent);
+  background: color-mix(in srgb, var(--accent-primary-fill) var(--tint-soft), transparent);
 }
 
 /* between the actions and Done selecting */

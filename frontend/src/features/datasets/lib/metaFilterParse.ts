@@ -19,6 +19,11 @@ export interface MetaFilter {
   values: string[];
   /** only meaningful with two or more values */
   mode: MetaMode;
+  /**
+   * set by the items page once the facets say the key holds one value per item (`scalar`, or a payload without
+   * `kind`): such a key only combines with `any`, so its label drops the mode suffix. Never written to the URL.
+   */
+  scalar?: boolean;
 }
 
 /** A dotted path of one to three keys made of letters, digits, `_` and `-`. */

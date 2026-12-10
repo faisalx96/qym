@@ -66,7 +66,7 @@
 .fill {
   position: absolute;
   inset: 0;
-  background: var(--accent-primary);
+  background: var(--accent-solid);
   transform: scaleX(0);
   transform-origin: left;
   transition: transform var(--motion-step) var(--ease-standard);

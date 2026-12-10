@@ -32,7 +32,7 @@
   inline-size: var(--space-sm);
   block-size: var(--space-sm);
   border-radius: var(--radius-xs);
-  background: var(--tone);
+  background: var(--tone-fill, var(--tone));
 }
 
 .swatch[data-shape='line'] {
@@ -99,17 +99,17 @@
 }
 
 .hold {
-  fill: color-mix(in srgb, var(--tone) var(--tint-strong), transparent);
+  fill: color-mix(in srgb, var(--tone-fill, var(--tone)) var(--tint-strong), transparent);
   stroke: none;
 }
 
 .hold[data-tone='neutral'] {
-  fill: color-mix(in srgb, var(--tone) var(--tint-faint), transparent);
+  fill: color-mix(in srgb, var(--tone-fill, var(--tone)) var(--tint-faint), transparent);
 }
 
 /* A hold that ran in part and was never judged: the neutral tone, darker than a hold that was not reached. */
 .hold[data-outcome='not_finished'] {
-  fill: color-mix(in srgb, var(--tone) var(--tint-strong), transparent);
+  fill: color-mix(in srgb, var(--tone-fill, var(--tone)) var(--tint-strong), transparent);
 }
 
 .holdLabel {
@@ -146,13 +146,13 @@
 }
 
 .seriesDot {
-  fill: var(--tone);
+  fill: var(--tone-fill, var(--tone));
   stroke: var(--card-bg);
   stroke-width: 1.5;
 }
 
 .bar {
-  fill: var(--tone);
+  fill: var(--tone-fill, var(--tone));
 }
 
 /* The 24px hit area of a small mark: painted transparent, so it takes the pointer and shows nothing. */

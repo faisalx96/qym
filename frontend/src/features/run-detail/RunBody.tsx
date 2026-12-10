@@ -3,8 +3,8 @@
  * Items table last. While the reader has narrowed the item set (a scope), a quick-filter sidebar appears.
  */
 import { useQueryClient } from '@tanstack/react-query';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation, useSearchParams } from 'react-router-dom';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 import { runPath } from '@/app/routes';
 import { getRowRootCauseAnalyses } from './lib/rowMeta';
 import { api as http } from '@/lib/http';
@@ -38,10 +38,12 @@ import { applyItemFilters, isFilterGroup, type FilterNode } from './lib/filterRu
 import { filteredItemsNote } from './lib/filterNote';
 import { inferPassSummary } from './lib/passScope';
 import { buildRunModel } from './lib/runModel';
+import { holdView } from './lib/viewAnchor';
 import { scoresLocked } from './lib/heroModel';
 import { DeferredRunData, RunContext, useRunPage, type RunPageValue } from './RunContext';
 import type { PassSummary, RowGroup, RunPayload, StepLatencyPayload } from './types';
 import styles from './RunBody.module.css';
+import { scrollShellToTop } from '@/lib/keepInPlace';
 
 /** A rule that reads item text (input, output or expected). */
 function rulesNeedText(node: FilterNode): boolean {
@@ -104,11 +106,13 @@ function RunReport({ pageRef }: { pageRef: React.RefObject<HTMLDivElement | null
   if (!hasSidebar && drawerOpen) setDrawerOpen(false);
   if (!scope.searchOnly && searchSidebar) setSearchSidebar(false);
   const sidebarShown = quickOpen || (scope.active && (scope.searchOnly ? searchSidebar : !sidebarHidden));
-  const hideSidebar = () => {
-    setQuickOpen(false);
-    if (scope.searchOnly) setSearchSidebar(false);
-    else if (scope.active) setSidebarHidden(true);
-  };
+  // On a wide page the sidebar takes its column from the sections: they all reflow, the control pressed stays put.
+  const hideSidebar = () =>
+    holdView(() => {
+      setQuickOpen(false);
+      if (scope.searchOnly) setSearchSidebar(false);
+      else if (scope.active) setSidebarHidden(true);
+    });
   const toggleSidebar = () => {
     if (!wide) {
       if (drawerOpen) setDrawerOpen(false);
@@ -117,9 +121,12 @@ function RunReport({ pageRef }: { pageRef: React.RefObject<HTMLDivElement | null
         setDrawerOpen(true);
       }
     } else if (sidebarShown) hideSidebar();
-    else if (!scope.active) setQuickOpen(true);
-    else if (scope.searchOnly) setSearchSidebar(true);
-    else setSidebarHidden(false);
+    else
+      holdView(() => {
+        if (!scope.active) setQuickOpen(true);
+        else if (scope.searchOnly) setSearchSidebar(true);
+        else setSidebarHidden(false);
+      });
   };
   const quickToggle = { open: wide ? sidebarShown : drawerOpen, toggle: toggleSidebar };
   const onSection = useCallback(
@@ -232,6 +239,18 @@ export function RunBody({
     [payload, passParam, directions],
   );
   const api = useRunView(model);
+  // ?pass= swaps the whole report (another hero, other sections) under the same path, which the shell keeps at its
+  // offset: a new pass view (or the return to all passes) starts at the top. Back / Forward restore their own offset;
+  // a link to an item of the other pass scrolls to that item (ItemsSection).
+  const navigationType = useNavigationType();
+  const shownPass = useRef(passParam);
+  useLayoutEffect(() => {
+    if (shownPass.current === passParam) return;
+    shownPass.current = passParam;
+    if (navigationType === 'POP' || params.has('item') || params.has('item_id')) return;
+    scrollShellToTop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on a pass change only
+  }, [passParam]);
   const live = useLiveRun(runId, payload);
   const passesQuery = usePassesQuery(runId, model.isRepeat);
   const passSummary = useMemo<PassSummary | null>(() => {
@@ -279,7 +298,9 @@ export function RunBody({
     useRowGroupQuery(
       runId,
       group,
-      (wanted.has(group) || (group === 'text' && wantsText)) && !rowsPending && !loadedKey.split(',').includes(group),
+      (wanted.has(group) || (group === 'text' && wantsText)) &&
+        !rowsPending &&
+        !loadedKey.split(',').includes(group),
     );
 
   // Everything else loads by itself once the core rows have painted, with no scroll or click: the item texts and the

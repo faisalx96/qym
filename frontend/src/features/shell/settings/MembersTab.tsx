@@ -17,6 +17,7 @@ import {
   ConfirmDialog,
   DataTable,
   ErrorState,
+  OnOffFlag,
   SearchField,
   Select,
   Stack,
@@ -59,6 +60,15 @@ export function MembersTab() {
       hideable: false,
       priority: 1,
       cell: (m) => <UserName id={m.user_id} name={m.display_name} email={m.email} />,
+    },
+    {
+      // on/off state (§3.3): an admin can disable a person's account; the member row says so, quieter
+      id: 'status',
+      header: 'Status',
+      type: 'status',
+      width: 110,
+      priority: 1,
+      cell: (m) => <OnOffFlag on={m.is_active} off="disabled" />,
     },
     { id: 'email', header: 'Email', type: 'id', width: 220, priority: 2, cell: (m) => m.email },
     {
@@ -189,6 +199,7 @@ export function MembersTab() {
           loading={members.isPending}
           skeletonRows={memberSkeletonRows(project.member_count)}
           rowKey={(m) => m.user_id}
+          rowState={(m) => (m.is_active ? undefined : 'off')}
           storageKey="settings-members"
           empty="No members yet"
         />
@@ -282,7 +293,11 @@ function AddMemberBar({ projectId, existing }: { projectId: string; existing: Me
   }, [query]);
   const candidates = useMemberCandidates(projectId, debounced, open && !picked);
   const existingIds = new Set(existing.map((m) => m.user_id));
-  const options = (candidates.data?.users ?? []).filter((u) => !existingIds.has(u.id));
+  // each keystroke is a new query key: keep the last list while the next one loads, so the list does not blink shut
+  const [lastUsers, setLastUsers] = useState<MemberCandidate[]>([]);
+  if (candidates.data && candidates.data.users !== lastUsers) setLastUsers(candidates.data.users);
+  const users = candidates.data?.users ?? (candidates.isFetching ? lastUsers : []);
+  const options = users.filter((u) => !existingIds.has(u.id));
 
   function choose(c: MemberCandidate) {
     setPicked(c);

@@ -1,4 +1,8 @@
-/** Metadata filter button and popover (A3-1 to A3-14, QA1-1 to QA1-18): key from the facets, then one value (scalar key) or several with a match mode (list key). */
+/**
+ * Metadata filter button and popover (A3-1 to A3-14, QA1-1 to QA1-18): a key from the facets, then one or more of
+ * its values. A list or mixed key also picks a match mode; a scalar key holds one value per item, so its values
+ * always combine with `any` (an item has one of them) and it shows no Match control.
+ */
 import { useMemo, useState } from 'react';
 import { ListBox, ListBoxItem, type Key } from 'react-aria-components';
 import { useMetadataFacets } from '@/api/datasets';
@@ -113,7 +117,7 @@ function FacetPanel({
   const paths = useMemo(() => facets.data?.paths ?? [], [facets.data]);
   const current = paths.find((p) => p.path === (path ?? paths[0]?.path)) ?? null;
   // a payload without `kind` (an older server) is scalar-style
-  const multi = current !== null && (current.kind === 'list' || current.kind === 'mixed');
+  const listKey = current !== null && (current.kind === 'list' || current.kind === 'mixed');
   const shown = useMemo(() => {
     if (!current) return [];
     const needle = typed.trim().toLowerCase();
@@ -127,7 +131,8 @@ function FacetPanel({
 
   function submit(values: string[]) {
     if (!current || values.length === 0) return;
-    onAdd({ path: current.path, values: orderByFacet(values, current.values), mode });
+    // a scalar key's values only combine with `any`: `all` of two values would match no item
+    onAdd({ path: current.path, values: orderByFacet(values, current.values), mode: listKey ? mode : 'any' });
   }
 
   let body;
@@ -169,16 +174,25 @@ function FacetPanel({
           }}
           width="100%"
         />
-        <div className={styles.values}>
+        <div
+          className={styles.values}
+          // Enter on a value adds the filter (Space toggles a value); with nothing chosen it adds the focused one.
+          onKeyDownCapture={(e) => {
+            if (e.key !== 'Enter') return;
+            const option = (e.target as HTMLElement).closest<HTMLElement>('[role="option"][data-value]');
+            if (!option) return;
+            e.preventDefault();
+            e.stopPropagation();
+            submit(chosen.length ? chosen : [option.dataset.value ?? '']);
+          }}
+        >
           <div className={styles.valuesHead}>
             <Text variant="sm" weight={650} tone="muted" as="p">
               Value
             </Text>
-            {multi ? (
-              <Text variant="sm" tone="muted" as="span" data-testid="facet-selected-count">
-                {chosen.length === 0 ? 'None selected' : `${chosen.length} selected`}
-              </Text>
-            ) : null}
+            <Text variant="sm" tone="muted" as="span" data-testid="facet-selected-count">
+              {chosen.length === 0 ? 'None selected' : `${chosen.length} selected`}
+            </Text>
           </div>
           {current && current.truncated ? (
             <SearchField
@@ -190,42 +204,40 @@ function FacetPanel({
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && exact) {
                   e.preventDefault();
-                  if (multi) {
-                    const value = typed.trim();
-                    if (!atLimit && !chosen.includes(value)) setChosen([...chosen, value]);
-                    setTyped('');
-                  } else {
-                    submit([typed.trim()]);
-                  }
+                  const value = typed.trim();
+                  if (!atLimit && !chosen.includes(value)) setChosen([...chosen, value]);
+                  setTyped('');
                 }
               }}
             />
           ) : null}
           <ListBox
             aria-label={`Values of ${current?.path ?? ''}`}
-            selectionMode={multi ? 'multiple' : 'single'}
+            selectionMode="multiple"
             selectedKeys={chosen}
             disabledKeys={
-              multi && atLimit ? current.values.map((v) => v.value).filter((v) => !chosen.includes(v)) : []
+              current && atLimit ? current.values.map((v) => v.value).filter((v) => !chosen.includes(v)) : []
             }
             onSelectionChange={(keys) => {
               if (keys === 'all') return;
-              const next = [...keys].map(String);
-              setChosen(multi ? next.slice(0, MAX_META_VALUES) : next.slice(-1));
+              setChosen([...keys].map(String).slice(0, MAX_META_VALUES));
             }}
             className={styles.facetList}
             data-testid="facet-values"
-            data-multi={multi ? '' : undefined}
           >
             {shown.map((v) => (
-              <ListBoxItem key={v.value} id={v.value} textValue={v.value} className={styles.facet}>
+              <ListBoxItem
+                key={v.value}
+                id={v.value}
+                textValue={v.value}
+                className={styles.facet}
+                data-value={v.value}
+              >
                 {({ isSelected }) => (
                   <>
-                    {multi ? (
-                      <span className={styles.tick} aria-hidden="true">
-                        {isSelected ? <Icon name="check" size={12} /> : null}
-                      </span>
-                    ) : null}
+                    <span className={styles.tick} aria-hidden="true">
+                      {isSelected ? <Icon name="check" size={12} /> : null}
+                    </span>
                     <span className={styles.facetValue}>{v.value}</span>
                     <span>{v.count}</span>
                   </>
@@ -235,7 +247,7 @@ function FacetPanel({
             {chosen
               .filter((c) => !shown.some((v) => v.value === c))
               .map((c) => (
-                <ListBoxItem key={c} id={c} textValue={c} className={styles.facet}>
+                <ListBoxItem key={c} id={c} textValue={c} className={styles.facet} data-value={c}>
                   <span className={styles.tick} aria-hidden="true">
                     <Icon name="check" size={12} />
                   </span>
@@ -249,13 +261,13 @@ function FacetPanel({
               Showing the {current.values.length} most common values of {current.value_count}. Type to search.
             </Text>
           ) : null}
-          {multi && atLimit ? (
+          {atLimit ? (
             <Text variant="sm" tone="muted" as="p" data-testid="facet-limit">
               You can choose up to 20 values.
             </Text>
           ) : null}
         </div>
-        {multi ? (
+        {listKey ? (
           <div className={styles.match} data-testid="meta-match">
             <div className={styles.matchRow}>
               <Text variant="sm" weight={650} tone="muted" as="p">

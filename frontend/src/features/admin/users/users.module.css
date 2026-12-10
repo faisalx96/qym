@@ -65,11 +65,6 @@
   margin-inline-start: var(--space-xs);
 }
 
-.offMark {
-  margin-inline-start: var(--space-sm);
-  vertical-align: middle;
-}
-
 [data-highlight] {
   color: var(--accent-primary);
 }

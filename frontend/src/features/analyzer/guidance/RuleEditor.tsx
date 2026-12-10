@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { keepInPlace } from '@/lib/keepInPlace';
 import type { SaveState, useDraftRules } from '../useDraftRules';
 import {
   Button,
@@ -139,7 +140,8 @@ export function RuleEditor({
                     type="button"
                     className={s.ruleToggle}
                     aria-expanded={isOpen}
-                    onClick={() => setOpen(isOpen ? null : r.key)}
+                    // one rule is open at a time: opening this one closes one above it, so hold this row in place
+                    onClick={(e) => keepInPlace(e.currentTarget, () => setOpen(isOpen ? null : r.key))}
                   >
                     <Icon name={isOpen ? 'collapse' : 'expand'} size={12} />
                     <span dir="auto">{r.title || 'Untitled rule'}</span>

@@ -10,7 +10,7 @@
   flex-wrap: wrap;
   padding-inline: var(--space-sm);
   border-radius: var(--control-radius);
-  background: var(--bg-elevated);
+  background: var(--chip-fill);
 }
 
 .key {

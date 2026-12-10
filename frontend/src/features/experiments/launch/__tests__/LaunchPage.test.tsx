@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -164,6 +164,31 @@ describe('LaunchPage', () => {
     await router.navigate('/projects/proj/experiments/new?env=e1&step=nonsense');
     expect(await screen.findByRole('heading', { name: 'Where it runs', level: 2 })).toBeInTheDocument();
     expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('opens the steps and the start view at their top, and keeps the scroll between steps', async () => {
+    const scroller = document.createElement('main');
+    scroller.id = 'shell-content';
+    document.body.append(scroller);
+    try {
+      const { router } = mount('/projects/proj/experiments/new?env=e1');
+      await waitFor(() =>
+        expect(screen.getByText('Default preset v1', { selector: 'strong' })).toBeInTheDocument(),
+      );
+      scroller.scrollTop = 300;
+      await userEvent.click(screen.getByRole('button', { name: /Customize/ }));
+      expect(await screen.findByRole('heading', { name: 'Where it runs', level: 2 })).toBeInTheDocument();
+      expect(scroller.scrollTop).toBe(0);
+      scroller.scrollTop = 120;
+      await userEvent.click(screen.getByRole('button', { name: /Continue to starting point/ }));
+      expect(await screen.findByRole('heading', { name: 'Starting point', level: 2 })).toBeInTheDocument();
+      expect(scroller.scrollTop).toBe(120);
+      await act(() => router.navigate('/projects/proj/experiments/new?env=e1'));
+      expect(await screen.findByRole('heading', { name: 'New experiment' })).toBeInTheDocument();
+      expect(scroller.scrollTop).toBe(0);
+    } finally {
+      scroller.remove();
+    }
   });
 
   it('refreshes the schema once per visit and environment and announces a change', async () => {

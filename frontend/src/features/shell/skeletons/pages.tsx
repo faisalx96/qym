@@ -152,6 +152,7 @@ function QueueSkeleton() {
 
 export const ENVIRONMENT_COLUMNS: SkeletonColumn[] = [
   { header: 'Environment', flex: true, priority: 1 },
+  { header: 'Status', type: 'status', width: 110, priority: 1 },
   { header: 'URL', width: 230, priority: 3 },
   { header: 'Health', type: 'status', width: 110, priority: 1 },
   { header: 'Schema', width: 130, priority: 2 },

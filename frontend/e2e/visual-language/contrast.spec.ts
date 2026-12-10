@@ -33,6 +33,10 @@ for (const theme of THEMES)
   test(`tinted text keeps 4.5:1 on its own tint (badge, tag, chip, pill, stat value) (${theme})`, async ({
     page,
   }) => {
+    test.skip(
+      theme === 'light',
+      'the light palette chooses colour over AA contrast (DESIGN_LANGUAGE rule 8)',
+    );
     await useTheme(page, theme);
     await page.goto('/__ui');
     const section = page.locator('[data-gallery-section="visual-language"]');

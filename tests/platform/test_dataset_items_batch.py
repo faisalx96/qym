@@ -465,7 +465,8 @@ def test_error_texts_and_check_order(draft):
     action = _batch(client, {"filter": {"search": "q"}, "action": "archive"})
     assert (
         action.status_code == 422
-        and action.json()["detail"] == "action must be disable, enable or delete"
+        and action.json()["detail"]
+        == "action must be disable, enable, enable_only or delete"
     )
     reason = _batch(
         client,
@@ -591,6 +592,119 @@ def test_batch_permissions_and_private_test_sets(draft):
     private = _batch(client, body, headers=MGR)
     assert private.status_code == 403 and "private test set" in private.json()["detail"]
     assert _batch(client, body, headers=ADMIN).status_code == 200
+
+
+# --------------------------------------------------------------- enable_only
+
+
+def _states(client):
+    items = _items(client, state="all").json()["items"]
+    return {i["item_id"]: i["state"] for i in items}
+
+
+def test_enable_only_enables_the_picked_items_and_disables_every_other(draft):
+    client, factory, _ = draft
+    _batch(
+        client,
+        {"filter": {"item_ids": ["i1", "i2"]}, "action": "disable", "dry_run": False},
+    )
+    body = {"filter": {"item_ids": ["i1", "i5", "ghost"]}, "action": "enable_only"}
+    dry = _batch(client, body)
+    assert dry.status_code == 200, dry.text
+    assert dry.json() == {
+        "matched": 2,
+        "affected": 10,  # i1 enabled; the 9 active others (all but i1, i2, i5) disabled
+        "enable_count": 1,
+        "disable_count": 9,
+        "other_count": 10,
+        "sample_item_ids": ["i0", "i3", "i4", "i6", "i7", "i8", "i9", "i10", "i11"],
+        "version_status": "draft",
+        "dry_run": True,
+        "missing_item_ids": ["ghost"],
+    }
+    assert _batch(client, {**body, "dry_run": False, "expected_affected": 9}).status_code == 409
+    applied = _batch(
+        client, {**body, "dry_run": False, "expected_affected": 10, "reason": "subset"}
+    )
+    assert applied.status_code == 200 and applied.json()["affected"] == 10
+    states = _states(client)
+    assert {k for k, v in states.items() if v == "active"} == {"i1", "i5"}
+    assert len(states) == 12
+    disabled = _items(client, state="disabled").json()["items"]
+    assert {i["disabled"]["reason"] for i in disabled if i["item_id"] != "i2"} == {"subset"}
+    with factory() as db:
+        revisions = (
+            db.query(DatasetItemRevision)
+            .order_by(DatasetItemRevision.revision_number)
+            .all()
+        )
+        # 2 from the first disable, then 1 enable and 9 disables, numbered without gaps
+        assert [r.revision_number for r in revisions] == list(range(1, 13))
+        assert [r.change_type for r in revisions[2:]] == ["enabled"] + ["disabled"] * 9
+        audit = (
+            db.query(AuditLog)
+            .filter(AuditLog.action == "dataset.items_batch")
+            .order_by(AuditLog.id)
+            .all()[-1]
+        )
+        assert audit.after["action"] == "enable_only"
+        assert (audit.after["enable_count"], audit.after["disable_count"]) == (1, 9)
+    # Again: nothing left to change.
+    again = _batch(client, {**body, "dry_run": False}).json()
+    assert again["affected"] == 0 and again["other_count"] == 10
+
+
+def test_enable_only_takes_item_ids_and_nothing_else(draft):
+    client, _, _ = draft
+    for flt in (
+        {},
+        {"search": "question"},
+        {"item_ids": ["i1"], "meta": {"domain": "finance"}},
+        {"item_ids": ["i1"], "label": "x"},
+        {"item_ids": ["i1"], "state": "active"},
+    ):
+        response = _batch(client, {"filter": flt, "action": "enable_only"})
+        assert response.status_code == 422, flt
+        assert response.json()["detail"] == "enable_only takes item_ids and no other filter"
+
+
+def test_enable_only_is_refused_on_a_published_version(world):
+    client, factory, _ = world
+    new_dataset(client, MGR, "qa")
+    version = new_version(client, MGR, "qa", "v1")
+    seed_items(factory, version["id"], [_meta(n) for n in range(3)])
+    assert (
+        client.post(
+            BASE.format(v="v1") + ":publish", params=PARAMS, headers=MGR, json={}
+        ).status_code
+        == 200
+    )
+    response = _batch(
+        client,
+        {"filter": {"item_ids": ["i0"]}, "action": "enable_only", "dry_run": False},
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Create a draft to edit items"
+
+
+def test_enable_only_needs_the_right_to_change_the_dataset(draft):
+    client, factory, _ = draft
+    client.put(
+        "/v1/datasets/qa/access",
+        params=PARAMS,
+        headers=MGR,
+        json={
+            "access_mode": "restricted",
+            "grants": [{"user_id": "mem2", "level": "view"}],
+        },
+    )
+    body = {"filter": {"item_ids": ["i0"]}, "action": "enable_only", "dry_run": False}
+    viewer = _batch(client, body, headers=MEM2)
+    assert viewer.status_code == 403
+    assert viewer.json()["detail"] == "You can view this dataset but not change it"
+    assert _batch(client, body, headers=MEM).status_code == 403
+    with factory() as db:
+        assert db.query(DatasetItem).filter(DatasetItem.disabled_at.isnot(None)).count() == 0
 
 
 def test_a_batch_of_5000_items_uses_a_constant_number_of_statements(world):

@@ -152,6 +152,7 @@ export function SettingsMembersSkeleton({ project, canManage, readOnly }: Settin
         label="Members"
         columns={[
           { header: 'Member', flex: true, priority: 1 },
+          { header: 'Status', type: 'status', width: 110, priority: 1 },
           { header: 'Email', type: 'id', width: 220, priority: 2 },
           { header: 'Added', type: 'date', width: 130, priority: 3 },
           { header: 'Role', width: 110, priority: 1 },
@@ -165,6 +166,7 @@ export function SettingsMembersSkeleton({ project, canManage, readOnly }: Settin
 
 const KEY_COLUMNS: SkeletonColumn[] = [
   { header: 'Name', flex: true, priority: 1 },
+  { header: 'Status', type: 'status', width: 110, priority: 1 },
   { header: 'Prefix', type: 'id', width: 140, priority: 3 },
   { header: 'Created by', width: 180, priority: 2 },
   { header: 'Created', type: 'date', width: 130, priority: 2 },

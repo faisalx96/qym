@@ -162,7 +162,8 @@ it('opens a saved section that differs from running while disabling Save for unc
     },
   });
   await screen.findByText('The worker is running these settings (v4)');
-  expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  // a poll that clears the attention never collapses the open section under the reader
+  expect(trigger).toHaveAttribute('aria-expanded', 'true');
 });
 it('opens failed verification without a difference prefix when values match running', async () => {
   setup({

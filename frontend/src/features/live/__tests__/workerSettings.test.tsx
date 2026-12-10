@@ -134,6 +134,22 @@ it('scrolls to problems after the worker data loads for a hash link', async () =
     else Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
   }
 });
+it('does not scroll to problems again when a poll refreshes the worker', async () => {
+  const original = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
+  const scrollIntoView = vi.fn();
+  Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: scrollIntoView });
+  try {
+    const view = setup(liveWorkerRead, undefined, ['/projects/demo/live/worker?source=worker#problems']);
+    await screen.findByRole('button', { name: 'Save as v4' });
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' }));
+    const calls = scrollIntoView.mock.calls.length;
+    await refetchWorker(view, structuredClone(liveWorkerRead));
+    expect(scrollIntoView).toHaveBeenCalledTimes(calls);
+  } finally {
+    if (original) Object.defineProperty(Element.prototype, 'scrollIntoView', original);
+    else Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  }
+});
 it('keeps the route and query and scrolls when the strip problems link is clicked', async () => {
   const original = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
   const scrollIntoView = vi.fn();

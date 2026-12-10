@@ -20,7 +20,7 @@ import {
   DataTable,
   Disclosure,
   ErrorState,
-  Flag,
+  OnOffFlag,
   RelativeTime,
   Stack,
   Tag,
@@ -37,11 +37,18 @@ import { API_KEYS_DESCRIPTION, API_KEYS_GUIDE, EXPERIMENT_DELETED, READ_TOKENS_D
 import { SecretRevealDialog } from '../dialogs';
 import styles from './settings.module.css';
 
-/** Rows of the main table and of the closed group under it, split by `isGrouped`. */
-function splitRows<T>(rows: T[] | undefined, isGrouped: (row: T) => boolean) {
+type Revocable = { revoked_at?: string | null };
+
+/**
+ * Rows of the main table and of the closed group under it, split by `isGrouped`. In each, the active credentials
+ * come first and the revoked ones after them, the API's order kept inside each part (§3.3 "On/off state").
+ */
+function splitRows<T extends Revocable>(rows: T[] | undefined, isGrouped: (row: T) => boolean) {
   const own: T[] = [];
   const grouped: T[] = [];
-  for (const row of rows ?? []) (isGrouped(row) ? grouped : own).push(row);
+  const all = rows ?? [];
+  for (const row of [...all.filter((r) => !r.revoked_at), ...all.filter((r) => r.revoked_at)])
+    (isGrouped(row) ? grouped : own).push(row);
   return { own, grouped };
 }
 
@@ -55,14 +62,20 @@ function IssuedGroup({ title, count, children }: { title: string; count: number;
   );
 }
 
-/** On/off state of a key or token: only the exception shows, a grey Flag after the name (no Status column). */
-function RevokedMark({ at }: { at: string | null | undefined }) {
-  return at ? (
-    <Flag icon="ban" data-status="revoked">
-      Revoked
-    </Flag>
-  ) : null;
+/** On/off state of a key or token: Active or Revoked in its own column, read at one x on every row (§3.3). */
+function statusColumn<R extends Revocable>(): Column<R> {
+  return {
+    id: 'status',
+    header: 'Status',
+    type: 'status',
+    width: 110,
+    priority: 1,
+    cell: (r) => <OnOffFlag on={!r.revoked_at} off="revoked" />,
+  };
 }
+
+/** A revoked credential's row reads quieter than an active one (`rowState` `off`). */
+const revokedRow = (r: Revocable) => (r.revoked_at ? ('off' as const) : undefined);
 
 export function ApiKeysTab() {
   const { project, readOnly, isAdmin, canManage } = useProjectContext();
@@ -104,12 +117,10 @@ function KeysCard({
       hideable: false,
       priority: 1,
       cell: (k) => (
-        <span className={styles.tokenName}>
-          {k.name || 'Unnamed key'}
-          <RevokedMark at={k.revoked_at} />
-        </span>
+        <span className={styles.tokenName}>{k.name || 'Unnamed key'}</span>
       ),
     },
+    statusColumn<ApiKey>(),
     { id: 'prefix', header: 'Prefix', type: 'id', width: 140, priority: 3, cell: (k) => `${k.prefix}…` },
     {
       id: 'creator',
@@ -134,6 +145,7 @@ function KeysCard({
   ];
   const experimentColumns: Column<ApiKey>[] = [
     columns[0]!,
+    columns[1]!,
     {
       id: 'experiment',
       header: 'Experiment',
@@ -154,7 +166,7 @@ function KeysCard({
           <span data-testid="key-experiment-deleted">{EXPERIMENT_DELETED}</span>
         ),
     },
-    ...columns.slice(1),
+    ...columns.slice(2),
   ];
   const rowActions = (k: ApiKey) =>
     !k.revoked_at && (canManage || k.creator?.id === me.id)
@@ -231,6 +243,7 @@ function KeysCard({
             <DataTable<ApiKey>
               density="regular"
               rowActions={rowActions}
+              rowState={revokedRow}
               aria-label="API keys"
               columns={columns}
               rows={own}
@@ -244,6 +257,7 @@ function KeysCard({
               <DataTable<ApiKey>
                 density="regular"
                 rowActions={rowActions}
+                rowState={revokedRow}
                 aria-label="Evaluation Service keys"
                 columns={experimentColumns}
                 rows={grouped}
@@ -317,7 +331,6 @@ function ReadTokensCard({ projectId, readOnly }: { projectId: string; readOnly: 
                 <Tag kind="data" data-testid="token-kind-chip">
                   Experiment
                 </Tag>
-                <RevokedMark at={t.revoked_at} />
               </span>
             }
             secondary={
@@ -336,12 +349,10 @@ function ReadTokensCard({ projectId, readOnly }: { projectId: string; readOnly: 
             }
           />
         ) : (
-          <span className={styles.tokenName}>
-            {t.name || 'Unnamed token'}
-            <RevokedMark at={t.revoked_at} />
-          </span>
+          <span className={styles.tokenName}>{t.name || 'Unnamed token'}</span>
         ),
     },
+    statusColumn<DatasetReadToken>(),
     {
       id: 'prefix',
       header: 'Prefix',
@@ -444,6 +455,7 @@ function ReadTokensCard({ projectId, readOnly }: { projectId: string; readOnly: 
             <DataTable<DatasetReadToken>
               density="regular"
               rowActions={rowActions}
+              rowState={revokedRow}
               aria-label="Dataset read tokens"
               columns={columns}
               rows={own}
@@ -456,6 +468,7 @@ function ReadTokensCard({ projectId, readOnly }: { projectId: string; readOnly: 
               <DataTable<DatasetReadToken>
                 density="regular"
                 rowActions={rowActions}
+                rowState={revokedRow}
                 aria-label="Experiment tokens"
                 columns={columns}
                 rows={grouped}

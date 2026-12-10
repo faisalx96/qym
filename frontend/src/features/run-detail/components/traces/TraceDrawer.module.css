@@ -114,7 +114,7 @@
 }
 
 .row[data-selected] {
-  background: var(--bg-active);
+  background: var(--row-selected); /* the selected-row wash of the data tables, not a grey slab */
 }
 
 .row[data-failed] {
@@ -157,7 +157,7 @@
   width: 20px;
   height: 20px;
   border-radius: var(--control-radius);
-  background: color-mix(in srgb, var(--tone) var(--tint-tile), transparent);
+  background: color-mix(in srgb, var(--tone-fill, var(--tone)) var(--tint-tile), transparent);
   color: var(--tone);
 }
 

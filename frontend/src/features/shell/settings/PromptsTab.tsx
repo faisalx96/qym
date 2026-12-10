@@ -16,6 +16,14 @@ function relative(iso: string | null | undefined, now: number): string {
 }
 
 /**
+ * Opens the diff on the first change, not on the top of a long prompt. A module function, so the ref keeps one
+ * identity: an inline ref runs again on every render and pulled the box back while the reader scrolled it.
+ */
+function showFirstChange(el: HTMLDivElement | null) {
+  if (el) requestAnimationFrame(() => el.querySelector('ins, del')?.scrollIntoView({ block: 'center' }));
+}
+
+/**
  * Word diff of a prompt against its shipped default: the shared bounded diff, which trims the common leading and
  * trailing words first, so one changed word in a 5,000-character prompt marks one word. The old LCS gave up past
  * 24 000 cells and marked the whole prompt deleted and re-added (round 11). Past the shared budgets, both whole texts.
@@ -211,14 +219,7 @@ export function PromptsTab() {
         size="data"
       >
         <Text variant="sm">Deleted words are red, added words are green.</Text>
-        <div
-          className={styles.diff}
-          ref={(el) => {
-            // open on the first change, not on the top of a long prompt
-            if (el)
-              requestAnimationFrame(() => el.querySelector('ins, del')?.scrollIntoView({ block: 'center' }));
-          }}
-        >
+        <div className={styles.diff} ref={showFirstChange}>
           {wordDiff(shipped, draft).map((part, i) =>
             part.kind === 'same' ? (
               <span key={i}>{part.text}</span>

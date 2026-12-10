@@ -119,6 +119,22 @@ describe('defaultOpenPasses', () => {
   it('moves the window back so that it stays three passes wide', () => {
     expect(defaultOpenPasses(passes(['pass', 'pass', 'pass', 'pass', 'fail']))).toEqual([3, 4, 5]);
   });
+  it('opens only the finished passes while fewer than three have a result', () => {
+    expect(defaultOpenPasses(passes(['pass', 'fail', 'running', 'pending', 'pending']))).toEqual([1, 2]);
+    // an errored pass and a pass with no verdict yet have something to show: they are finished
+    expect(defaultOpenPasses(passes(['error', 'pending', 'pending', 'pending', 'pending']))).toEqual([1]);
+    expect(defaultOpenPasses(passes(['pending', 'done', 'not_received', 'pending']))).toEqual([2]);
+  });
+  it('takes the window among the finished passes only', () => {
+    expect(defaultOpenPasses(passes(['pass', 'running', 'pass', 'pass', 'pass']))).toEqual([1, 3, 4]);
+    expect(defaultOpenPasses(passes(['pass', 'pending', 'pass', 'fail', 'pass']))).toEqual([3, 4, 5]);
+  });
+  it('keeps the old default while no pass has finished', () => {
+    expect(defaultOpenPasses(passes(['pending', 'pending', 'pending', 'pending', 'pending']))).toEqual([
+      1, 2, 3,
+    ]);
+    expect(defaultOpenPasses(passes(['running', 'pending']))).toEqual([1, 2]);
+  });
 });
 
 describe('pickPass (at most three passes in view)', () => {

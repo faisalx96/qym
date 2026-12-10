@@ -14,7 +14,7 @@
   min-width: 0;
   max-width: 100vw;
   border-inline-start: 1px solid var(--border-default);
-  background: var(--bg-surface);
+  background: var(--pane-bg);
   box-shadow: var(--shadow-dialog);
   outline: none;
   animation: pane-in var(--motion-step) var(--ease-standard);
@@ -57,7 +57,7 @@
 .resizer:hover::after,
 .resizer:active::after,
 .resizer:focus-visible::after {
-  background: var(--accent-primary);
+  background: var(--accent-solid);
 }
 
 /* ---------- header ---------- */
@@ -214,7 +214,8 @@
   min-width: 0;
   border-inline-start: var(--rail-width) solid var(--tone, transparent);
   border-radius: var(--radius-md);
-  background: var(--bg-elevated);
+  background: var(--well-bg);
+  box-shadow: inset 0 0 0 1px var(--well-edge);
 }
 
 .outRow:not([data-tone]),
@@ -330,7 +331,8 @@
 
 /* an output (or Expected) inside the section: a tile one step lighter than the section, its own rail kept */
 .outBody .block {
-  background: color-mix(in srgb, var(--text-primary) 4%, transparent);
+  background: var(--well-tile-bg);
+  box-shadow: inset 0 0 0 1px var(--well-edge);
 }
 
 .layoutPick {
@@ -364,7 +366,8 @@
   min-width: 0;
   border-inline-start: var(--rail-width) solid var(--tone);
   border-radius: var(--radius-md);
-  background: var(--bg-elevated);
+  background: var(--well-bg);
+  box-shadow: inset 0 0 0 1px var(--well-edge);
 }
 
 .block[data-tone='neutral'] {
@@ -652,7 +655,7 @@
 .mark {
   padding-block: 1px;
   border-radius: 2px;
-  background: color-mix(in srgb, var(--warning) var(--tint-strong), transparent);
+  background: color-mix(in srgb, var(--warning-fill) var(--tint-strong), transparent);
   color: inherit;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
@@ -771,7 +774,8 @@
   margin-block-start: var(--space-xs);
   padding: var(--space-md);
   border-radius: var(--control-radius);
-  background: color-mix(in srgb, var(--text-primary) 4%, transparent);
+  background: var(--well-tile-bg);
+  box-shadow: inset 0 0 0 1px var(--well-edge);
 }
 
 .field[data-shape='group'] > .key,
@@ -859,16 +863,16 @@
 
 .tableWrap thead th {
   border-block-end: 0;
-  background: var(--bg-active);
+  background: var(--well-thead-bg);
   color: var(--text-secondary);
 }
 
 .tableWrap tbody tr {
-  --row-base: color-mix(in srgb, var(--text-primary) 2%, transparent);
+  --row-base: var(--well-row-bg);
 }
 
 .tableWrap tbody tr[data-zebra] {
-  --row-base: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  --row-base: var(--well-row-zebra);
 }
 
 .tableWrap > :first-child {
@@ -989,7 +993,7 @@
 /* one line: the column titles, in the type of a DataTable header (--font-sm, 650, 0.05em, upper case) on the header
    fill of a table */
 .mhead {
-  --m-fill: var(--bg-active);
+  --m-fill: var(--well-head-bg);
 
   align-items: center;
   min-height: 36px;
@@ -1056,7 +1060,7 @@
   width: 2px;
   margin-block: calc(-1 * var(--space-sm));
   margin-inline-start: calc(-1 * var(--space-sm));
-  background: var(--accent-primary);
+  background: var(--accent-solid);
 }
 
 .mrow:last-child {
@@ -1066,11 +1070,11 @@
 
 /* the one wash: a metric below its threshold */
 .mrow[data-failing]:not([data-open]) {
-  --m-fill: color-mix(in srgb, var(--error) var(--tint-faint), transparent);
+  --m-fill: color-mix(in srgb, var(--error-fill) var(--tint-faint), transparent);
 }
 
 .mrow[data-failing][data-expandable]:not([data-open]):hover {
-  --m-fill: color-mix(in srgb, var(--error) var(--tint-soft), transparent);
+  --m-fill: color-mix(in srgb, var(--error-fill) var(--tint-soft), transparent);
 }
 
 /* the row whose score is in edit: the selected step of the row ladder (cv4 F11) */
@@ -1090,7 +1094,7 @@
   /* stretched to the line's height, the content stays centred in it */
   align-content: center;
   align-items: center;
-  background-color: var(--bg-elevated);
+  background-color: var(--well-bg);
   box-shadow: inset 0 0 0 100vmax var(--m-fill);
   transition: box-shadow var(--transition-fast);
 }
@@ -1196,7 +1200,7 @@
 /* The tinted pill mixes into the block fill, not into the row: on a failing wash, a hover or the open row its band text
    keeps the 4.5:1 of a pill on the block (a transparent tint over the accent row fell to 3.7:1). */
 .cellScore > [data-variant='pill']:is([data-band], [data-verdict]) {
-  background: color-mix(in srgb, var(--tone) var(--tint-soft), var(--bg-elevated));
+  background: color-mix(in srgb, var(--tone-fill, var(--tone)) var(--tint-soft), var(--well-bg));
 }
 
 .passIf {

@@ -3442,7 +3442,8 @@ def item_metadata_facets(
 
 
 MAX_BATCH_ITEM_IDS = 1000
-BATCH_ACTIONS = ("disable", "enable", "delete")
+BATCH_ACTIONS = ("disable", "enable", "enable_only", "delete")
+ENABLE_ONLY_FILTER_DETAIL = "enable_only takes item_ids and no other filter"
 EMPTY_FILTER_DETAIL = "Add a search, label, metadata or item filter before a batch edit"
 NO_MATCH_DETAIL = "No items match this filter"
 
@@ -3478,6 +3479,11 @@ def batch_items(
     one transaction: one revision per changed item, one audit entry. A filter
     with no search, label, metadata or item ids is refused so an empty filter
     can never touch a whole version.
+
+    ``enable_only`` takes ``item_ids`` alone: it enables those items and disables
+    every other item of the version, in the same transaction. ``affected`` is the
+    sum of both; the response adds ``enable_count``, ``disable_count`` and
+    ``other_count`` (items outside ``item_ids``), and the sample lists items it disables.
     """
     _require_scope(principal, "datasets:write")
     project = _project_for_request(db, principal, project_slug, write=True)
@@ -3486,9 +3492,9 @@ def batch_items(
     version = _resolve_version(db, dataset, version_ref)
     _require_state_draft(version, BATCH_DRAFT_DETAIL)
     if req.action not in BATCH_ACTIONS:
-        raise HTTPException(status_code=422, detail="action must be disable, enable or delete")
+        raise HTTPException(status_code=422, detail="action must be disable, enable, enable_only or delete")
     reason = _clean_reason(req.reason)
-    if req.action != "disable":
+    if req.action not in ("disable", "enable_only"):
         reason = ""
     criteria = req.filter
     _check_state(criteria.state)
@@ -3498,6 +3504,8 @@ def batch_items(
         raise HTTPException(status_code=422, detail=f"item_ids takes at most {MAX_BATCH_ITEM_IDS} ids")
     search = (criteria.search or "").strip() or None
     label = (criteria.label or "").strip() or None
+    if req.action == "enable_only" and (search or label or meta_pairs or criteria.state != "all" or not item_ids):
+        raise HTTPException(status_code=422, detail=ENABLE_ONLY_FILTER_DETAIL)
     if not (search or label or meta_pairs or item_ids):
         raise HTTPException(status_code=422, detail=EMPTY_FILTER_DETAIL)
     query = _filtered_items_query(db, version, search, label, criteria.state, meta_pairs)
@@ -3506,13 +3514,26 @@ def batch_items(
     matched = int(query.with_entities(func.count(DatasetItem.id)).order_by(None).scalar() or 0)
     if matched == 0:
         raise HTTPException(status_code=422, detail=NO_MATCH_DETAIL)
-    if req.action == "disable":
-        target = query.filter(DatasetItem.disabled_at.is_(None))
-    elif req.action == "enable":
-        target = query.filter(DatasetItem.disabled_at.isnot(None))
+    counts: Dict[str, int] = {}
+    if req.action == "enable_only":
+        # The picked items that are disabled now, and every other item of the version that is active now.
+        to_enable = query.filter(DatasetItem.disabled_at.isnot(None))
+        others = _filtered_items_query(db, version, None, None).filter(DatasetItem.item_id.not_in(item_ids))
+        target = others.filter(DatasetItem.disabled_at.is_(None))
+        counts = {
+            "enable_count": int(to_enable.with_entities(func.count(DatasetItem.id)).order_by(None).scalar() or 0),
+            "disable_count": int(target.with_entities(func.count(DatasetItem.id)).order_by(None).scalar() or 0),
+            "other_count": int(others.with_entities(func.count(DatasetItem.id)).order_by(None).scalar() or 0),
+        }
+        affected = counts["enable_count"] + counts["disable_count"]
     else:
-        target = query
-    affected = int(target.with_entities(func.count(DatasetItem.id)).order_by(None).scalar() or 0)
+        if req.action == "disable":
+            target = query.filter(DatasetItem.disabled_at.is_(None))
+        elif req.action == "enable":
+            target = query.filter(DatasetItem.disabled_at.isnot(None))
+        else:
+            target = query
+        affected = int(target.with_entities(func.count(DatasetItem.id)).order_by(None).scalar() or 0)
     sample = [
         row[0]
         for row in target.with_entities(DatasetItem.item_id).order_by(DatasetItem.index, DatasetItem.item_id).limit(20)
@@ -3523,6 +3544,7 @@ def batch_items(
         "sample_item_ids": sample,
         "version_status": version.status.value if hasattr(version.status, "value") else str(version.status),
         "dry_run": bool(req.dry_run),
+        **counts,
     }
     if item_ids:
         found = {
@@ -3536,8 +3558,14 @@ def batch_items(
         return response
     if req.expected_affected is not None and req.expected_affected != affected:
         raise HTTPException(status_code=409, detail=BATCH_CHANGED_DETAIL)
-    if affected:
+    if affected and req.action == "enable_only":
+        if counts["enable_count"]:
+            _apply_batch(db, version, to_enable, "enable", "", principal)
+        if counts["disable_count"]:
+            _apply_batch(db, version, target, "disable", reason, principal)
+    elif affected:
         _apply_batch(db, version, target, req.action, reason, principal)
+    if affected:
         _audit(
             db,
             principal,
@@ -3548,6 +3576,7 @@ def batch_items(
                 "action": req.action,
                 "matched": matched,
                 "affected": affected,
+                **counts,
                 "filter": {
                     "search": search,
                     "label": label,

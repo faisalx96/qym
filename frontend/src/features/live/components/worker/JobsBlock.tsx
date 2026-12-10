@@ -263,6 +263,7 @@ export function JobsBlock({
             noun="jobs"
             hasMore={hasMore}
             totalIsLowerBound={jobs.length >= jobsLimit}
+            status={pendingPage ? 'Loading older jobs…' : undefined}
             onPageChange={changePage}
           />
         ) : undefined
@@ -295,11 +296,6 @@ export function JobsBlock({
       ) : (
         <EmptyState title="No jobs yet" />
       )}
-      {pendingPage ? (
-        <Text as="div" variant="sm" tone="muted" className={styles.loadingJobs} role="status">
-          Loading older jobs…
-        </Text>
-      ) : null}
       {error ? (
         <ErrorState compact error={error} title="Couldn’t cancel the job" message={errorSentence(error)} />
       ) : null}

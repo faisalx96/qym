@@ -184,7 +184,7 @@
 
 .option[data-selected] {
   border-color: var(--accent-primary);
-  background: color-mix(in srgb, var(--accent-primary) var(--tint-soft), var(--bg-elevated));
+  background: color-mix(in srgb, var(--accent-primary-fill) var(--tint-soft), var(--bg-elevated));
 }
 
 .option[data-disabled] {
@@ -203,7 +203,7 @@
 .option[data-selected] .dot {
   border-color: var(--accent-primary);
   box-shadow: inset 0 0 0 3px var(--bg-surface);
-  background: var(--accent-primary);
+  background: var(--accent-solid);
 }
 
 .optionText {
@@ -312,7 +312,7 @@
   padding: var(--space-sm) var(--space-md);
   border-inline-start: var(--rail-width) solid var(--tone);
   border-radius: 0 var(--control-radius) var(--control-radius) 0;
-  background: color-mix(in srgb, var(--tone) var(--tint-faint), transparent);
+  background: color-mix(in srgb, var(--tone-fill, var(--tone)) var(--tint-faint), transparent);
   color: var(--text-secondary);
   font-size: var(--font-base);
   line-height: 1.5;

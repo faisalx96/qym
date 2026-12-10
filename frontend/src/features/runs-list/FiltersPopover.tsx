@@ -251,7 +251,9 @@ export function FiltersPanel({
           onPress={() => {
             onChange({ ...DEFAULT_VIEW, versioning: {}, q: view.q, sort: view.sort });
             // the button disables itself: keep focus inside the panel so Esc still closes it
-            footRef.current?.querySelector<HTMLElement>('[data-filters-done]')?.focus();
+            footRef.current
+              ?.querySelector<HTMLElement>('[data-filters-done]')
+              ?.focus({ preventScroll: true });
           }}
           isDisabled={!count}
         >

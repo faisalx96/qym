@@ -78,7 +78,7 @@
   inset-inline-start: 1px;
   width: 2px;
   border-radius: 1px;
-  background: var(--accent-primary);
+  background: var(--accent-solid);
 }
 
 .section a:focus-visible,

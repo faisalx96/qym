@@ -151,9 +151,9 @@
 }
 
 .forest[data-verdict='improved'] .forestPoint {
-  background: var(--success);
+  background: var(--success-fill);
 }
 
 .forest[data-verdict='regressed'] .forestPoint {
-  background: var(--error);
+  background: var(--error-fill);
 }

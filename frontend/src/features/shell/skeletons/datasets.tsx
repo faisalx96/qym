@@ -327,7 +327,6 @@ function ItemsTableSkeleton({
             className={itemsStyles.table}
           >
             <DataTable.Toolbar
-              selectionReplaces
               search={
                 <SearchField
                   label="Search items"

@@ -50,8 +50,10 @@ it('lists every target, the ones in use first and the archived ones after them',
   );
   expect(ids).toEqual([...performanceTargets.map((target) => target.id), 'target-old-preprod']);
   expect(row('target-old-preprod')).toHaveAttribute('data-archived');
-  // Archived is the grey Flag after the name; production is the environment's green StateTag (as Live).
+  // Archived is the Status column's OnOffFlag on a quieter row; production is the environment's green StateTag.
   expect(row('target-old-preprod')).toHaveTextContent('Archived');
+  expect(row('target-old-preprod')).toHaveAttribute('data-state', 'off');
+  expect(row('target-production')).toHaveTextContent('Active');
   expect(row('target-production')).toHaveTextContent('Production');
   // Who changed what, and a saved token by its last four characters only.
   expect(row('target-playground-17')).toHaveTextContent('Refresh token ends in 9f3c');

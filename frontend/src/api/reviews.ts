@@ -2,7 +2,13 @@
  * Reviews (corrections) API (brief 07 §4): cursor-paged list with facets,
  * single/bulk decisions with concurrency guards, inline diagnosis edits.
  */
-import { useInfiniteQuery, useMutation, useQuery, type QueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  type QueryClient,
+} from '@tanstack/react-query';
 import { api } from '@/lib/http';
 import type { DsUser } from './datasets';
 
@@ -175,6 +181,9 @@ export function useCorrections(filters: ReviewFilters) {
       api.get<CorrectionsPage>(correctionsQuery(filters, REVIEWS_PAGE, pageParam), { signal }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => (last.has_more ? last.next_cursor : null),
+    // A tab, search, sort or filter change keeps the old rows on screen until the new ones land,
+    // instead of a skeleton that collapses the page and moves the scroll.
+    placeholderData: keepPreviousData,
     retry: false,
   });
 }

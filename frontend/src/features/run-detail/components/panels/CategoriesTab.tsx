@@ -5,10 +5,10 @@
  * Compare ranks the values of one key in rows. Both views list the best value first (cv4 C2-5: no sort control).
  * Clicking a value filters the page.
  */
-import { useMemo, useState } from 'react';
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { formatLatency, formatNumericValue, formatPercent, metricBand } from '@/lib/metrics';
-import { applyQueryUpdates } from '@/lib/url-state';
+import { applyQueryUpdates, type QueryUpdates } from '@/lib/url-state';
 import { Button, CardTitle, EmptyState, SegmentedControl, ToggleChips } from '@/ui';
 import { useColumnStep } from '../../lib/columnStep';
 import {
@@ -26,13 +26,52 @@ import {
   type CategoryBreakdown,
   type CategoryGroupStat,
 } from '../../lib/overviewModel';
+import { holdView } from '../../lib/viewAnchor';
 import { useRunPage } from '../../RunContext';
 import styles from './Categories.module.css';
 import panel from './Panels.module.css';
 
+type CategoriesView = 'cards' | 'compare';
+
+/**
+ * The tab reads its two params here and hands the body plain values and a stable writer: the query string changes on
+ * every item open (?item=), which must not re-render the tab (the report sections are kept still on it, RunContext).
+ */
 export function CategoriesTab() {
-  const { model, items, api } = useRunPage();
   const [params, setParams] = useSearchParams();
+  const setRef = useRef(setParams);
+  useLayoutEffect(() => {
+    setRef.current = setParams;
+  });
+  const write = useCallback(
+    (updates: QueryUpdates) =>
+      holdView(() =>
+        setRef.current((prev) => applyQueryUpdates(prev, updates), {
+          replace: true,
+          preventScrollReset: true,
+        }),
+      ),
+    [],
+  );
+  return (
+    <CategoriesBody
+      asked={params.get('category')}
+      view={params.get('category_view') === 'compare' ? 'compare' : 'cards'}
+      write={write}
+    />
+  );
+}
+
+const CategoriesBody = memo(function CategoriesBody({
+  asked,
+  view,
+  write,
+}: {
+  asked: string | null;
+  view: CategoriesView;
+  write: (updates: QueryUpdates) => void;
+}) {
+  const { model, items, api } = useRunPage();
   const [rootRef, , width] = useColumnStep<HTMLDivElement>(1100);
   const metric = api.selectedMetric;
   const rows = useMemo(() => items.map((i) => i.row), [items]);
@@ -52,7 +91,6 @@ export function CategoriesTab() {
     return pickDefaultKey(pool, (k) => spreadOf(categoryBreakdown(api.ctx, model.rows, k, metric, null)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [keyList, metric, model.rows]);
-  const asked = params.get('category');
   const selectedKey = asked && keys.some((k) => k.key === asked) ? asked : fallbackKey;
   // Cards show up to three keys at first (the widest spread first); the toggle chips add or remove keys.
   const [shownKeysState, setShownKeys] = useState<string[] | null>(null);
@@ -75,21 +113,12 @@ export function CategoriesTab() {
   const direction = model.metricDirections[metric] ?? null;
   const fmt = (v: number | null) =>
     v === null ? '—' : numeric ? formatNumericValue(v) : formatPercent(v, 1);
-  const choose = (key: string) =>
-    setParams((prev) => applyQueryUpdates(prev, { category: key }), {
-      replace: true,
-      preventScrollReset: true,
-    });
-  const view = params.get('category_view') === 'compare' ? 'compare' : 'cards';
-  const setViewParam = (v: 'cards' | 'compare') =>
-    setParams((prev) => applyQueryUpdates(prev, { category_view: v === 'cards' ? null : v }), {
-      replace: true,
-      preventScrollReset: true,
-    });
+  const choose = (key: string) => write({ category: key });
+  const setViewParam = (v: CategoriesView) => write({ category_view: v === 'cards' ? null : v });
   return (
     <div className={styles.root} ref={rootRef}>
       <div className={styles.control}>
-        <SegmentedControl<'cards' | 'compare'>
+        <SegmentedControl<CategoriesView>
           label="Categories view"
           value={view}
           onChange={setViewParam}
@@ -107,7 +136,8 @@ export function CategoriesTab() {
             aria-label="Categories shown"
             options={keys.map((k) => ({ value: k.key, label: k.key, count: k.count }))}
             value={shownKeys}
-            onChange={setShownKeys}
+            // a key card comes in or goes away below: the chip pressed stays where it is
+            onChange={(next) => holdView(() => setShownKeys(next))}
             min={1}
           />
         ) : null}
@@ -149,7 +179,7 @@ export function CategoriesTab() {
       )}
     </div>
   );
-}
+});
 
 /** The page filter for one value of a key: on when it is the only value filtered. */
 function useValueFilter(key: string) {
@@ -375,7 +405,8 @@ function KeyCard({
       </div>
       {ordered.length > DEFAULT_VISIBLE_VALUES ? (
         <div className={styles.more}>
-          <Button size="sm" variant="neutral" onPress={() => setAll(!all)}>
+          {/* "Show fewer" shortens the list above the button: the button stays under the pointer */}
+          <Button size="sm" variant="neutral" onPress={() => holdView(() => setAll(!all))}>
             {all ? 'Show fewer' : `Show ${ordered.length - DEFAULT_VISIBLE_VALUES} more`}
           </Button>
         </div>

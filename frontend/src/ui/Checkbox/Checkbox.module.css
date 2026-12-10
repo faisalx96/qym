@@ -21,7 +21,7 @@
   border: 1px solid var(--border-strong);
   border-radius: 3px;
   background: var(--bg-elevated);
-  color: var(--bg-void);
+  color: var(--accent-on-solid);
   transition:
     background var(--transition-fast),
     border-color var(--transition-fast);
@@ -33,8 +33,8 @@
 
 .checkbox[data-selected] .box,
 .checkbox[data-indeterminate] .box {
-  background: var(--accent-primary);
-  border-color: var(--accent-primary);
+  background: var(--accent-solid);
+  border-color: var(--accent-solid);
 }
 
 .checkbox[data-focus-visible] .box {

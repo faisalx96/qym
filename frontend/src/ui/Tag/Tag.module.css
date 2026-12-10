@@ -7,7 +7,7 @@
   padding: 0 var(--space-sm);
   border: 0;
   border-radius: var(--control-radius);
-  background: var(--bg-elevated);
+  background: var(--chip-fill);
   color: var(--text-secondary);
   font-family: var(--font-sans);
   font-size: var(--font-xs);
@@ -46,12 +46,12 @@
 /* One rule for every tone: the tint recipe from tones.css (--tone / --tone-text). */
 .tag[data-tone] {
   color: var(--tone-text);
-  background: color-mix(in srgb, var(--tone) var(--tint-soft), transparent);
+  background: color-mix(in srgb, var(--tone-fill, var(--tone)) var(--tint-soft), transparent);
 }
 
 /* B-17: the admin role tag, gold letters on a 17% gold fill (at 12% gold reads brown on the dark surface). */
 .tag[data-tone='gold'] {
-  background: color-mix(in srgb, var(--tone) var(--tint-gold), transparent);
+  background: color-mix(in srgb, var(--tone-fill, var(--tone)) var(--tint-gold), transparent);
 }
 
 .dot {
@@ -67,7 +67,7 @@
 .tag[data-kind='model'][data-series] {
   gap: 6px;
   color: var(--text-secondary);
-  background: color-mix(in srgb, var(--tone) var(--tint-soft), transparent);
+  background: color-mix(in srgb, var(--tone-fill, var(--tone)) var(--tint-soft), transparent);
 }
 
 /* Task, dataset and model names read as plain text inside their tint: 500, not the 650 of a role or count tag, and at

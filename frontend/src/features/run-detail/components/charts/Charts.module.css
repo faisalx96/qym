@@ -267,7 +267,7 @@
   display: block;
   height: 8px;
   border-radius: 4px;
-  background: var(--bg-elevated);
+  background: var(--chip-fill);
   overflow: hidden;
 }
 
@@ -408,11 +408,11 @@
 }
 
 .quadGood {
-  fill: color-mix(in srgb, var(--success) var(--tint-faint), transparent);
+  fill: color-mix(in srgb, var(--success-fill) var(--tint-faint), transparent);
 }
 
 .quadBad {
-  fill: color-mix(in srgb, var(--error) var(--tint-faint), transparent);
+  fill: color-mix(in srgb, var(--error-fill) var(--tint-faint), transparent);
 }
 
 .quadKey {
@@ -425,11 +425,11 @@
 }
 
 .quadKey[data-q='good'] {
-  background: color-mix(in srgb, var(--success) var(--tint-soft), transparent);
+  background: color-mix(in srgb, var(--success-fill) var(--tint-soft), transparent);
 }
 
 .quadKey[data-q='bad'] {
-  background: color-mix(in srgb, var(--error) var(--tint-soft), transparent);
+  background: color-mix(in srgb, var(--error-fill) var(--tint-soft), transparent);
 }
 
 .outcomeKey {

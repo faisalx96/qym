@@ -18,6 +18,7 @@ import {
   useDatasetItems,
   fetchMatchingItemIds,
   useDeleteItem,
+  useMetadataFacets,
   type Dataset,
   type DatasetItem,
   type DatasetVersion,
@@ -43,7 +44,7 @@ import {
   useToast,
   type Column,
   type RowAction,
-  Flag,
+  OnOffFlag,
 } from '@/ui';
 import { formatLatency, formatJson } from '../lib/itemValue';
 import { cellPreviewText, type RowDensity } from '../lib/cellPreview';
@@ -51,6 +52,7 @@ import { menuLabel } from '../lib/batchCopy';
 import { STATE_OPTIONS, stateCount, stateUrlValue, type StateFilter } from '../lib/itemState';
 import {
   addMetaFilter,
+  markScalarKeys,
   metaFiltersToParams,
   metaModesToParams,
   parseMetaFilters,
@@ -80,8 +82,6 @@ export interface ItemsTabProps {
   onRows?: (rows: DatasetItem[]) => void;
   /** Called after a single-row delete succeeds (the workspace closes a pane showing that item). */
   onDeleted?: (itemId: string) => void;
-  /** Search, label, state or metadata filter changed: the workspace drops its row selection. */
-  onFilterChange?: () => void;
   /** Published version: opens the create-draft flow ("Create a draft to edit items"). */
   onCreateDraft?: () => void;
   /** "All matching" menu: open the batch dialog for the current criteria. */
@@ -110,7 +110,6 @@ export function ItemsTab({
   onOpenItem,
   onRows,
   onDeleted,
-  onFilterChange,
   onCreateDraft,
   onBatch,
   activeKey = null,
@@ -125,9 +124,20 @@ export function ItemsTab({
   const isDraft = version.status === 'draft';
   const canEdit = isDraft && !readOnly;
   const visible = dataset.items_visible;
-  const metaFilters = useMemo(
+  const parsedMeta = useMemo(
     () => parseMetaFilters(route.meta, route.metaMode),
     [route.meta, route.metaMode],
+  );
+  // The facets (shared with the Metadata popover) mark scalar keys, whose several values read without "(any)".
+  const facets = useMetadataFacets(
+    slug,
+    dataset.slug,
+    version.version,
+    parsedMeta.some((f) => f.values.length > 1),
+  );
+  const metaFilters = useMemo(
+    () => markScalarKeys(parsedMeta, facets.data?.paths),
+    [parsedMeta, facets.data],
   );
   const metaParams = useMemo(() => metaFiltersToParams(metaFilters), [metaFilters]);
   const metaModes = useMemo(() => metaModesToParams(metaFilters), [metaFilters]);
@@ -136,7 +146,6 @@ export function ItemsTab({
   useEffect(() => {
     if (search === route.search) return;
     const t = setTimeout(() => {
-      onFilterChange?.();
       setParams(
         (prev) => {
           const next = new URLSearchParams(prev);
@@ -149,7 +158,7 @@ export function ItemsTab({
       );
     }, 200);
     return () => clearTimeout(t);
-  }, [search, route.search, setParams, onFilterChange]);
+  }, [search, route.search, setParams]);
 
   const query = useDatasetItems(
     slug,
@@ -205,8 +214,26 @@ export function ItemsTab({
   const hasUserIds = useMemo(() => items.some((i) => i.item_id && !/^item-\d+$/.test(i.item_id)), [items]);
   const sort = parseItemSort(route.sort);
 
+  // The selection is kept across searches, filters and pages (2026-12-10): the count names the selected rows that are
+  // not on screen, and "Select all N" adds the matching items to it.
+  const shownKeys = useMemo(() => new Set<Key>(items.map((i) => i.item_id)), [items]);
+  const notShown = selection ? [...selection.selected].filter((k) => !shownKeys.has(k)).length : 0;
+  const matchKey = JSON.stringify([
+    dataset.slug,
+    version.version,
+    route.search,
+    route.label,
+    route.state,
+    metaParams,
+    metaModes,
+  ]);
+  const [allMatching, setAllMatching] = useState<{ key: string; ids: string[] } | null>(null);
+  const allMatchingSelected =
+    allMatching?.key === matchKey && allMatching.ids.every((id) => selection?.selected.has(id));
+
   async function selectAll() {
     if (!selection || !query.data) return;
+    const key = matchKey;
     try {
       const ids = await fetchMatchingItemIds(
         slug,
@@ -221,7 +248,8 @@ export function ItemsTab({
         },
         query.data.total,
       );
-      selection.onChange(new Set(ids));
+      selection.onChange(new Set<Key>([...selection.selected, ...ids]));
+      setAllMatching({ key, ids });
     } catch {
       toast.show('Couldn’t select all matching items', { tone: 'error' });
     }
@@ -235,7 +263,7 @@ export function ItemsTab({
     pendingFocus.current = null;
     const move = () => {
       const el = document.querySelector<HTMLElement>('[data-testid="metadata-filter"]');
-      if (el && document.activeElement !== el) el.focus();
+      if (el && document.activeElement !== el) el.focus({ preventScroll: true });
     };
     // not cancelled by a re-render: the route object (and so metaFilters) is new on every render
     for (const delay of [0, 80, 200]) setTimeout(move, delay);
@@ -243,7 +271,6 @@ export function ItemsTab({
 
   function setMeta(next: MetaFilter[]) {
     pendingFocus.current = '';
-    onFilterChange?.();
     setParams(
       (prev) => {
         const params = new URLSearchParams(prev);
@@ -259,7 +286,6 @@ export function ItemsTab({
   }
 
   function clearFilters() {
-    onFilterChange?.();
     setSearch('');
     setParams(
       (prev) => {
@@ -391,11 +417,7 @@ export function ItemsTab({
                 <span dir="ltr" data-row-primary="">
                   {item.item_id}
                 </span>
-                {item.state === 'disabled' ? (
-                  <Flag icon="ban" data-status="disabled">
-                    Disabled
-                  </Flag>
-                ) : null}
+                {item.state === 'disabled' ? <OnOffFlag on={false} off="disabled" /> : null}
               </span>
             ),
           } satisfies Column<DatasetItem>,
@@ -555,15 +577,15 @@ export function ItemsTab({
         rowActions={rowActions}
         // cv4 E2, X7: with the pane open, the highlighted row is the pane's item, not the row clicked or focused last
         activeKey={activeKey}
-        rowProps={(item) => ({
-          'data-state': item.state === 'disabled' ? 'disabled' : undefined,
-        })}
+        // on/off state (§3.3): a disabled item's row reads quieter; its Disabled flag sits after the ID
+        rowState={(item) => (item.state === 'disabled' ? 'off' : undefined)}
         selection={
           selection
             ? {
                 ...selection,
+                notShown,
                 selectAllMatching:
-                  total > items.length
+                  total > items.length && !allMatchingSelected
                     ? { total, noun: 'items', onSelectAll: () => void selectAll() }
                     : undefined,
               }
@@ -598,8 +620,8 @@ export function ItemsTab({
         }
         className={styles.table}
       >
+        {/* The selection actions take a line of their own above the search and filters, which stay usable (2026-12-10) */}
         <DataTable.Toolbar
-          selectionReplaces
           search={
             <SearchField
               label="Search items"
@@ -626,7 +648,6 @@ export function ItemsTab({
                   }))}
                   value={route.state === 'all' ? new Set<Key>() : new Set<Key>([route.state])}
                   onChange={(next) => {
-                    onFilterChange?.();
                     const state: StateFilter = next.size === 1 ? ([...next][0] as StateFilter) : 'all';
                     setQuery({ state: stateUrlValue(state) ?? null, page: null });
                   }}
@@ -639,7 +660,6 @@ export function ItemsTab({
                 items={[{ key: '', label: 'All' }, ...version.labels.map((l) => ({ key: l, label: l }))]}
                 value={route.label}
                 onChange={(key) => {
-                  onFilterChange?.();
                   setQuery({ label: key ? String(key) : null, page: null });
                 }}
               />
