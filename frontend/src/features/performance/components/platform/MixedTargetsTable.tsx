@@ -1,6 +1,6 @@
 import type { PerformanceTarget } from '@/api/performance';
 import { isPlatformTarget, type PlatformTarget } from '@/api/performancePlatform';
-import { DataTable, Flag, StateTag, Tooltip, type Column } from '@/ui';
+import { DataTable, OnOffFlag, StateTag, Tooltip, type Column } from '@/ui';
 import { TargetEnvironment } from '../shared';
 import { SessionHint } from './SessionDialog';
 import { Focusable } from 'react-aria-components';
@@ -30,9 +30,15 @@ export function MixedTargetsTable({
         <div className={styles.row}>
           {t.name}
           <TargetEnvironment production={t.is_production} />
-          {t.archived_at ? <Flag icon="archive">Archived</Flag> : null}
         </div>
       ),
+    },
+    {
+      // on/off state (§3.3): Active or Archived at one x on every row; an archived row also reads quieter
+      id: 'status',
+      header: 'Status',
+      type: 'status',
+      cell: (t) => <OnOffFlag on={!t.archived_at} off="archived" />,
     },
     {
       id: 'kind',
@@ -76,6 +82,7 @@ export function MixedTargetsTable({
       aria-label="Targets"
       rows={targets}
       rowKey={(t) => t.id}
+      rowState={(t) => (t.archived_at ? 'off' : undefined)}
       columns={columns}
       responsive="scroll"
       rowActions={

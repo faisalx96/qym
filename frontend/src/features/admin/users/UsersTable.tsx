@@ -4,7 +4,7 @@ import { ApiError } from '@/lib/http';
 import {
   ConfirmDialog,
   DataTable,
-  Flag,
+  OnOffFlag,
   SearchField,
   Tag,
   Text,
@@ -24,7 +24,7 @@ export interface UsersTableProps {
 
 const UNDO_MS = 10_000;
 
-/** Users table: role tag, status badge, Edit + Disable (confirm, Undo toast) / Enable (no confirm). */
+/** Users table: role tag, Active or Disabled, Edit + Disable (confirm, Undo toast) / Enable (no confirm). */
 export function UsersTable({ users, meId, onEdit, highlightId }: UsersTableProps) {
   const update = useUpdateUser();
   const toast = useToast();
@@ -98,14 +98,18 @@ export function UsersTable({ users, meId, onEdit, highlightId }: UsersTableProps
                 you
               </Tag>
             ) : null}
-            {/* on/off state: only the exception shows, after the name (no Status column) */}
-            {u.is_active ? null : (
-              <Flag icon="ban" data-status="disabled" className={styles.offMark}>
-                Disabled
-              </Flag>
-            )}
           </span>
         ),
+      },
+      {
+        // on/off state (§3.3): Active or Disabled at one x on every row; a disabled row also reads quieter
+        id: 'status',
+        header: 'Status',
+        type: 'status',
+        width: 110,
+        priority: 1,
+        sort: { key: 'status', compare: (a, b) => Number(b.is_active) - Number(a.is_active) },
+        cell: (u) => <OnOffFlag on={u.is_active} off="disabled" />,
       },
       {
         id: 'email',
@@ -134,6 +138,7 @@ export function UsersTable({ users, meId, onEdit, highlightId }: UsersTableProps
         columns={columns}
         rows={shown}
         rowKey={(u) => u.id}
+        rowState={(u) => (u.is_active ? undefined : 'off')}
         // A row opens its Edit dialog, so the row is clickable and the shared table makes its name the row's
         // primary text: green while the row is hovered or focused (cv4 A3).
         onRowOpen={onEdit}

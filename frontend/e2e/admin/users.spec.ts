@@ -57,7 +57,7 @@ test.describe('disable / enable', () => {
     const toast = page.getByText('Disabled Disable Me');
     await expect(toast).toBeVisible();
     await page.getByRole('button', { name: 'Undo' }).click();
-    // on/off state: an active user shows no mark (only Disabled shows, after the name)
+    // on/off state: an active user reads Active in the Status column, not Disabled
     await expect(row.locator('[data-status="disabled"]')).toHaveCount(0);
     await expect(page.getByText(/Enabled Disable Me again/)).toBeVisible();
     // server agrees

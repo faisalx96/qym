@@ -17,6 +17,7 @@ import {
   ConfirmDialog,
   DataTable,
   ErrorState,
+  OnOffFlag,
   SearchField,
   Select,
   Stack,
@@ -66,6 +67,15 @@ export function MembersTab() {
       hideable: false,
       priority: 1,
       cell: (m) => <UserName id={m.user_id} name={m.display_name} email={m.email} />,
+    },
+    {
+      // on/off state (§3.3): an admin can disable a person's account; the member row says so, quieter
+      id: 'status',
+      header: 'Status',
+      type: 'status',
+      width: 110,
+      priority: 1,
+      cell: (m) => <OnOffFlag on={m.is_active} off="disabled" />,
     },
     { id: 'email', header: 'Email', type: 'id', width: 220, priority: 2, cell: (m) => m.email },
     {
@@ -204,6 +214,7 @@ export function MembersTab() {
           loading={members.isPending}
           skeletonRows={3}
           rowKey={(m) => m.user_id}
+          rowState={(m) => (m.is_active ? undefined : 'off')}
           storageKey="settings-members"
           empty="No members yet"
         />

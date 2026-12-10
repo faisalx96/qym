@@ -107,6 +107,19 @@ describe('API keys tab: platform-issued credentials are grouped', () => {
     expect(within(group).queryByText('CI pipeline')).toBeNull();
   });
 
+  it('labels every key Active or Revoked and lists the revoked keys after the active ones', async () => {
+    install([key('a', 'Old key', { revoked_at: '2026-11-01T10:00:00Z' }), key('b', 'CI pipeline')]);
+    renderTab();
+    const main = await screen.findByRole('grid', { name: 'API keys' });
+    await within(main).findByText('CI pipeline');
+    const rows = within(main).getAllByRole('row').slice(1);
+    expect(rows.map((r) => r.getAttribute('data-row-key'))).toEqual(['b', 'a']);
+    expect(rows[0]!.getAttribute('data-state')).toBeNull();
+    expect(within(rows[0]!).getByText('Active')).toHaveAttribute('data-status', 'active');
+    expect(rows[1]!.getAttribute('data-state')).toBe('off');
+    expect(within(rows[1]!).getByText('Revoked')).toHaveAttribute('data-status', 'revoked');
+  });
+
   it('renders no group when the project has no experiment keys', async () => {
     install([key('a', 'CI pipeline')]);
     renderTab();
