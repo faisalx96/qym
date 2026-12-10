@@ -26,6 +26,42 @@ export function Flag({ tone = 'neutral', icon, className, children, ...rest }: F
   );
 }
 
+/** The off words of an item that is normally on, each with its glyph (DESIGN_LANGUAGE §3.3 "On/off state"). */
+const OFF_STATE = {
+  revoked: { word: 'Revoked', icon: 'ban' },
+  disabled: { word: 'Disabled', icon: 'ban' },
+  archived: { word: 'Archived', icon: 'archive' },
+} as const satisfies Record<string, { word: string; icon: IconName }>;
+
+export type OffState = keyof typeof OFF_STATE;
+
+export interface OnOffFlagProps extends Omit<HTMLAttributes<HTMLSpanElement>, 'children'> {
+  /** True: the item is on (Active). */
+  on: boolean;
+  /** What the item is when it is off: the word and glyph. */
+  off: OffState;
+}
+
+/**
+ * The on/off state of a row in a list that holds both (an API key, a token, a user, a project, an environment, a
+ * target): green Active with a check, or the off word with its glyph in `--text-secondary`. It sits in the list's
+ * Status column, and the table quiets the off row with `rowState="off"` (DESIGN_LANGUAGE §3.3 "On/off state").
+ */
+export function OnOffFlag({ on, off, ...rest }: OnOffFlagProps) {
+  if (on)
+    return (
+      <Flag tone="success" icon="check" data-status="active" data-onoff="on" {...rest}>
+        Active
+      </Flag>
+    );
+  const { word, icon } = OFF_STATE[off];
+  return (
+    <Flag icon={icon} data-status={off} data-onoff="off" {...rest}>
+      {word}
+    </Flag>
+  );
+}
+
 /** 'Required' after a slot or field name: the red Field star, then the word in the neutral Flag look (B-12). */
 export function RequiredFlag(props: Omit<FlagProps, 'children' | 'tone' | 'icon'>) {
   return (

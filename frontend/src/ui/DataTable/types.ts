@@ -117,7 +117,8 @@ export interface RowAction<R> {
   onPress: (row: R) => void;
 }
 
-export type RowStateKind = 'error' | 'warn' | 'live' | 'new';
+/** `off`: an item that is normally on is revoked, disabled or archived; the row's text steps down the ramp (§3.3). */
+export type RowStateKind = 'error' | 'warn' | 'live' | 'new' | 'off';
 
 export interface SelectionConfig<R> {
   selected: Set<Key>;

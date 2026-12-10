@@ -252,6 +252,7 @@ function QueueSkeleton() {
 
 export const ENVIRONMENT_COLUMNS: SkeletonColumn[] = [
   { header: 'Environment', flex: true, priority: 1 },
+  { header: 'Status', type: 'status', width: 110, priority: 1 },
   { header: 'URL', width: 230, priority: 3 },
   { header: 'Health', type: 'status', width: 110, priority: 1 },
   { header: 'Schema', width: 130, priority: 2 },
@@ -995,6 +996,7 @@ export const ADMIN_LIVE_COLUMNS = adminRunColumns('Progress', 'Updated');
 export const ADMIN_RECENT_COLUMNS = adminRunColumns('Items', 'Created');
 export const ADMIN_PROJECT_COLUMNS: SkeletonColumn[] = [
   { header: 'Project', flex: true, priority: 1 },
+  { header: 'Status', type: 'status', width: 110, priority: 1 },
   { header: 'Slug', type: 'id', width: 160, priority: 2 },
   { header: 'Members', type: 'number', width: 90, priority: 2 },
   { header: 'Runs', type: 'number', width: 80, priority: 2 },
@@ -1003,6 +1005,7 @@ export const ADMIN_PROJECT_COLUMNS: SkeletonColumn[] = [
 ];
 export const ADMIN_USER_COLUMNS: SkeletonColumn[] = [
   { header: 'User', flex: true, priority: 1 },
+  { header: 'Status', type: 'status', width: 110, priority: 1 },
   { header: 'Email', type: 'id', width: 240, priority: 2 },
   { header: 'Role', width: 110, priority: 2 },
 ];

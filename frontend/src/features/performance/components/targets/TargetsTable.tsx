@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import type { PerformanceTarget } from '@/api/performance';
 import { performanceRunPath } from '@/app/routes';
 import { formatTableDate } from '@/lib/dates';
-import { DataTable, Flag, Skeleton, UserName, type Column, type RowAction } from '@/ui';
+import { DataTable, OnOffFlag, Skeleton, UserName, type Column, type RowAction } from '@/ui';
 import { count, span } from '../../lib/format';
 import { SignInTag } from '../new/parts';
 import { RunStatus, TargetEnvironment } from '../shared';
@@ -79,10 +79,16 @@ function columns(slug: string): Column<PerformanceTarget>[] {
           <span>{t.name}</span>
           {/* The area's one environment mark (as Live marks a source's environment, cv5 M2). */}
           <TargetEnvironment production={t.is_production} />
-          {/* An exception on an item that is normally in use: the grey Flag after the name (§3.3, rule 3). */}
-          {t.archived_at ? <Flag icon="archive">Archived</Flag> : null}
         </span>
       ),
+    },
+    {
+      // on/off state (§3.3): Active or Archived at one x on every row; an archived row also reads quieter
+      id: 'status',
+      header: 'Status',
+      type: 'status',
+      width: 110,
+      cell: (t) => <OnOffFlag on={!t.archived_at} off="archived" />,
     },
     {
       id: 'address',
@@ -253,6 +259,7 @@ export function TargetsTable({
       rows={rows}
       rowKey={(t) => t.id}
       rowActions={acts}
+      rowState={(t) => (!isPlaceholder(t) && t.archived_at ? 'off' : undefined)}
       rowProps={(t) =>
         isPlaceholder(t)
           ? { 'data-performance-placeholder': '', 'aria-hidden': 'true' }

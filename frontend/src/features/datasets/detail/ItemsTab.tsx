@@ -43,7 +43,7 @@ import {
   useToast,
   type Column,
   type RowAction,
-  Flag,
+  OnOffFlag,
 } from '@/ui';
 import { formatLatency, formatJson } from '../lib/itemValue';
 import { cellPreviewText, type RowDensity } from '../lib/cellPreview';
@@ -391,11 +391,7 @@ export function ItemsTab({
                 <span dir="ltr" data-row-primary="">
                   {item.item_id}
                 </span>
-                {item.state === 'disabled' ? (
-                  <Flag icon="ban" data-status="disabled">
-                    Disabled
-                  </Flag>
-                ) : null}
+                {item.state === 'disabled' ? <OnOffFlag on={false} off="disabled" /> : null}
               </span>
             ),
           } satisfies Column<DatasetItem>,
@@ -542,9 +538,8 @@ export function ItemsTab({
         rowActions={rowActions}
         // cv4 E2, X7: with the pane open, the highlighted row is the pane's item, not the row clicked or focused last
         activeKey={activeKey}
-        rowProps={(item) => ({
-          'data-state': item.state === 'disabled' ? 'disabled' : undefined,
-        })}
+        // on/off state (§3.3): a disabled item's row reads quieter; its Disabled flag sits after the ID
+        rowState={(item) => (item.state === 'disabled' ? 'off' : undefined)}
         selection={
           selection
             ? {

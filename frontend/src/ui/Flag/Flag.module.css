@@ -17,6 +17,13 @@
   color: var(--text-muted);
 }
 
+/* OnOffFlag off (Revoked, Disabled, Archived): one step brighter and bolder than the neutral flag, so the word stays
+   the clearest text of a row the table has quieted to --text-muted (§3.3 "On/off state"). */
+.flag[data-onoff='off'] {
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
 .icon {
   flex: none;
 }

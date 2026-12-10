@@ -832,9 +832,10 @@ Latency-sensitive or Required is a `Flag`, and no page draws its own filled pill
   2. A condition now, or the result of a check (health of an environment or worker, a connection, a credential, a
      setting that is configured or not, an item's Pass or Fail, a SQL statement or check, a service call, a canary, a
      turn diagnosis, a comparison verdict, a decision in a review log)? A `StateTag`.
-  3. An exception on an item that is normally on (archived project, disabled user, item or environment, revoked key or
-     token)? A grey `Flag` after the item's name: `archive` glyph for Archived, `ban` for Disabled and Revoked. The
-     normal state shows nothing, and a table has no Status column for an on/off state.
+  3. An on/off state of an item that is normally on (archived project or target, disabled user, member, item or
+     environment, revoked key or token)? In a list that holds both, the "On/off state" recipe below: an `OnOffFlag` in
+     a Status column on every row and `rowState="off"` on the off row. A single item (page header, pane, menu entry)
+     keeps the grey `Flag` after its name: `archive` glyph for Archived, `ban` for Disabled and Revoked.
   4. A save state? Plain text: `--text-muted`, `--error` only when the save failed. No figure.
 
   A row may show a `StatusMark` and a `StateTag` together: a job can be Running on an environment that is Healthy.
@@ -867,6 +868,28 @@ Latency-sensitive or Required is a `Flag`, and no page draws its own filled pill
   (Error, Fail, Stale, Rejected in a review log), neutral unknown, skipped, not yet or no verdict. A priority keeps its
   own scale. The environment of a live source is a StateTag (cv5 M2): production `success`, staging or another
   pre-production environment `info`, an unknown name neutral (`features/live/lib/environment.ts`).
+
+- **On/off state** (`OnOffFlag` in `ui/Flag`, `rowState="off"` on `DataTable`; owner 2026-12-10: "for things like
+  and similar to api key revoked status, its so visually unclear that i look for the rows where the revoke red button
+  is not there"). It replaces "only the exception shows" in lists: a grey word after a name read as a caption, and the
+  only clear cue was the missing Revoke button. Use it in every list where an item that is normally on can be off and
+  both kinds show together: API keys and Evaluation Service keys, dataset read and experiment tokens, admin Users and
+  Projects, project Members, Environments, performance Targets.
+  - **Label on every row, at one x.** A `Status` column (`type: 'status'`, 110px, priority 1) right after the name
+    column holds `<OnOffFlag on={...} off="revoked|disabled|archived" />`. On is `Active`: the success Flag with the
+    `check` glyph. Off is the word with its glyph (`ban` Revoked and Disabled, `archive` Archived) in `--text-secondary`
+    / 600, one step brighter than the neutral Flag. The word and the glyph shape carry the state, the colour only
+    adds to it. No tinted pill: a row may already hold a role tag (one tint fill per row). Its `data-status` is
+    `active`, `revoked`, `disabled` or `archived`.
+  - **The off row reads quieter.** `rowState={(r) => (off ? 'off' : undefined)}`: cell text steps down to
+    `--text-muted` and a name that is white at rest (`a[data-link='name']`, `TwoLine` primary) to
+    `--text-secondary`. No rail, no wash, no opacity and never `--text-dim`: every value stays readable (AA in both
+    themes), tags keep their own colours, and hover still turns the name green.
+  - **Order.** Where the list has no sort of its own, the off rows come after the on rows, the API's order kept
+    inside each part (API keys and tokens, Targets). A sortable list sorts by Status (on first) from its header.
+  - **Exceptions.** A list that shows only off or only on rows through a filter (dataset items: Active, Disabled,
+    All) has no Status column: the off row keeps `rowState="off"` and an `OnOffFlag on={false}` after its ID. A
+    single item (page header, pane, menu, card head) keeps the grey `Flag` after its name.
 
 - **Flag** (`Flag`): a fact attached to an item that is not a lifecycle (Private test set, Restricted, View only,
   Duplicate, Needs examples, Irreversible, a purge due date). An optional 12px glyph and the word in the tone
@@ -1060,7 +1083,8 @@ range; a toolbar has no count. A count tag after a card title or a name is not a
   first priority-1 column, or any element with `data-row-primary`, `RunName` links included) turns `--accent-primary`
   while the row is hovered or holds keyboard focus, never underlined; **flush corner (cv4 F2):** under a toolbar (or
   over a footer) the body is square at that edge, so the header row and the rows sit flush with the card edge; `rowState` draws a 3px rail (error, warn, live,
-  new) and `error` and `live` also wash the row at `--tint-faint` (6%), the only washes allowed in a table; `live` is
+  new) and `error` and `live` also wash the row at `--tint-faint` (6%), the only washes allowed in a table; `off` draws
+  no rail and no wash, it steps the row's text down the ramp (see "On/off state"); `live` is
   not drawn when a Status column already shows the live step (Experiments, cv5 M4; the runs list, 17 Nov R6). Numeric/ID columns add mono and `tabular-nums` per column type, scalar numbers are centred, header and values, in every
   table (C236: the default for numeric column types in `ui/DataTable/model.ts`; `align` overrides it); a column
   whose primary content is a score bar aligns its header to the bar's left edge. Column groups render a

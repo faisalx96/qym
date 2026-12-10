@@ -836,6 +836,19 @@
     var(--pin-line, 0 0 0 transparent);
 }
 
+/* On/off state (§3.3): an off row (revoked, disabled, archived) steps its text one notch down the ramp, cell text to
+   --text-muted and a name that is white at rest to --text-secondary. No rail, no wash, no opacity and never --text-dim:
+   the row stays readable. Tags and flags keep their own colours, so the Status column's OnOffFlag reads first. */
+.tr[data-state='off'] > td,
+.card2[data-state='off'] {
+  color: var(--text-muted);
+}
+
+.tr[data-state='off'] :where(a[data-link='name']:not(:hover), .primaryLine),
+.card2[data-state='off'] :where(a[data-link='name']:not(:hover), .primaryLine) {
+  color: var(--text-secondary);
+}
+
 /* A focused row reads as one framed band (2px top and bottom on every cell, the ends closed), also over a state rail. */
 .tr:focus-visible td {
   box-shadow:
