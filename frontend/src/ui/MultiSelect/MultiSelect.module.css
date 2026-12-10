@@ -65,10 +65,12 @@
   color: var(--text-muted);
 }
 
+/* As Select `.value`: a line-height of 1 with `overflow: hidden` cuts the descenders, so the text gets its full line. */
 .triggerValue {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  line-height: 1.5;
 }
 
 .popover {
