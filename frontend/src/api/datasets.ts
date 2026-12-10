@@ -1003,7 +1003,8 @@ export function useEnableItem(slug: string, ref: string, version: string) {
   });
 }
 
-export type BatchAction = 'disable' | 'enable' | 'delete';
+/** `enable_only` takes `item_ids` alone: those items end enabled, every other item of the version disabled. */
+export type BatchAction = 'disable' | 'enable' | 'enable_only' | 'delete';
 
 export interface BatchFilterBody {
   search?: string;
@@ -1028,6 +1029,10 @@ export interface BatchResponse {
   version_status: VersionStatus;
   dry_run: boolean;
   missing_item_ids?: string[];
+  /** enable_only: picked items it enables, other items it disables, and all items outside the pick */
+  enable_count?: number;
+  disable_count?: number;
+  other_count?: number;
 }
 
 export function postItemsBatch(slug: string, ref: string, version: string, body: BatchRequestBody) {
