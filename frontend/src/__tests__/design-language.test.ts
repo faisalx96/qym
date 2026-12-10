@@ -389,7 +389,7 @@ describe('primitive module contracts', () => {
     const th = css.match(/\.thead th \{([^}]*)\}/)?.[1] ?? '';
     expect(th).toContain('font-size: var(--font-sm)');
     expect(th).toContain('color: var(--text-muted)');
-    expect(th).toContain('background: var(--bg-elevated)');
+    expect(th).toContain('background: var(--table-head-bg)');
     expect(th).toContain('text-transform: uppercase');
     const td = css.match(/\.tbody td \{([^}]*)\}/)?.[1] ?? '';
     expect(td).toContain('font-size: var(--font-base)');

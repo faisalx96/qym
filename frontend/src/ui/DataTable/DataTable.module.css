@@ -12,7 +12,7 @@
   width: 100%;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-  background: var(--bg-base);
+  background: var(--table-bg);
 }
 
 .card[data-density='compact'] {
@@ -120,7 +120,7 @@
 .thead th {
   font-size: var(--font-sm);
   color: var(--text-muted);
-  background: var(--bg-elevated);
+  background: var(--table-head-bg);
   text-transform: uppercase;
   letter-spacing: 0.05em;
   font-weight: 650;
@@ -408,7 +408,7 @@
   border-bottom: 1px solid var(--row-line);
   background:
     linear-gradient(var(--row-tint, transparent), var(--row-tint, transparent)),
-    var(--row-base, var(--bg-base));
+    var(--row-base, var(--table-bg));
   overflow: hidden;
   white-space: nowrap;
   outline: none;
@@ -747,17 +747,17 @@
 .bodyHost[data-scroll-end] .tbody > .tr {
   background:
     linear-gradient(var(--row-tint, transparent), var(--row-tint, transparent)),
-    var(--row-base, var(--bg-base));
+    var(--row-base, var(--table-bg));
 }
 
 .tr {
   scroll-margin-top: var(--table-header-height);
-  --row-base: var(--bg-base);
+  --row-base: var(--table-bg);
   outline: none;
 }
 
 .tr[data-zebra] {
-  --row-base: color-mix(in srgb, var(--text-primary) var(--zebra-step), var(--bg-base));
+  --row-base: color-mix(in srgb, var(--text-primary) var(--zebra-step), var(--table-bg));
 }
 
 .tr[data-clickable] {

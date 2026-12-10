@@ -370,6 +370,18 @@
   --role-admin: #e0bc4a; /* admin role tag (Q16 B) */
   --stripe-step: 2%; /* page list stripe: --text-primary mixed into the row base (resolution 14, owner tunes) */
   --stripe-step-report: 1%; /* report-table stripe: half the page stripe */
+  /* Nesting fills. Dark: a nested layer is a step lighter than its parent, as it always was. Light overrides them so
+     each nested layer is brighter than its parent too: a white table on the page, white wells on a tinted drawer. */
+  --table-bg: var(--bg-base); /* a DataTable card and its rows */
+  --table-head-bg: var(--bg-elevated); /* a DataTable header */
+  --pane-bg: var(--bg-surface); /* the item drawer ground */
+  --well-bg: var(--bg-elevated); /* a drawer block (Input, Expected, Output, Metrics) */
+  --well-tile-bg: color-mix(in srgb, var(--text-primary) 4%, transparent); /* a tile inside a block (one pass) */
+  --well-edge: transparent; /* the outline of a block or tile */
+  --well-head-bg: var(--bg-active); /* the metric table title line */
+  --well-thead-bg: var(--chip-fill-strong); /* a table head inside a block */
+  --well-row-bg: color-mix(in srgb, var(--text-primary) 2%, transparent); /* a table row inside a block */
+  --well-row-zebra: color-mix(in srgb, var(--text-primary) 5%, transparent); /* its zebra row */
   --error-text: color-mix(in srgb, var(--error) 75%, var(--text-primary)); /* 5.15:1 on a 12% error tint */
 
   --chart-6: #a3e635;
@@ -583,6 +595,17 @@
   --accent-wash: 20%; /* the accent button needs more mint than a tag to read as a button on white */
   --accent-wash-hover: 32%;
   --ring-stroke: 6; /* a thin ring on white reads lighter than its bold number: a thicker line keeps one colour */
+  --table-bg: var(--bg-surface);
+  --table-head-bg: var(--bg-base);
+  --pane-bg: var(--bg-base);
+  --well-bg: var(--bg-surface);
+  --well-tile-bg: var(--bg-surface);
+  --well-edge: var(--border-subtle);
+  --well-head-bg: var(--bg-base);
+  --well-thead-bg: var(--bg-base);
+  --well-row-bg: transparent;
+  --well-row-zebra: color-mix(in srgb, var(--text-primary) 1.5%, transparent);
+  --stripe-step: 1.2%;
   --tint-soft: 14%; /* a little more colour in every tag, pill and chip on paper */
   --focus-ring: 0 0 0 2px rgba(0, 212, 170, 0.35);
   --shadow-popover: 0 12px 28px rgba(24, 24, 40, 0.14);
