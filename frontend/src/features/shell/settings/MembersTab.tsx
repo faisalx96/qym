@@ -33,18 +33,11 @@ import { useAuth } from '../AuthContext';
 import { useProjectContext } from '../ProjectContext';
 import { plural } from '../plural';
 import styles from './settings.module.css';
+import { ROLE_HELP, ROLE_ITEMS, memberSkeletonRows, membersDescription } from './copy';
 import { transferCandidates } from './transferCandidates';
 import { SettingsCard } from './SettingsCard';
 
 type Role = 'VIEWER' | 'MEMBER' | 'MANAGER';
-const ROLE_ITEMS = [
-  { key: 'VIEWER', label: 'Viewer' },
-  { key: 'MEMBER', label: 'Member' },
-  { key: 'MANAGER', label: 'Manager' },
-];
-/** What each role can do (C033), under the role select. */
-const ROLE_HELP =
-  'Viewer: opens, compares and exports. Member: also runs, reviews and edits. Manager: also manages members and settings.';
 
 export function MembersTab() {
   const { project, readOnly, canManage } = useProjectContext();
@@ -182,15 +175,7 @@ export function MembersTab() {
   const canTransfer = ownedTotal > 0 && !readOnly && others.length > 0;
 
   return (
-    <SettingsCard
-      title="Members"
-      description={
-        canManage
-          ? 'People who can open this project. Managers add and remove members and change their roles.'
-          : 'People who can open this project. Only project managers can change members.'
-      }
-      data-members
-    >
+    <SettingsCard title="Members" description={membersDescription(canManage)} data-members>
       {canManage && !readOnly ? (
         <>
           <AddMemberBar projectId={project.id} existing={members.data ?? []} />
@@ -212,7 +197,7 @@ export function MembersTab() {
           columns={columns}
           rows={members.data ?? []}
           loading={members.isPending}
-          skeletonRows={3}
+          skeletonRows={memberSkeletonRows(project.member_count)}
           rowKey={(m) => m.user_id}
           rowState={(m) => (m.is_active ? undefined : 'off')}
           storageKey="settings-members"

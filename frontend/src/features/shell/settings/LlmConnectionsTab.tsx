@@ -34,6 +34,7 @@ import {
   placeConnectionError,
   type ConnectionErrors,
 } from './ConnectionFields';
+import { LLM_CONNECTIONS_DESCRIPTION } from './copy';
 import styles from './settings.module.css';
 import { SettingsCard } from './SettingsCard';
 
@@ -171,7 +172,7 @@ export function LlmConnectionsTab() {
     <Stack gap="lg">
       <SettingsCard
         title="LLM connections"
-        description="Model providers that auto-analysis and experiments call."
+        description={LLM_CONNECTIONS_DESCRIPTION}
         action={
           canEdit && !showForm ? (
             <div ref={addRef}>

@@ -4,11 +4,12 @@
  * the loaded page (skeleton redesign).
  */
 import type { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import type { PendingCorrection, RunRow } from '@/api/dashboardTypes';
 import {
   Bone,
   DataTable,
+  EmptyState,
   ErrorState,
   Flag,
   Icon,
@@ -22,10 +23,12 @@ import {
   Text,
   Card as UiCard,
   type Column,
+  type IconName,
 } from '@/ui';
 import { constrained } from '@/features/shell/layout';
 import { projectPath, runPath } from '@/app/routes';
 import { formatRelative } from '@/lib/format';
+import { hintedRows, readLastCount } from '@/lib/lastCount';
 import { textDirAttrs } from '@/lib/text';
 import { ModelCell, Mono, OwnerCell, StatusCell } from './cells';
 import { pendingIssue } from './pendingReview';
@@ -54,7 +57,16 @@ export const DAYS_OPTIONS = [
   { value: '90' as const, label: '90d' },
 ];
 
-const KPI_NAMES: [string, string][] = [
+type KpiKey = 'runs' | 'execution_success' | 'runs_with_errors' | 'models' | 'items';
+export const KPI_ICON: Record<KpiKey, IconName> = {
+  runs: 'chart',
+  execution_success: 'check',
+  runs_with_errors: 'warning',
+  models: 'feedback',
+  items: 'list',
+};
+
+const KPI_NAMES: [KpiKey, string][] = [
   ['runs', 'Runs'],
   ['execution_success', 'Execution success'],
   ['runs_with_errors', 'Runs with errors'],
@@ -62,7 +74,7 @@ const KPI_NAMES: [string, string][] = [
   ['items', 'Items'],
 ];
 
-/** The KPI strip with its five labels and bone values. */
+/** The KPI strip with its five labels, their icons and bone values; only Runs has a sub line ("N approved"). */
 export function KpiStripSkeleton() {
   return (
     <StatStrip
@@ -72,15 +84,64 @@ export function KpiStripSkeleton() {
         key,
         label,
         value: <Bone w="5ch" />,
-        sub: <Bone w={key === 'runs' ? '16ch' : '8ch'} />,
+        icon: <Icon name={KPI_ICON[key]} />,
+        sub: key === 'runs' ? <Bone w="10ch" /> : undefined,
         help: 'Loading',
       }))}
     />
   );
 }
 
-/** The trend body: the headline value, the change and the summary line, then the chart's own height. */
-export function TrendSkeleton() {
+/** Last-count hint names of the Overview parts (lib/lastCount.ts). */
+export const OVERVIEW_COUNT = {
+  trend: (days: string) => `overview-trend-${days}d`,
+  live: 'overview-live',
+  recent: 'overview-recent',
+  pending: 'overview-pending',
+  approved: 'overview-approved',
+} as const;
+
+/**
+ * What each Overview part showed the last time it loaded in this project: the rows of each list (capped at the limit
+ * the part asks for) and whether the Trend was its empty state. An unknown project draws the common case.
+ */
+export function overviewHints(slug: string, days = '7') {
+  return {
+    trendEmpty: readLastCount(OVERVIEW_COUNT.trend(days), slug) === 0,
+    live: hintedRows(readLastCount(OVERVIEW_COUNT.live, slug), 8, 0),
+    recent: Math.max(1, hintedRows(readLastCount(OVERVIEW_COUNT.recent, slug), 5, 5)),
+    pending: hintedRows(readLastCount(OVERVIEW_COUNT.pending, slug), 6, 0),
+    approved: hintedRows(readLastCount(OVERVIEW_COUNT.approved, slug), 5, 0),
+  };
+}
+
+/** A compact EmptyState with bones for its title and line: the loaded empty part's own box. */
+export function EmptySkeleton() {
+  return <EmptyState compact title={<Bone w="16ch" />} body={<Bone w="44ch" />} />;
+}
+
+/** A runs list part while it loads: `rows` bone rows under the real header, or the empty state's box at zero. */
+export function RunsListSkeleton({
+  slug,
+  kind,
+  label,
+  rows,
+}: {
+  slug: string;
+  kind: 'live' | 'recent' | 'approved';
+  label: string;
+  rows: number;
+}) {
+  if (rows === 0) return <EmptySkeleton />;
+  return <RunsList slug={slug} rows={[]} kind={kind} label={label} loading skeletonRows={rows} />;
+}
+
+/**
+ * The trend body: the headline value, the change and the summary line, then the chart's own height. `empty`: the
+ * last load of this range had no finished runs, so the frame is the empty state's box.
+ */
+export function TrendSkeleton({ empty = false }: { empty?: boolean }) {
+  if (empty) return <EmptySkeleton />;
   return (
     <>
       <div className={styles.trendHead}>
@@ -132,8 +193,18 @@ export function ReviewsSkeleton({ rows = 3 }: { rows?: number }) {
   );
 }
 
-/** The panels below the KPI strip, every query still loading. */
-export function OverviewPanels({ slug, readOnly }: { slug: string; readOnly?: boolean }) {
+/** The panels below the KPI strip, every query still loading (the counts the parts last loaded with). */
+export function OverviewPanels({
+  slug,
+  readOnly,
+  days = '7',
+}: {
+  slug: string;
+  readOnly?: boolean;
+  /** The Trend range from the URL (OverviewPage reads `range`). */
+  days?: '7' | '30' | '90';
+}) {
+  const hint = overviewHints(slug, days);
   return (
     <>
       <Card
@@ -143,10 +214,10 @@ export function OverviewPanels({ slug, readOnly }: { slug: string; readOnly?: bo
         hideViewAll
         aside={
           <div className={styles.trendControls}>
-            <SegmentedControl label="Trend range" value="7" onChange={noop} options={DAYS_OPTIONS} />
+            <SegmentedControl label="Trend range" value={days} onChange={noop} options={DAYS_OPTIONS} />
           </div>
         }
-        skeleton={<TrendSkeleton />}
+        skeleton={<TrendSkeleton empty={hint.trendEmpty} />}
       >
         {null}
       </Card>
@@ -156,7 +227,16 @@ export function OverviewPanels({ slug, readOnly }: { slug: string; readOnly?: bo
             title="Live runs"
             to={projectPath(slug)}
             skeleton={
-              <RunsList slug={slug} rows={[]} kind="live" label="Live runs" loading skeletonRows={2} />
+              hint.live ? (
+                <RunsList
+                  slug={slug}
+                  rows={[]}
+                  kind="live"
+                  label="Live runs"
+                  loading
+                  skeletonRows={hint.live}
+                />
+              ) : null
             }
           >
             {null}
@@ -164,9 +244,7 @@ export function OverviewPanels({ slug, readOnly }: { slug: string; readOnly?: bo
           <Part
             title="Recent runs"
             to={projectPath(slug)}
-            skeleton={
-              <RunsList slug={slug} rows={[]} kind="recent" label="Recent runs" loading skeletonRows={5} />
-            }
+            skeleton={<RunsListSkeleton slug={slug} kind="recent" label="Recent runs" rows={hint.recent} />}
           >
             {null}
           </Part>
@@ -179,7 +257,7 @@ export function OverviewPanels({ slug, readOnly }: { slug: string; readOnly?: bo
               title="Pending reviews"
               description="Corrections waiting for a reviewer"
               to={projectPath(slug, 'reviews')}
-              skeleton={<ReviewsSkeleton />}
+              skeleton={hint.pending ? <ReviewsSkeleton rows={hint.pending} /> : <EmptySkeleton />}
             >
               {null}
             </Part>
@@ -188,14 +266,7 @@ export function OverviewPanels({ slug, readOnly }: { slug: string; readOnly?: bo
             title="Approved runs"
             to={projectPath(slug)}
             skeleton={
-              <RunsList
-                slug={slug}
-                rows={[]}
-                kind="approved"
-                label="Approved runs"
-                loading
-                skeletonRows={5}
-              />
+              <RunsListSkeleton slug={slug} kind="approved" label="Approved runs" rows={hint.approved} />
             }
           >
             {null}
@@ -207,17 +278,23 @@ export function OverviewPanels({ slug, readOnly }: { slug: string; readOnly?: bo
 }
 
 /** The whole Overview page before the project (or the page's chunk) has loaded. */
-export function OverviewSkeleton({ slug, name }: { slug: string; name?: string }) {
+export function OverviewSkeleton({ slug }: { slug: string }) {
+  // The page's origin and range come from the URL; the frame shows the same picks (OverviewPage).
+  const [params] = useSearchParams();
+  const originParam = params.get('origin');
+  const origin = originParam === 'official' || originParam === 'local' ? originParam : 'all';
+  const range = params.get('range');
+  const days = range === '30d' ? '30' : range === '90d' ? '90' : '7';
   return (
     <div className={constrained} aria-busy="true" {...({ inert: '' } as Record<string, string>)}>
       <PageHeader
-        title={name ?? <Bone w="14ch" />}
+        title="Dashboard"
         description="Project overview and recent activity."
-        actions={<SegmentedControl label="Origin" value="all" onChange={noop} options={ORIGIN_OPTIONS} />}
+        actions={<SegmentedControl label="Origin" value={origin} onChange={noop} options={ORIGIN_OPTIONS} />}
       />
       <div className={styles.screen} style={{ padding: 0 }}>
         <KpiStripSkeleton />
-        <OverviewPanels slug={slug} />
+        <OverviewPanels slug={slug} days={days} />
       </div>
     </div>
   );
@@ -394,7 +471,8 @@ export function Part({
   query?: QueryLike;
   /** No rows: the title line says it (e.g. "No live runs") and the part has no body. */
   empty?: string;
-  /** The body while the query loads: the loaded body's own frame with bones (skeleton redesign). */
+  /** The body while the query loads: the loaded body's own frame with bones (skeleton redesign). `null`: the part
+   * last loaded empty, so it has no body while it loads either (its empty note joins the title line). */
   skeleton?: ReactNode;
   children: ReactNode;
 }) {
@@ -431,9 +509,11 @@ export function Part({
           onRetry={() => query.refetch()}
         />
       ) : loading ? (
-        <SkeletonFrame label={`Loading ${title.toLowerCase()}`} className={styles.partBody}>
-          {skeleton ?? <Bone block w="60%" />}
-        </SkeletonFrame>
+        skeleton === null ? null : (
+          <SkeletonFrame label={`Loading ${title.toLowerCase()}`} className={styles.partBody}>
+            {skeleton ?? <Bone block w="60%" />}
+          </SkeletonFrame>
+        )
       ) : empty ? null : (
         <div className={styles.partBody}>{children}</div>
       )}

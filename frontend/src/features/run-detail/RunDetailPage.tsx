@@ -1,4 +1,5 @@
 /** /projects/:slug/runs/* — the run page (brief 04). Loads the run, owns live updates and the error states. */
+import { useEffect } from 'react';
 import { Navigate, useLocation, useParams } from 'react-router-dom';
 import { projectPath, runPath } from '@/app/routes';
 import { classifyError } from '@/lib/http';
@@ -10,6 +11,7 @@ import { ErrorState } from '@/ui';
 import { loadItemsSection, loadOverviewTab } from './chunks';
 import { RunBody } from './RunBody';
 import { RunSkeleton } from './components/RunSkeleton';
+import { runShape, writeRunShape } from './components/StageSkeletons';
 
 // The Overview and the Items table are what the rows paint: their chunks start with this page (with the summary and
 // the core rows already in flight), before the item texts and every other chunk. The Items table is read most.
@@ -39,6 +41,15 @@ function RunLoader({ runId }: { runId: string }) {
   const payload = rows.data ?? summary.data;
   const failed = !payload && (rows.isError || summary.isError);
   const error = rows.error ?? summary.error;
+  // The next reload's skeleton draws this run's shape (score cards, box plots, chip band) for this project.
+  const full = rows.data ?? (summary.isPlaceholderData ? undefined : summary.data);
+  const shape = full ? runShape(full) : null;
+  const shapeKey = shape ? `${shape.scores}:${shape.boxes}:${shape.chips}` : '';
+  const shapeSlug = full?.run.project?.slug ?? slug;
+  useEffect(() => {
+    if (shape) writeRunShape(shapeSlug, shape);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- written once per shape, not per payload object
+  }, [shapeKey, shapeSlug]);
   // The page's frame at once (its shimmer fades in after 300 ms), never a blank page.
   if (!payload && !failed) return <RunSkeleton />;
   if (failed || !payload) {

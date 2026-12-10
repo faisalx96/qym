@@ -12,6 +12,7 @@ import {
 } from '@/api/analysis';
 import { ApiError } from '@/lib/http';
 import {
+  Bone,
   Button,
   ConfirmDialog,
   EmptyState,
@@ -24,7 +25,7 @@ import {
   SearchField,
   SectionHeader,
   SegmentedControl,
-  Skeleton,
+  SkeletonFrame,
   TabPanel,
   Tabs,
   Tag,
@@ -46,6 +47,7 @@ import {
   type SubDraft,
 } from '../model/catalog';
 import { SaveFooter } from '@/features/shell/settings/SettingsCard';
+import { INERT } from '@/features/shell/skeletons/parts';
 import { rootCauseIssues } from '../model/rootCause';
 import s from './guidance.module.css';
 import d from './diagnosis.module.css';
@@ -85,8 +87,101 @@ export function DiagnosisPanel({
         compact
       />
     );
-  if (!config.data) return <Skeleton kind="lines" rows={6} label="Loading categories" reserve />;
+  if (!config.data) return <DiagnosisSkeleton canManage={canManage} />;
   return <DiagnosisEditor config={config.data} scope={scope} slug={slug} canManage={canManage} />;
+}
+
+const SKELETON_CATEGORIES = [14, 17, 12, 15, 15, 14, 18, 14, 13];
+
+/**
+ * The categories while the config loads (skeleton polish): the editor's own frame (header, search, the category rail
+ * and the detail card with its two guidance fields) with bones where the names go, so nothing moves when it loads.
+ */
+function DiagnosisSkeleton({ canManage }: { canManage: boolean }) {
+  const noop = () => undefined;
+  return (
+    <SkeletonFrame label="Loading categories">
+      <div className={s.diag} {...INERT}>
+        <SectionHeader
+          title="Diagnosis categories"
+          description={<Bone w="26ch" />}
+          aside={
+            canManage ? (
+              <Button size="sm" variant="primary" icon={<Icon name="plus" size={12} />}>
+                Add category
+              </Button>
+            ) : null
+          }
+        />
+        {!canManage ? (
+          <InlineNotice tone="neutral" icon="info">
+            Project manager access is required to edit categories. You can read the catalog and its examples.
+          </InlineNotice>
+        ) : null}
+        <div className={d.tools}>
+          <SearchField
+            label="Search categories"
+            placeholder="Search categories"
+            value=""
+            onChange={noop}
+            width="100%"
+          />
+        </div>
+        <Tabs
+          label="Categories"
+          orientation="vertical"
+          className={d.catTabs}
+          items={SKELETON_CATEGORIES.map((w, i) => ({
+            id: `bone-${i}`,
+            label: (
+              <span className={d.catLabel}>
+                <Bone w={`${w}ch`} />
+              </span>
+            ),
+          }))}
+          selected="bone-0"
+          onSelect={noop}
+        >
+          <TabPanel id="bone-0">
+            <div className={d.editor}>
+              <div className={d.editorHead}>
+                <Text variant="lg">
+                  <Bone w="14ch" />
+                </Text>
+                {canManage ? (
+                  <Button size="sm" variant="danger">
+                    Remove category
+                  </Button>
+                ) : null}
+              </div>
+              <Tabs
+                label="Category sections"
+                selected="guidance"
+                onSelect={noop}
+                items={[
+                  { id: 'guidance', label: 'Guidance' },
+                  { id: 'subs', label: 'Subcategories' },
+                  { id: 'examples', label: 'Examples' },
+                ]}
+              >
+                <TabPanel id="guidance">
+                  <div className={d.form}>
+                    <Textarea label="Description" isRequired rows={3} isReadOnly value="" />
+                    <Textarea label="Use when" isRequired rows={3} isReadOnly value="" />
+                  </div>
+                </TabPanel>
+              </Tabs>
+              {canManage ? (
+                <div className={d.saveFoot}>
+                  <SaveFooter dirty={false} saving={false} onSave={noop} />
+                </div>
+              ) : null}
+            </div>
+          </TabPanel>
+        </Tabs>
+      </div>
+    </SkeletonFrame>
+  );
 }
 
 function DiagnosisEditor({

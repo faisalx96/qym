@@ -15,25 +15,30 @@ import {
   StatStrip,
   Text,
   Card as UiCard,
-  type IconName,
 } from '@/ui';
 import { Link } from 'react-router-dom';
 import { constrained, useDocumentTitle, useProjectContext } from '@/features/shell';
 import { projectPath } from '@/app/routes';
 import { kpiEntries, kpiScope } from '@/lib/kpis';
 import { formatPercentValue, formatRelative } from '@/lib/format';
+import { useRememberCount } from '@/lib/lastCount';
 import { useSearchParamsState } from '@/lib/url-state';
 import { modelKeyOf } from './model';
 import { TrendChart } from './TrendChart';
 import {
   Card,
   DAYS_OPTIONS,
+  EmptySkeleton,
+  KPI_ICON,
   KpiStripSkeleton,
   ORIGIN_OPTIONS,
+  OVERVIEW_COUNT,
+  overviewHints,
   Part,
   PendingReviewText,
   ReviewsSkeleton,
   RunsList,
+  RunsListSkeleton,
   TrendSkeleton,
 } from './overviewParts';
 import { RunsCtx, type RunsCtxValue } from './context';
@@ -45,13 +50,6 @@ const LIVE = ['RUNNING', 'PENDING'];
 const NON_LIVE = ['DRAFT', 'SUBMITTED', 'APPROVED', 'REJECTED', 'COMPLETED', 'FAILED', 'STOPPED'];
 type Origin = 'all' | 'official' | 'local';
 type Days = '7' | '30' | '90';
-const KPI_ICON: Record<'runs' | 'execution_success' | 'runs_with_errors' | 'models' | 'items', IconName> = {
-  runs: 'chart',
-  execution_success: 'check',
-  runs_with_errors: 'warning',
-  models: 'feedback',
-  items: 'list',
-};
 
 export function OverviewPage() {
   const { slug, readOnly } = useProjectContext();
@@ -138,6 +136,19 @@ export function OverviewPage() {
   const emptyTrend = trend ? trend.points.every((p) => p.runs === 0) : false;
   const pendingItems = pending.data?.corrections ?? pending.data?.items ?? [];
   const pendingTotal = pending.data?.total ?? pendingItems.length;
+  // Each part remembers what it showed, so the next cold load draws the same boxes (lib/lastCount.ts).
+  const hint = useMemo(() => overviewHints(slug, days), [slug, days]);
+  useRememberCount(OVERVIEW_COUNT.trend(days), slug, trend ? (emptyTrend ? 0 : 1) : undefined);
+  useRememberCount(OVERVIEW_COUNT.live, slug, live.data ? liveRows.length : undefined);
+  useRememberCount(OVERVIEW_COUNT.recent, slug, recent.data?.rows.length);
+  useRememberCount(OVERVIEW_COUNT.approved, slug, approved.data?.rows.length);
+  useRememberCount(
+    OVERVIEW_COUNT.pending,
+    slug,
+    pending.data && !readOnly
+      ? pendingItems.length + (pendingTotal > pendingItems.length ? 1 : 0)
+      : undefined,
+  );
 
   return (
     <RunsCtx.Provider value={ctx}>
@@ -204,7 +215,7 @@ export function OverviewPage() {
             to={projectPath(slug)}
             hideViewAll
             query={trendQ}
-            skeleton={<TrendSkeleton />}
+            skeleton={<TrendSkeleton empty={hint.trendEmpty} />}
             aside={
               <div className={styles.trendControls}>
                 {trend && trend.tasks.length > 1 ? (
@@ -289,7 +300,16 @@ export function OverviewPage() {
                 query={live}
                 empty={liveRows.length ? undefined : updating ? 'Updating live runs…' : 'No live runs'}
                 skeleton={
-                  <RunsList slug={slug} rows={[]} kind="live" label="Live runs" loading skeletonRows={2} />
+                  hint.live ? (
+                    <RunsList
+                      slug={slug}
+                      rows={[]}
+                      kind="live"
+                      label="Live runs"
+                      loading
+                      skeletonRows={hint.live}
+                    />
+                  ) : null
                 }
               >
                 <RunsList slug={slug} rows={liveRows} kind="live" label="Live runs" />
@@ -299,14 +319,7 @@ export function OverviewPage() {
                 to={projectPath(slug)}
                 query={recent}
                 skeleton={
-                  <RunsList
-                    slug={slug}
-                    rows={[]}
-                    kind="recent"
-                    label="Recent runs"
-                    loading
-                    skeletonRows={5}
-                  />
+                  <RunsListSkeleton slug={slug} kind="recent" label="Recent runs" rows={hint.recent} />
                 }
               >
                 <RunsList slug={slug} rows={recent.data?.rows ?? []} kind="recent" label="Recent runs" />
@@ -322,7 +335,7 @@ export function OverviewPage() {
                   description="Corrections waiting for a reviewer"
                   to={projectPath(slug, 'reviews')}
                   query={pending}
-                  skeleton={<ReviewsSkeleton />}
+                  skeleton={hint.pending ? <ReviewsSkeleton rows={hint.pending} /> : <EmptySkeleton />}
                 >
                   {pendingItems.length ? (
                     <ul className={styles.reviews}>
@@ -361,14 +374,7 @@ export function OverviewPage() {
                 to={`${projectPath(slug)}?status=APPROVED`}
                 query={approved}
                 skeleton={
-                  <RunsList
-                    slug={slug}
-                    rows={[]}
-                    kind="approved"
-                    label="Approved runs"
-                    loading
-                    skeletonRows={5}
-                  />
+                  <RunsListSkeleton slug={slug} kind="approved" label="Approved runs" rows={hint.approved} />
                 }
               >
                 {approved.data?.rows.length ? (

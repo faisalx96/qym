@@ -168,6 +168,49 @@ table,
   transition: none !important;
 }
 
+/*
+ * Smooth swaps (lib/crossfade.ts): a skeleton giving way to its data, and one page giving way to the next, dissolve
+ * over --arrive-fade. The snapshot layer never takes a click: a click during the fade reaches the page under it.
+ */
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-old(root),
+::view-transition-new(root),
+::view-transition-old(page),
+::view-transition-new(page) {
+  animation-duration: var(--arrive-fade);
+  animation-timing-function: ease-out;
+}
+
+/* A page change fades through: the old page goes quickly, then the new one comes in. Chrome around it holds still. */
+html[data-fade='page'] [data-shell-content] {
+  view-transition-name: page;
+}
+
+html[data-fade='page']::view-transition-old(page) {
+  animation: page-fade-out 70ms ease-in both;
+  mix-blend-mode: normal;
+}
+
+html[data-fade='page']::view-transition-new(page) {
+  animation: page-fade-in 160ms ease-out 40ms both;
+  mix-blend-mode: normal;
+}
+
+@keyframes page-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes page-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
 /* The theme toggle's reveal (lib/theme.ts toggleThemeFrom): the new palette grows as a circle over the old one,
    so neither snapshot fades or blends on its own. */
 :root[data-theme-reveal]::view-transition-old(root),

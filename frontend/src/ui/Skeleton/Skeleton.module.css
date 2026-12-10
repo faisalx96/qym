@@ -148,7 +148,8 @@
   isolation: isolate;
   background: var(--bg-elevated);
   border-radius: 3px;
-  animation: skeletonReveal 120ms ease-out var(--bone-delay, 300ms) both;
+  /* A slow fade in: a bone that is on screen only briefly (data at 350 ms) never reaches full contrast. */
+  animation: skeletonReveal 360ms ease-in var(--bone-delay, 300ms) both;
 }
 
 .b::after {

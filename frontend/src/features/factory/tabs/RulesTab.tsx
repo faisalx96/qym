@@ -20,6 +20,7 @@ import { formatAgo } from '@/lib/dates';
 import { actionErrorMessage } from '@/lib/http';
 import { tableLoading, useDelayedPending } from '@/lib/pending';
 import {
+  Bone,
   Button,
   ConfirmDialog,
   DataTable,
@@ -36,19 +37,12 @@ import {
   type Column,
 } from '@/ui';
 import { RuleDialog } from '../dialogs';
+import { RULE_KINDS, RULE_STATUSES } from '../lib/copy';
 import styles from '../FactoryDetailPage.module.css';
 
 const ALL = '__all';
-const KINDS: { key: RuleKindFilter; label: string }[] = [
-  { key: 'all', label: 'Rules and bridges' },
-  { key: 'rule', label: 'Rules only' },
-  { key: 'bridge', label: 'Bridges only' },
-];
-const STATUS: { value: RuleStatusFilter; label: string; title: string }[] = [
-  { value: 'all', label: 'All', title: 'Official and proposed rules' },
-  { value: 'official', label: 'Official', title: 'Rules a person approved' },
-  { value: 'proposed', label: 'Proposed', title: 'Rules not approved yet' },
-];
+const KINDS = RULE_KINDS;
+const STATUS = RULE_STATUSES;
 
 export function RulesTab({
   factory,
@@ -288,11 +282,9 @@ export function RulesTab({
           options={STATUS}
         />
         <span className={styles.toolbarEnd}>
-          {list.data ? (
-            <Text as="span" variant="sm" tone="muted" data-testid="rules-count">
-              {list.data.total} rule{list.data.total === 1 ? '' : 's'}
-            </Text>
-          ) : null}
+          <Text as="span" variant="sm" tone="muted" data-testid={list.data ? 'rules-count' : undefined}>
+            {list.data ? `${list.data.total} rule${list.data.total === 1 ? '' : 's'}` : <Bone w="6ch" />}
+          </Text>
           {canModify ? (
             <Button
               variant="neutral"

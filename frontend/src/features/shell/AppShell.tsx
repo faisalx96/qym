@@ -3,6 +3,7 @@ import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useProject } from '@/api/projects';
 import type { Me } from '@/api/types';
 import { Icon, IconButton, Kbd } from '@/ui';
+import { KEYS, writeLocal } from '@/lib/storage';
 import { useAuth } from './AuthContext';
 import { useContentScrollRestoration, useSidebarCollapsed } from './hooks';
 import { Breadcrumbs } from './chrome/Breadcrumbs';
@@ -21,6 +22,7 @@ import {
   type NavItem,
 } from './chrome/nav';
 import { ShellSubbarContext } from './ShellSubbar';
+import { useRoutePreload } from './useRoutePreload';
 import brandIcon from '@/assets/brand/qym-icon.png';
 import brandText from '@/assets/brand/qym-text.png';
 import styles from './AppShell.module.css';
@@ -59,6 +61,10 @@ function ShellView({ me, children }: { me: Me | null; children?: ReactNode }) {
   const project = projectQ.data ?? null;
   // The URL names a project that has not arrived: its nav and switcher render from the slug, so nothing moves later.
   const projectPending = Boolean(contextSlug) && !project && (!me || projectQ.isPending);
+  // The name a reload's switcher and breadcrumb show while the project loads (ProjectSwitcherSkeleton).
+  useEffect(() => {
+    if (project) writeLocal(KEYS.projectName(project.slug), project.name);
+  }, [project]);
   const [collapsed, toggleCollapsed, narrow] = useSidebarCollapsed();
   const [overlayOpen, setOverlayOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -68,6 +74,7 @@ function ShellView({ me, children }: { me: Me | null; children?: ReactNode }) {
   // The strip under the topbar that a page fills through <ShellSubbar> (the Live activity line).
   const [subbar, setSubbar] = useState<HTMLDivElement | null>(null);
   useContentScrollRestoration(contentRef);
+  useRoutePreload(Boolean(me));
 
   const sidebarCollapsed = narrow ? !overlayOpen : collapsed;
 

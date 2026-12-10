@@ -13,6 +13,7 @@ import { Button, Icon, InlineNotice, Skeleton, TextField, UserName } from '@/ui'
 import { saveTokenErrorWords } from './errors';
 import { span } from '../../lib/format';
 import { OptionBox, OptionGroup, SignInTag } from './parts';
+import { INERT } from '@/features/shell/skeletons/parts';
 import styles from './newRun.module.css';
 
 const MANAGER_ONLY = 'Only a project manager can add or change a target';
@@ -353,7 +354,9 @@ export function TargetStepFrame() {
               <Words words={[8, 8, 8, 8, 8, 7]} />
             </span>
           </span>
-          <Skeleton kind="value" width="7em" height="var(--control-height)" label={READING} />
+          <span {...INERT} style={{ display: 'contents' }}>
+            <Button icon={<Icon name="edit" size={12} />}>Edit target</Button>
+          </span>
         </div>
         <div className={`${styles.row} ${styles.between}`}>
           <span className={styles.row}>

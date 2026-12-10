@@ -23,9 +23,16 @@ import {
 import { useAuth, useDocumentTitle, useProjectContext } from '@/features/shell';
 import { formatAgo } from '@/lib/dates';
 import { keepInPlace } from '@/lib/keepInPlace';
+import { useRememberCount } from '@/lib/lastCount';
 import { Mono, ModelMark } from './cells';
 import { ChartsTable } from './ChartsTable';
-import { ChartsIntro, TaskCardSkeleton } from './chartsSkeleton';
+import {
+  CHARTS_MODELS,
+  ChartsIntro,
+  LegendSkeleton,
+  TaskCardsSkeleton,
+  writeChartsShape,
+} from './chartsSkeleton';
 import { ColumnsMenu } from './ColumnsMenu';
 import { RunsCtx, type RunsCtxValue } from './context';
 import { buildColumns, GROUP_DISPLAY_COLUMNS, type ColumnSet } from './columns';
@@ -113,6 +120,10 @@ export function ChartsPage() {
   const [visibleKeys, setVisibleKeys] = useState<Set<string> | null>(() => readChartColumns(me.id));
   const d = useRunsDataLite(slug, view, visibleKeys);
   const overview = d.overview;
+  const taskCount = overview?.chart_data.tasks.length ?? 0;
+  useEffect(() => {
+    if (taskCount) writeChartsShape(slug, { tasks: taskCount });
+  }, [slug, taskCount]);
   const owners = useMemo(
     () =>
       Object.fromEntries(
@@ -139,6 +150,8 @@ export function ChartsPage() {
       ...view.models.filter((m) => m !== '__none__'),
     ]),
   ];
+  // the next cold load draws a legend of this many models (LegendSkeleton)
+  useRememberCount(CHARTS_MODELS, slug, overview ? models.length : undefined);
   const shown = new Set(view.models.length ? view.models : models);
   const setModels = (keys: string[]) => setView({ models: keys.length === models.length ? [] : keys });
   const toggleModel = (key: string) => {
@@ -203,7 +216,9 @@ export function ChartsPage() {
                 Double-click a model to show only it.
               </Text>
             </div>
-          ) : null}
+          ) : overview ? null : (
+            <LegendSkeleton slug={slug} />
+          )}
         </div>
         {d.overviewQ.isError && !overview ? (
           <ErrorState
@@ -214,8 +229,7 @@ export function ChartsPage() {
         ) : !overview ? (
           <SkeletonFrame label="Loading charts">
             <RunScatterCard slug={slug} filters={d.filters} metricTypes={{}} />
-            <TaskCardSkeleton />
-            <TaskCardSkeleton />
+            <TaskCardsSkeleton slug={slug} />
           </SkeletonFrame>
         ) : overview.chart_data.tasks.length === 0 ? (
           <EmptyState
@@ -236,9 +250,10 @@ export function ChartsPage() {
         ) : (
           <>
             <RunScatterCard slug={slug} filters={d.filters} metricTypes={overview.metric_types} />
-            {overview.chart_data.tasks.map((t) => (
+            {overview.chart_data.tasks.map((t, i) => (
               <TaskCard
                 key={t.task}
+                first={i === 0}
                 slug={slug}
                 view={view}
                 task={t.task}
@@ -320,6 +335,7 @@ function TaskCard({
   metricTypes,
   visibleKeys,
   revisionKey,
+  first = false,
 }: {
   slug: string;
   view: RunsView;
@@ -328,6 +344,8 @@ function TaskCard({
   metricTypes: Record<string, MetricType>;
   visibleKeys: Set<string> | null;
   revisionKey: string;
+  /** The page's first card records its row count for the next load's skeleton. */
+  first?: boolean;
 }) {
   const [ref, seen] = useInView();
   const [saved] = useState(() => readPrefs(slug, task));
@@ -397,6 +415,13 @@ function TaskCard({
   const metricsForAgg = [...barMetrics, ...plainMetrics];
   const groupMode: GroupMode = mode === 'runs' ? 'run' : effectiveGroupMode(axis, comboHasVersionData(runs));
   const isGrouped = groupMode !== 'run';
+  const rowCount = Math.max(
+    1,
+    Math.min(20, isGrouped ? Object.keys(active?.models ?? {}).length : (active?.totalRuns ?? 5)),
+  );
+  useEffect(() => {
+    if (first && seen && loaded) writeChartsShape(slug, { rows: rowCount });
+  }, [first, seen, loaded, slug, rowCount]);
   const statKinds = (['passAtK', 'consistency', 'reliability'] as const).filter(
     (k) => visibleKeys === null || visibleKeys.has(STAT_VIS_KEY[k]),
   );
@@ -561,14 +586,8 @@ function TaskCard({
             ) : (
               <ChartsTable
                 key={`${epoch}:${groupMode}`}
-                loading={!seen || !loaded}
-                skeletonRows={Math.max(
-                  1,
-                  Math.min(
-                    20,
-                    isGrouped ? Object.keys(active?.models ?? {}).length : (active?.totalRuns ?? 5),
-                  ),
-                )}
+                loading={!loaded}
+                skeletonRows={rowCount}
                 slug={slug}
                 task={task}
                 dataset={activeDataset}

@@ -911,15 +911,16 @@ describe('LiveTurnsPage', () => {
     expect(await screen.findByText(row.question)).toBeVisible();
   });
 
-  it('reserves the table frame and shows a delayed skeleton while requests are pending', async () => {
+  it('draws the turns table with its columns and bone rows while requests are pending', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(() => new Promise<Response>(() => {})),
     );
     const { container } = renderPage();
     expect(container.querySelector('[data-live-block="turns-table"]')).not.toBeNull();
-    expect(screen.queryByRole('status', { name: 'Loading live turns' })).toBeNull();
-    expect(await screen.findByRole('status', { name: 'Loading live turns' })).toBeVisible();
+    const table = await screen.findByRole('grid', { name: 'Loading live turns' });
+    expect(table).toHaveAttribute('aria-busy', 'true');
+    expect(within(table).getByRole('columnheader', { name: 'Question' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'No turns match' })).toBeNull();
   });
 });

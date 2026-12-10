@@ -18,7 +18,6 @@ import {
   type BookmarkWrite,
 } from '@/api/bookmarks';
 import { useCrumbLabel } from '@/lib/crumb-label';
-import { useDelayedPending } from '@/lib/pending';
 import { useDocumentTitle, useProjectContext } from '@/features/shell';
 import { constrained } from '@/features/shell/layout';
 import { RunsPage } from '@/features/runs-list/RunsPage';
@@ -32,21 +31,18 @@ import {
   IconButton,
   PageHeader,
   SegmentedControl,
-  Skeleton,
   UserName,
   useToast,
 } from '@/ui';
 import { BookmarkCard, runLabel } from './BookmarkCard';
 import { BookmarkDialog } from './BookmarkDialog';
+import { BookmarkGroupSkeleton } from './BookmarkSkeletons';
 import { GroupDialog } from './GroupDialog';
+import { GROUP_SHOWS, type GroupShow } from './lib/copy';
 import { bookmarksPath } from './lib/route';
 import styles from './BookmarksPage.module.css';
 
-type Show = 'runs' | 'notes';
-const SHOWS: { value: Show; label: string; title: string }[] = [
-  { value: 'runs', label: 'Runs', title: 'The runs of this group, as on the Runs page' },
-  { value: 'notes', label: 'Notes', title: 'The bookmarks and their notes' },
-];
+type Show = GroupShow;
 
 function plural(n: number, word: string) {
   return `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -119,17 +115,12 @@ export function BookmarkGroupPage({ groupId }: { groupId: string }) {
   const navigate = useNavigate();
   const detail = useBookmarkGroup(groupId);
   const group = detail.data;
-  const showSkeleton = useDelayedPending(detail.isPending);
   useCrumbLabel(group?.name);
   useDocumentTitle(group ? `${group.name} · Bookmarks` : `${project.name} · Bookmarks`);
   const missing = detail.error instanceof ApiError && detail.error.status === 404;
 
-  if (showSkeleton && !group)
-    return (
-      <div className={constrained}>
-        <Skeleton kind="lines" rows={3} label="Loading the group" />
-      </div>
-    );
+  // Skeleton redesign: the header and the runs table frame at once (their bones wait out the shared reveal clock)
+  if (detail.isPending) return <BookmarkGroupSkeleton groupId={groupId} />;
   if (detail.isError)
     return (
       <div className={constrained} data-testid="group-missing">
@@ -234,7 +225,7 @@ function GroupBody({
         ]}
         actions={
           <>
-            <SegmentedControl<Show> label="Show" value={show} onChange={setShow} options={SHOWS} />
+            <SegmentedControl<Show> label="Show" value={show} onChange={setShow} options={GROUP_SHOWS} />
             {canEdit ? (
               <>
                 <Button

@@ -15,13 +15,14 @@ import {
 import { useProjectContext } from '@/features/shell';
 import { keepInPlace } from '@/lib/keepInPlace';
 import {
+  Bone,
   Button,
   CountTile,
   DataTable,
   ErrorState,
   Icon,
   RelativeTime,
-  Skeleton,
+  SkeletonFrame,
   Tag,
   Text,
   TwoLine,
@@ -83,7 +84,7 @@ export function RemoteQueueSection({
     >
       {open ? (
         <div id={panelId} className={styles.body} aria-busy={placeholder || undefined}>
-          {query.isPending && !data ? <Skeleton kind="table" count={3} label="Loading remote queue" /> : null}
+          {query.isPending && !data ? <RemoteEnvSkeleton /> : null}
           {query.isError ? (
             <ErrorState
               error={query.error}
@@ -106,24 +107,9 @@ export function RemoteQueueSection({
   );
 }
 
-function RemoteEnv({
-  projectId,
-  env,
-  canCancel,
-}: {
-  projectId: string;
-  env: RemoteEnvironment;
-  canCancel: boolean;
-}) {
-  const { slug } = useProjectContext();
-  const toast = useToast();
-  const cancel = useCancelRemoteJobs(projectId);
-  const [selected, setSelected] = useState<Set<Key>>(new Set());
-  const [confirm, setConfirm] = useState(false);
-  const ids = [...selected]
-    .map(String)
-    .filter((id) => env.items.some((i) => i.remote_job_id === id && (i.orphan || i.stale)));
-  const columns: Column<RemoteItem>[] = [
+/** The remote job columns (shared by the loaded table and its skeleton). */
+function remoteColumns(slug: string): Column<RemoteItem>[] {
+  return [
     {
       id: 'job',
       header: 'Remote job',
@@ -202,6 +188,56 @@ function RemoteEnv({
       cell: (i) => <RelativeTime iso={i.created_at} />,
     },
   ];
+}
+
+/** One environment's block while the snapshot loads: its head line and the remote job table with bone rows. */
+function RemoteEnvSkeleton() {
+  const { slug } = useProjectContext();
+  return (
+    <SkeletonFrame label="Loading remote queue" className={styles.env}>
+      <div className={styles.envHead}>
+        <Text variant="lg" as="span">
+          <Bone w="12ch" />
+        </Text>
+        <span className={styles.meta}>
+          <Bone w="14ch" />
+        </span>
+      </div>
+      <DataTable
+        storageKey="eval-queue.remote.v1"
+        columns={remoteColumns(slug)}
+        rows={[]}
+        rowKey={(i) => i.remote_job_id}
+        minWidth={860}
+        density="regular"
+        loading
+        skeletonRows={3}
+        aria-label="Remote jobs"
+      >
+        <DataTable.Footer />
+      </DataTable>
+    </SkeletonFrame>
+  );
+}
+
+function RemoteEnv({
+  projectId,
+  env,
+  canCancel,
+}: {
+  projectId: string;
+  env: RemoteEnvironment;
+  canCancel: boolean;
+}) {
+  const { slug } = useProjectContext();
+  const toast = useToast();
+  const cancel = useCancelRemoteJobs(projectId);
+  const [selected, setSelected] = useState<Set<Key>>(new Set());
+  const [confirm, setConfirm] = useState(false);
+  const ids = [...selected]
+    .map(String)
+    .filter((id) => env.items.some((i) => i.remote_job_id === id && (i.orphan || i.stale)));
+  const columns = remoteColumns(slug);
   const stale = env.items.some((i) => i.stale);
   const cancellable = env.orphan_count + env.stale_count > 0 || env.items.some((i) => i.orphan || i.stale);
   // Orphans only: the wording is "orphan job"; once a stale job is selected it is "remote job".

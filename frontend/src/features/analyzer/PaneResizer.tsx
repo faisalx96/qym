@@ -2,33 +2,14 @@
    A focusable separator is the WAI-ARIA window splitter widget: it takes keys, pointer drag and focus. */
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import s from './analyzer.module.css';
+import { MAIN_MIN, PANE_MIN, readPaneWidth, writePaneWidth } from './paneWidth';
 
-/** The narrowest prompt pane (its head line: title, count, status, actions) and the narrowest settings column. */
-export const PANE_MIN = 440;
-export const MAIN_MIN = 600;
+export { PANE_MIN };
+
 /** The column gap of the shell (`--space-lg`). */
 const GAP = 20;
 const STEP = 16;
 const BIG_STEP = 64;
-const KEY = 'qym:analyzer-pane-width';
-
-export function readPaneWidth(): number | null {
-  try {
-    const v = Number(window.localStorage.getItem(KEY));
-    return Number.isFinite(v) && v >= PANE_MIN ? v : null;
-  } catch {
-    return null;
-  }
-}
-
-function writePaneWidth(px: number | null) {
-  try {
-    if (px == null) window.localStorage.removeItem(KEY);
-    else window.localStorage.setItem(KEY, String(Math.round(px)));
-  } catch {
-    /* storage can be blocked: the width lasts for this page only */
-  }
-}
 
 /** The prompt pane's width, remembered for the person (one value for the four tabs, cv5 Q3). */
 export function usePaneWidth() {
@@ -66,7 +47,8 @@ export function PaneResizer({
     const el = shell.current;
     const p = pane.current;
     if (!el || !p) return undefined;
-    const read = () => setBox({ shell: el.getBoundingClientRect().width, pane: p.getBoundingClientRect().width });
+    const read = () =>
+      setBox({ shell: el.getBoundingClientRect().width, pane: p.getBoundingClientRect().width });
     read();
     if (typeof ResizeObserver === 'undefined') return undefined;
     const ro = new ResizeObserver(read);

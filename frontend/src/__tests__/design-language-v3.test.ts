@@ -1680,7 +1680,12 @@ describe('consistency v3: family E (pages, dialogs, forms, layout)', () => {
     const words = /^Save (changes|access|connection|behaviour|groups|rules)$/;
     const problems: string[] = [];
     for (const f of noDev) {
-      if (rel(f) === 'features/datasets/item/ItemPage.tsx') continue;
+      // the item page's header Save, and its route skeleton that mirrors that header
+      if (
+        rel(f) === 'features/datasets/item/ItemPage.tsx' ||
+        rel(f) === 'features/shell/skeletons/datasets.tsx'
+      )
+        continue;
       for (const b of elements(read(f), ['Button']))
         if (words.test(b.text)) problems.push(`${rel(f)}:${b.line}: ${b.text}`);
     }
@@ -2544,7 +2549,7 @@ describe('cv5 family Q (owner review 2026-11-14): the prompt pane', () => {
     const resizer = src('features/analyzer/PaneResizer.tsx');
     expect(resizer).toContain('role="separator"');
     expect(resizer).toContain('aria-valuenow=');
-    expect(resizer).toContain("'qym:analyzer-pane-width'");
+    expect(src('features/analyzer/paneWidth.ts')).toContain("'qym:analyzer-pane-width'");
     const css = stripComments(src('features/analyzer/analyzer.module.css'));
     expect(css).toContain('var(--pane-w, min(36%, 760px))');
     expect(css).toContain('.resizer:hover::before');

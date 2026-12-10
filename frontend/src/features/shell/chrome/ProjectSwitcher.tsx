@@ -4,7 +4,7 @@ import { Button as AriaButton, Dialog, DialogTrigger, Popover } from 'react-aria
 import type { Project } from '@/api/types';
 import { canCreateProject } from '@/api/me';
 import { projectPath } from '@/app/routes';
-import { KEYS, writeLocal } from '@/lib/storage';
+import { KEYS, readLocal, writeLocal } from '@/lib/storage';
 import { Bone, Flag, Icon, Identicon, SearchField, Text } from '@/ui';
 import { useAuth } from '../AuthContext';
 import { CreateProjectDialog } from '../dialogs';
@@ -177,6 +177,8 @@ export function ProjectSwitcherSkeleton({
   slug: string;
   variant?: ProjectSwitcherVariant;
 }) {
+  // A reload knows the name from the last visit, so the name does not blink in when the project arrives.
+  const [name] = useState(() => readLocal(KEYS.projectName(slug)));
   return (
     <span
       className={styles.trigger}
@@ -186,11 +188,7 @@ export function ProjectSwitcherSkeleton({
       style={{ cursor: 'default' }}
     >
       {variant !== 'crumb' ? <Identicon seed={slug} cell={variant === 'rail' ? 4 : 3} gap={1} chip /> : null}
-      {variant !== 'rail' ? (
-        <span className={styles.triggerName}>
-          <Bone w="11ch" />
-        </span>
-      ) : null}
+      {variant !== 'rail' ? <span className={styles.triggerName}>{name ?? <Bone w="11ch" />}</span> : null}
       {variant !== 'rail' ? <Icon name="chevron-down" size={12} className={styles.chevron} /> : null}
     </span>
   );

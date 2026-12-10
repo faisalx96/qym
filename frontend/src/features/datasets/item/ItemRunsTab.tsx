@@ -6,6 +6,7 @@ import { runPath } from '@/app/routes';
 import { keepInPlace } from '@/lib/keepInPlace';
 import { tableLoading, useDelayedPending } from '@/lib/pending';
 import {
+  Bone,
   Button,
   DataTable,
   EmptyState,
@@ -19,6 +20,7 @@ import {
   type SortState,
 } from '@/ui';
 import { Preview } from '../detail/ItemsTab';
+import { useCachedListItem } from '../lib/cachedItem';
 import { formatLatency, previewValue } from '../lib/itemValue';
 import { metricDir } from '../lib/metricDir';
 import styles from './ItemRunsTab.module.css';
@@ -28,18 +30,27 @@ export function ItemRunsTab({
   dataset,
   version,
   itemId,
+  runCount,
 }: {
   slug: string;
   dataset: Dataset;
   version: DatasetVersion;
   itemId: string;
+  /** The item's run count (from the item): the skeleton draws that many rows and the footer counts them. */
+  runCount?: number;
 }) {
   const navigate = useNavigate();
+  // The items list (usually cached: the user came from it) has this item's metric names; the pending strip and table
+  // draw those cells and columns, so they keep their place when the runs arrive.
+  const summary = useCachedListItem(slug, dataset.slug, version.version, itemId)?.result_summary;
   const query = useItemRuns(slug, dataset.slug, version.version, itemId);
   const showSkeleton = useDelayedPending(query.isPending);
   const [sort, setSort] = useState<SortState>({ key: 'date', direction: 'desc' });
   const [expandAll, setExpandAll] = useState(false);
-  const metrics = useMemo(() => Object.keys(query.data?.aggregates.metrics ?? {}), [query.data]);
+  const metrics = useMemo(
+    () => Object.keys(query.data?.aggregates.metrics ?? summary?.metrics ?? {}),
+    [query.data, summary],
+  );
   const rows = useMemo(() => {
     const list = [...(query.data?.runs ?? [])];
     const dir = sort.direction === 'asc' ? 1 : -1;
@@ -188,39 +199,55 @@ export function ItemRunsTab({
   const agg = query.data?.aggregates;
   if (query.data && !query.data.runs.length)
     return <EmptyState compact title="No runs evaluated this item yet" />;
+  // The item says it has no runs: the loaded tab is the empty state, so draw it at once instead of a table frame.
+  if (query.isPending && runCount === 0)
+    return <EmptyState compact title="No runs evaluated this item yet" />;
+  const pendingRows = Math.max(1, runCount ?? 1);
 
   return (
     <div className={styles.wrap}>
-      {agg ? (
-        <StatStrip
-          aria-label="Run aggregates"
-          variant="compact-header"
-          items={[
-            { label: 'Runs', value: agg.run_count, icon: <Icon name="chart" size={12} /> },
-            {
-              label: 'Errors',
-              value: agg.error_count,
-              tone: agg.error_count ? 'danger' : undefined,
-              icon: <Icon name="warning" size={12} />,
-            },
-            {
-              label: 'Avg latency',
-              value: formatLatency(agg.avg_latency_ms),
-              icon: <Icon name="clock" size={12} />,
-            },
-            ...metrics.map((m) => ({
-              label: m,
-              icon: <Icon name="shield" size={12} />,
-              value: (
-                <ScoreValue
-                  value={agg.metrics[m]?.avg ?? null}
-                  direction={metricDir(agg.metric_directions?.[m])}
-                />
-              ),
-            })),
-          ]}
-        />
-      ) : null}
+      {/* The aggregates strip is one line at every count: its frame shows while the runs load (no push-down). */}
+      <StatStrip
+        aria-label="Run aggregates"
+        variant="compact-header"
+        items={
+          agg
+            ? [
+                { label: 'Runs', value: agg.run_count, icon: <Icon name="chart" size={12} /> },
+                {
+                  label: 'Errors',
+                  value: agg.error_count,
+                  tone: agg.error_count ? 'danger' : undefined,
+                  icon: <Icon name="warning" size={12} />,
+                },
+                {
+                  label: 'Avg latency',
+                  value: formatLatency(agg.avg_latency_ms),
+                  icon: <Icon name="clock" size={12} />,
+                },
+                ...metrics.map((m) => ({
+                  label: m,
+                  icon: <Icon name="shield" size={12} />,
+                  value: (
+                    <ScoreValue
+                      value={agg.metrics[m]?.avg ?? null}
+                      direction={metricDir(agg.metric_directions?.[m])}
+                    />
+                  ),
+                })),
+              ]
+            : [
+                { label: 'Runs', value: runCount ?? <Bone w="2ch" />, icon: <Icon name="chart" size={12} /> },
+                { label: 'Errors', value: <Bone w="2ch" />, icon: <Icon name="warning" size={12} /> },
+                { label: 'Avg latency', value: <Bone w="5ch" />, icon: <Icon name="clock" size={12} /> },
+                ...metrics.map((m) => ({
+                  label: m,
+                  icon: <Icon name="shield" size={12} />,
+                  value: <Bone w="6ch" />,
+                })),
+              ]
+        }
+      />
       <DataTable<ItemRunRow>
         aria-label="Runs for this item"
         storageKey="datasets.item.runs.v4"
@@ -231,6 +258,7 @@ export function ItemRunsTab({
         onSortChange={(s) => s && setSort(s)}
         columns={columns}
         loading={tableLoading(query.isPending, showSkeleton)}
+        skeletonRows={pendingRows}
         error={query.isError ? query.error : undefined}
         errorTitle="Couldn’t load runs of this item"
         onRetry={() => void query.refetch()}
@@ -240,9 +268,9 @@ export function ItemRunsTab({
       >
         <DataTable.Footer
           pagination={{
-            total: rows.length,
+            total: query.isPending ? (runCount ?? 0) : rows.length,
             page: 1,
-            pageSize: Math.max(1, rows.length),
+            pageSize: Math.max(1, query.isPending ? (runCount ?? 0) : rows.length),
             noun: 'runs',
             onPageChange: () => {},
           }}

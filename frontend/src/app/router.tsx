@@ -1,4 +1,5 @@
 import { createBrowserRouter, Navigate, Outlet, type RouteObject } from 'react-router-dom';
+import { crossfadePageChanges } from '@/lib/crossfade';
 import { appBase, isDev } from '@/lib/runtime';
 import { ROUTES } from './routes';
 import { AppShell } from '@/features/shell/AppShell';
@@ -16,69 +17,44 @@ import { RunsPage } from '@/features/runs-list';
 import { RunAnalyzerRedirect } from '@/features/analyzer/RunAnalyzerRedirect';
 import { RunSkeleton } from '@/features/run-detail/components/RunSkeleton';
 import { lazyPage } from './lazyPage';
-import { loadRunDetailPage, runRouteLoader } from './prefetch';
+import { runRouteLoader } from './prefetch';
+import { CHUNKS } from './routeChunks';
 
 // Heavy pages are fetched on first visit so the entry chunk stays small (see frontend/README.md). C079: settings (with
-// its environment editors), profile and login load only when opened.
-const LoginPage = lazyPage(() => import('@/features/shell/login/LoginPage'), 'LoginPage');
-const ProfilePage = lazyPage(() => import('@/features/shell/profile/ProfilePage'), 'ProfilePage');
-const ProjectSettingsPage = lazyPage(
-  () => import('@/features/shell/settings/ProjectSettingsPage'),
-  'ProjectSettingsPage',
-);
-const OverviewPage = lazyPage(() => import('@/features/runs-list/OverviewPage'), 'OverviewPage');
-const ChartsPage = lazyPage(() => import('@/features/runs-list/ChartsPage'), 'ChartsPage');
-const RunDetailPage = lazyPage(loadRunDetailPage, 'RunDetailPage', <RunSkeleton />);
-const ComparePage = lazyPage(() => import('@/features/compare/ComparePage'), 'ComparePage');
-const AnalyzerPage = lazyPage(() => import('@/features/analyzer/AnalyzerPage'), 'AnalyzerPage');
-const DatasetsRoutes = lazyPage(() => import('@/features/datasets/DatasetsRoutes'), 'DatasetsRoutes');
-const ReviewsPage = lazyPage(() => import('@/features/reviews/ReviewsPage'), 'ReviewsPage');
-const TrashPage = lazyPage(() => import('@/features/trash/TrashPage'), 'TrashPage');
-const BookmarkRoutes = lazyPage(() => import('@/features/bookmarks/BookmarkRoutes'), 'BookmarkRoutes');
-const FactoryRoutes = lazyPage(() => import('@/features/factory/FactoryRoutes'), 'FactoryRoutes');
-const AdminPage = lazyPage(() => import('@/features/admin/AdminPage'), 'AdminPage');
-const DocsPage = lazyPage(() => import('@/features/docs/DocsPage'), 'DocsPage');
+// its environment editors), profile and login load only when opened. Each module has one loader (routeChunks), shared
+// with the link-intent and idle preloads.
+const LoginPage = lazyPage(CHUNKS.login, 'LoginPage');
+const ProfilePage = lazyPage(CHUNKS.profile, 'ProfilePage');
+const ProjectSettingsPage = lazyPage(CHUNKS.settings, 'ProjectSettingsPage');
+const OverviewPage = lazyPage(CHUNKS.overview, 'OverviewPage');
+const ChartsPage = lazyPage(CHUNKS.charts, 'ChartsPage');
+const RunDetailPage = lazyPage(CHUNKS.runDetail, 'RunDetailPage', <RunSkeleton />);
+const ComparePage = lazyPage(CHUNKS.compare, 'ComparePage');
+const AnalyzerPage = lazyPage(CHUNKS.analysis, 'AnalyzerPage');
+const DatasetsRoutes = lazyPage(CHUNKS.datasets, 'DatasetsRoutes');
+const ReviewsPage = lazyPage(CHUNKS.reviews, 'ReviewsPage');
+const TrashPage = lazyPage(CHUNKS.trash, 'TrashPage');
+const BookmarkRoutes = lazyPage(CHUNKS.bookmarks, 'BookmarkRoutes');
+const FactoryRoutes = lazyPage(CHUNKS.factory, 'FactoryRoutes');
+const AdminPage = lazyPage(CHUNKS.admin, 'AdminPage');
+const DocsPage = lazyPage(CHUNKS.docs, 'DocsPage');
 // The experiments area is the heaviest (launch form, editors).
-const ExperimentsIndexRoute = lazyPage(
-  () => import('@/features/experiments/ExperimentsRoutes'),
-  'ExperimentsIndexRoute',
-);
-const ExperimentsSplatRoute = lazyPage(
-  () => import('@/features/experiments/ExperimentsRoutes'),
-  'ExperimentsSplatRoute',
-);
-const QueuePage = lazyPage(() => import('@/features/experiments/queue/QueuePage'), 'QueuePage');
-const EnvironmentsRoute = lazyPage(
-  () => import('@/features/environments/EnvironmentsRoutes'),
-  'EnvironmentsRoute',
-);
-const FeedbackIndexRoute = lazyPage(() => import('@/features/feedback/FeedbackRoutes'), 'FeedbackIndexRoute');
-const FeedbackNewRoute = lazyPage(() => import('@/features/feedback/FeedbackRoutes'), 'FeedbackNewRoute');
-const FeedbackItemRoute = lazyPage(() => import('@/features/feedback/FeedbackRoutes'), 'FeedbackItemRoute');
-const LiveOverviewRoute = lazyPage(() => import('@/features/live/LiveRoutes'), 'LiveOverviewRoute');
-const LiveWorkerRoute = lazyPage(() => import('@/features/live/LiveRoutes'), 'LiveWorkerRoute');
-const LiveTurnsRoute = lazyPage(() => import('@/features/live/LiveRoutes'), 'LiveTurnsRoute');
-const LiveTurnRoute = lazyPage(() => import('@/features/live/LiveRoutes'), 'LiveTurnRoute');
-const PerformanceHomeRoute = lazyPage(
-  () => import('@/features/performance/PerformanceRoutes'),
-  'PerformanceHomeRoute',
-);
-const PerformanceNewRunRoute = lazyPage(
-  () => import('@/features/performance/PerformanceRoutes'),
-  'PerformanceNewRunRoute',
-);
-const PerformanceRunRoute = lazyPage(
-  () => import('@/features/performance/PerformanceRoutes'),
-  'PerformanceRunRoute',
-);
-const PerformanceRunnerRoute = lazyPage(
-  () => import('@/features/performance/PerformanceRoutes'),
-  'PerformanceRunnerRoute',
-);
-const PerformanceTargetsRoute = lazyPage(
-  () => import('@/features/performance/PerformanceRoutes'),
-  'PerformanceTargetsRoute',
-);
+const ExperimentsIndexRoute = lazyPage(CHUNKS.experiments, 'ExperimentsIndexRoute');
+const ExperimentsSplatRoute = lazyPage(CHUNKS.experiments, 'ExperimentsSplatRoute');
+const QueuePage = lazyPage(CHUNKS.queue, 'QueuePage');
+const EnvironmentsRoute = lazyPage(CHUNKS.environments, 'EnvironmentsRoute');
+const FeedbackIndexRoute = lazyPage(CHUNKS.feedback, 'FeedbackIndexRoute');
+const FeedbackNewRoute = lazyPage(CHUNKS.feedback, 'FeedbackNewRoute');
+const FeedbackItemRoute = lazyPage(CHUNKS.feedback, 'FeedbackItemRoute');
+const LiveOverviewRoute = lazyPage(CHUNKS.live, 'LiveOverviewRoute');
+const LiveWorkerRoute = lazyPage(CHUNKS.live, 'LiveWorkerRoute');
+const LiveTurnsRoute = lazyPage(CHUNKS.live, 'LiveTurnsRoute');
+const LiveTurnRoute = lazyPage(CHUNKS.live, 'LiveTurnRoute');
+const PerformanceHomeRoute = lazyPage(CHUNKS.performance, 'PerformanceHomeRoute');
+const PerformanceNewRunRoute = lazyPage(CHUNKS.performance, 'PerformanceNewRunRoute');
+const PerformanceRunRoute = lazyPage(CHUNKS.performance, 'PerformanceRunRoute');
+const PerformanceRunnerRoute = lazyPage(CHUNKS.performance, 'PerformanceRunnerRoute');
+const PerformanceTargetsRoute = lazyPage(CHUNKS.performance, 'PerformanceTargetsRoute');
 
 const C = ROUTES.projectChildren;
 
@@ -201,7 +177,7 @@ export const routes: RouteObject[] = [
 ];
 
 export function createAppRouter() {
-  return createBrowserRouter(routes, { basename: appBase() });
+  return crossfadePageChanges(createBrowserRouter(routes, { basename: appBase() }), appBase());
 }
 
 export { Outlet };

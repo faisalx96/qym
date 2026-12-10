@@ -10,11 +10,12 @@ import {
 } from '@/api/evalEnvironments';
 import { errorMessage, type EvalEnvironment } from '@/api/evalCommon';
 import { useEnvTasks } from '@/api/launch';
-import { Button, ErrorState, InlineNotice, KeyValueGrid, Skeleton, Tag, TaskTag, useToast } from '@/ui';
+import { Button, ErrorState, InlineNotice, KeyValueGrid, Tag, TaskTag, useToast } from '@/ui';
 import { DefaultPresetTag, HealthCell } from './cells';
 import { absTime, relTime, shortHash } from './format';
 import styles from './EnvironmentPage.module.css';
 import { Section } from './Section';
+import { SlotsBodySkeleton, SlotsNeedGroupingNotice } from './EnvironmentSkeletons';
 import { SlotCard, SlotEditorDialog } from './SlotEditor';
 import { countFields } from './slotLogic';
 
@@ -253,15 +254,10 @@ export function SlotsSection({
           compact
         />
       ) : slots.isPending ? (
-        <Skeleton kind="cards" count={2} label="Loading LLM groups" />
+        <SlotsBodySkeleton env={env} />
       ) : (
         <>
-          {needs ? (
-            <InlineNotice tone="warning">
-              Group LLM settings to pick project models. Until then the launch form shows LLM fields as raw
-              inputs.
-            </InlineNotice>
-          ) : null}
+          {needs ? <SlotsNeedGroupingNotice /> : null}
           {slots.data.slots.length ? (
             slots.data.slots.map((slot) => <SlotCard key={slot.slot_key} slot={slot} />)
           ) : (

@@ -580,6 +580,15 @@
   gap: var(--space-lg);
 }
 
+/* A section's text while the request loads: the TextBlock's size and line height, one bone per line. */
+.boneText {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  font-size: var(--font-base);
+  line-height: 1.5;
+}
+
 .sections section {
   display: flex;
   flex-direction: column;

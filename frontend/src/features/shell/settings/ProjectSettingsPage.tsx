@@ -11,6 +11,7 @@ import { ApiKeysTab } from './ApiKeysTab';
 import { LlmConnectionsTab } from './LlmConnectionsTab';
 import { EnvironmentsTab } from './EnvironmentsTab';
 import { PromptsTab } from './PromptsTab';
+import { readOnlySettingsNote } from './copy';
 import { formatDay } from '@/lib/dates';
 
 export const SETTINGS_TABS = ['general', 'members', 'apikeys', 'llm', 'environments', 'prompts'] as const;
@@ -72,11 +73,7 @@ export function ProjectSettingsPage() {
       />
       {readOnly ? (
         <Text variant="sm" as="p" data-archived-settings-note>
-          Settings are read-only while the project is archived.
-          {canManage
-            ? ' You can still revoke API keys and remove members'
-            : ' You can still revoke your own API keys'}
-          {isAdmin ? ', and unarchive or delete the project from the Danger zone.' : '.'}
+          {readOnlySettingsNote(canManage, isAdmin)}
         </Text>
       ) : null}
       <Tabs

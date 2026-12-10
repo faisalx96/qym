@@ -11,7 +11,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { DataTable, promptPreview, ScoreValue, type Column } from '@/ui';
 import { keepInPlace, scrollParentOf } from '@/lib/keepInPlace';
-import { readLocal, writeLocal } from '@/lib/storage';
+import { writeLocal } from '@/lib/storage';
 import { textDirAttrs } from '@/lib/text';
 import { rowMetricPasses } from '@/lib/metrics';
 import { useCompare } from '../../CompareContext';
@@ -24,16 +24,13 @@ import { ComparePaneHost } from './pane/ComparePane';
 import { useItemsUi } from './ItemsUi';
 import styles from './ItemList.module.css';
 
-export const PAGE_SIZE = 20;
-export const PAGE_SIZES = [PAGE_SIZE, 50, 100, 500];
-const PAGE_SIZE_KEY = 'qym:compare-page-size';
+import { PAGE_SIZE, PAGE_SIZE_KEY, PAGE_SIZES, readItemsPageSize } from './pageSize';
+
+export { PAGE_SIZE, PAGE_SIZES };
 
 /** Items on one page of the list. The reader's choice stays for the next visit. */
 export function usePageSize(): [number, (n: number) => void] {
-  const [size, setSize] = useState(() => {
-    const n = Number(readLocal(PAGE_SIZE_KEY));
-    return PAGE_SIZES.includes(n) ? n : PAGE_SIZE;
-  });
+  const [size, setSize] = useState(readItemsPageSize);
   return [
     size,
     (n) => {

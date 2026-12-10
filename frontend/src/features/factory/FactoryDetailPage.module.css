@@ -144,3 +144,8 @@
   flex-wrap: wrap;
   gap: var(--space-xs);
 }
+
+/* the log dialog while its log loads: bone lines in the log's own box, at the height of a short log */
+.logLoading .log {
+  min-height: min(60vh, 240px);
+}

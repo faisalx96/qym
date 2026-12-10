@@ -17,7 +17,7 @@ import {
   highRunCount,
   launchLabel,
 } from '../model';
-import { StepsBar, type BarPrimary } from '../review/LaunchBar';
+import { StepsBar, type BarPrimary } from '../review/StepsBar';
 import barStyles from '../review/launchBar.module.css';
 import { ReviewStep } from '../review/ReviewStep';
 import { EvaluationSection } from '../sections/EvaluationSection';

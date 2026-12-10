@@ -6,7 +6,7 @@
  */
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { CompareSkeleton } from '@/features/compare/components/CompareSkeleton';
-import { readSelection } from '@/features/compare/lib/refs';
+import { passRefBase, readSelection } from '@/features/compare/lib/refs';
 import compareStyles from '@/features/compare/ComparePage.module.css';
 import { RunSkeleton } from '@/features/run-detail/components/RunSkeleton';
 import { ChartsSkeleton } from '@/features/runs-list/chartsSkeleton';
@@ -14,11 +14,35 @@ import { OverviewSkeleton } from '@/features/runs-list/overviewParts';
 import { RunsPageSkeleton } from '@/features/runs-list/RunsPageSkeleton';
 import { PageHeader } from '@/ui';
 import { parseRoute } from '../chrome/nav';
+import { useDocumentTitle } from '../hooks';
 import { fullWidth } from '../layout';
 import { PAGE_SKELETONS, ROOT_SKELETONS } from './pages';
 
 export function RouteSkeleton() {
   const { pathname } = useLocation();
+  const { label } = parseRoute(pathname);
+  // The tab names the page from the click on (the page's own title replaces it in the same commit it mounts in), not
+  // the page before it while the next one loads.
+  useDocumentTitle(label);
+  const frame = <RouteFrame pathname={pathname} />;
+  // One status for the gate, named after the page (the frames inside may carry their own, finer ones). `contents`:
+  // the wrapper adds no box, so the page's own frame lays out exactly as the loaded page does.
+  return (
+    <div
+      role="status"
+      aria-busy="true"
+      aria-label={`Loading ${label}`}
+      data-route-skeleton=""
+      style={CONTENTS}
+    >
+      {frame}
+    </div>
+  );
+}
+
+const CONTENTS = { display: 'contents' } as const;
+
+function RouteFrame({ pathname }: { pathname: string }) {
   const [params] = useSearchParams();
   const route = parseRoute(pathname);
   const slug = route.projectSlug;
@@ -34,12 +58,7 @@ export function RouteSkeleton() {
       case 'run-detail':
         return <RunSkeleton />;
       case 'compare':
-        return (
-          <div className={`${fullWidth} ${compareStyles.page}`}>
-            <PageHeader title="Compare runs" />
-            <CompareSkeleton runs={readSelection(params, safeSession()).refs.length} />
-          </div>
-        );
+        return <CompareRouteSkeleton params={params} />;
       default: {
         const Page = PAGE_SKELETONS.find((p) => p.match.test(rest))?.Skeleton;
         return Page ? <Page /> : null;
@@ -47,8 +66,24 @@ export function RouteSkeleton() {
     }
   }
   if (route.page === 'run-detail') return <RunSkeleton />;
+  // /compare with no project to send it to (ProjectRedirect renders the page in place); /reviews is in ROOT_SKELETONS.
+  if (route.page === 'compare') return <CompareRouteSkeleton params={params} />;
   const Page = ROOT_SKELETONS.find((p) => p.match.test(pathname))?.Skeleton;
   return Page ? <Page /> : null;
+}
+
+/** ComparePage's loading frame: no page header (the hero takes its place), the same runs, passes and refs. */
+function CompareRouteSkeleton({ params }: { params: URLSearchParams }) {
+  const { refs } = readSelection(params, safeSession());
+  return (
+    <div className={`${fullWidth} ${compareStyles.page}`}>
+      {refs.length ? (
+        <CompareSkeleton runs={refs.length} passes={new Set(refs.map(passRefBase)).size === 1} refs={refs} />
+      ) : (
+        <PageHeader title="Compare runs" />
+      )}
+    </div>
+  );
 }
 
 function safeSession(): Storage | null {

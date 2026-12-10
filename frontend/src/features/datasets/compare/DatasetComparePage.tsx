@@ -15,7 +15,11 @@ import {
   type CompareKind,
   type DatasetVersion,
 } from '@/api/datasets';
-import { SkeletonHeader, TableSkeleton } from '@/features/shell/skeletons/parts';
+import {
+  COMPARE_KINDS,
+  CompareBodySkeleton,
+  DatasetCompareSkeleton,
+} from '@/features/shell/skeletons/datasets';
 import { useCrumbLabel } from '@/lib/crumb-label';
 import { keepInPlace } from '@/lib/keepInPlace';
 import { useDocumentTitle, useProjectContext } from '@/features/shell';
@@ -29,7 +33,6 @@ import {
   LinkButton,
   PageHeader,
   Select,
-  Skeleton,
   TabPanel,
   Tabs,
   Tag,
@@ -44,13 +47,6 @@ import { comparePath, datasetPath, parseDatasetRoute } from '../lib/route';
 import { resolveActiveVersion, versionStatusLabel } from '../lib/versions';
 import styles from './DatasetComparePage.module.css';
 import { APP_LOCALE } from '@/lib/dates';
-
-const KINDS: { id: CompareKind; label: string }[] = [
-  { id: 'changed', label: 'Changed' },
-  { id: 'added', label: 'Added' },
-  { id: 'removed', label: 'Removed' },
-  { id: 'unchanged', label: 'Unchanged' },
-];
 
 export function DatasetComparePage({ datasetRef }: { datasetRef: string }) {
   const { slug, project } = useProjectContext();
@@ -93,17 +89,7 @@ export function DatasetComparePage({ datasetRef }: { datasetRef: string }) {
   }, [versions.length, head, base, route.head, route.base, route.compareTab, navigate, slug, datasetRef]);
 
   if (dsQuery.isPending || (Boolean(dsQuery.data) && versionsQuery.isPending))
-    return (
-      <div className={fullWidth}>
-        <SkeletonHeader title="Compare versions" description={20} />
-        <TableSkeleton
-          label="Comparing versions"
-          columns={['#', 'Input', 'Expected', 'Metadata']}
-          rows={6}
-          density="compact"
-        />
-      </div>
-    );
+    return <DatasetCompareSkeleton />;
   if (dsQuery.isError)
     return (
       <div className={fullWidth}>
@@ -312,7 +298,7 @@ function CompareBody({
   const query = useCompare(slug, datasetRef, head.version, base.version, kind);
   const first = query.data?.pages[0];
   const summary = first?.summary;
-  if (query.isPending) return <Skeleton kind="table" rows={6} label="Comparing versions" reserve />;
+  if (query.isPending) return <CompareBodySkeleton base={base} head={head} kind={kind} />;
   if (query.isError)
     return (
       <ErrorState
@@ -356,7 +342,7 @@ function CompareBody({
       {/* The tabs carry the counts; the strip that repeated them is gone (C240). */}
       <Tabs
         label="Comparison kinds"
-        items={KINDS.map((k) => ({ id: k.id, label: k.label, count: summary[k.id] }))}
+        items={COMPARE_KINDS.map((k) => ({ id: k.id, label: k.label, count: summary[k.id] }))}
         selected={kind}
         onSelect={(id) => onKind(id as CompareKind)}
       >

@@ -46,6 +46,7 @@ import { holdView } from '../lib/viewAnchor';
 import { DatasetChip, DatasetCountTag, DatasetVersionTag, datasetChipStyles } from './DatasetChip';
 import type { PassSummary, Run } from '../types';
 import { RunPager } from './RunPager';
+import { ChipBandSkeleton, readRunShape } from './StageSkeletons';
 import { RejectNote, ReviewLog, RunHeaderActions } from './RunActions';
 import { useRunPage } from '../RunContext';
 import { useModelIndex } from '@/api/dashboard';
@@ -527,6 +528,9 @@ export function RunHero({ run, model, live, passSummary, slug, listParam, basePa
             stopReason={viewPass ? '' : (run.status_reason_label ?? '')}
             provisional={run.provisional === true}
           />
+        ) : run.provisional && readRunShape(run.project?.slug ?? slug).chips ? (
+          // the runs-list row has no config or metadata: hold the band the project's runs show until the run answers
+          <ChipBandSkeleton />
         ) : null}
       </div>
     </Card>

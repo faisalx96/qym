@@ -7,10 +7,10 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useConnectDataset, useFactories, type Factory } from '@/api/factory';
 import { formatAgo } from '@/lib/dates';
-import { useDelayedPending } from '@/lib/pending';
 import { useDocumentTitle, useProjectContext } from '@/features/shell';
 import { constrained } from '@/features/shell/layout';
 import {
+  Bone,
   Button,
   Card,
   EmptyState,
@@ -19,12 +19,13 @@ import {
   Icon,
   Identicon,
   PageHeader,
-  Skeleton,
   Tag,
   Text,
   useToast,
 } from '@/ui';
 import { ConnectDialog } from './dialogs';
+import { FACTORY_DESCRIPTION } from './lib/copy';
+import { FactoryListSkeleton } from './FactorySkeletons';
 import { factoryPath } from './lib/route';
 import styles from './FactoryListPage.module.css';
 
@@ -105,7 +106,6 @@ export function FactoryListPage() {
   const toast = useToast();
   const list = useFactories(slug);
   const connect = useConnectDataset(slug);
-  const showSkeleton = useDelayedPending(list.isPending);
   const [connecting, setConnecting] = useState(false);
   const factories = list.data?.factories ?? [];
 
@@ -113,8 +113,12 @@ export function FactoryListPage() {
     <div className={constrained} data-testid="factory-page">
       <PageHeader
         title="Factory"
-        description="Business rules an agent reads from a dataset, and new items generated from them."
-        meta={list.data ? [<span key="count">{plural(factories.length, 'connected dataset')}</span>] : []}
+        description={FACTORY_DESCRIPTION}
+        meta={[
+          <span key="count">
+            {list.data ? plural(factories.length, 'connected dataset') : <Bone w="18ch" />}
+          </span>,
+        ]}
         actions={
           readOnly ? null : (
             <Button
@@ -131,9 +135,7 @@ export function FactoryListPage() {
       {list.isError ? (
         <ErrorState error={list.error} title="Couldn’t load the factory" onRetry={() => list.refetch()} />
       ) : list.isPending ? (
-        showSkeleton ? (
-          <Skeleton kind="lines" rows={4} label="Loading the factory" />
-        ) : null
+        <FactoryListSkeleton />
       ) : factories.length === 0 ? (
         <EmptyState
           icon={<Icon name="factory" size={20} />}

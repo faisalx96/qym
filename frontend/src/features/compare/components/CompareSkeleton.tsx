@@ -1,16 +1,69 @@
 /** Loading frame (C-state-1): the loaded page's sections at their loaded heights, so nothing moves when the data arrives. */
+import { useContext } from 'react';
+import { QueryClientContext, type QueryClient } from '@tanstack/react-query';
+import type { RunRow } from '@/api/dashboardTypes';
 import { PageHeadSkeleton } from '@/features/run-detail/components/StageSkeletons';
+import { hintedRows, readLastCount } from '@/lib/lastCount';
 import { ReportSection, Skeleton } from '@/ui';
 import { columnNoun } from '../lib/labels';
+import { passRefBase } from '../lib/refs';
+import { readItemsPageSize } from './items/pageSize';
 import { sectionDomId } from './sectionIds';
 import { runGridLayout } from './RunCards';
 import runStyles from './RunCards.module.css';
 import styles from './CompareSkeleton.module.css';
 
-/** `passes`: the link names one run only, so the columns are its passes and the text says "pass" (r7). */
-export function CompareSkeleton({ runs, passes = false }: { runs: number; passes?: boolean }) {
+/** Last-count hint name (lib/lastCount.ts) of the aligned items of one comparison (`compareScope`). */
+export const COMPARE_ITEMS = 'compare-items';
+
+/** The hint scope of a comparison: its runs, in any order. */
+export function compareScope(refs: string[]): string {
+  return [...new Set(refs.map(passRefBase))].sort().join(',');
+}
+
+/** The largest item count the cached runs lists know for these runs (a run's items are the aligned items' bound). */
+function cachedItemCount(qc: QueryClient, refs: string[]): number | null {
+  const bases = new Set(refs.map(passRefBase));
+  let most: number | null = null;
+  for (const [, data] of qc.getQueriesData<{ rows?: unknown }>({
+    predicate: (q) => q.queryKey.includes('runs'),
+  })) {
+    if (!Array.isArray(data?.rows)) continue;
+    for (const r of data.rows as RunRow[])
+      if (bases.has(r.run_id) && typeof r.total_items === 'number') most = Math.max(most ?? 0, r.total_items);
+  }
+  return most;
+}
+
+/**
+ * The item rows of the loading frame: one page of the comparison's items (as many as it last had, or as the cached runs
+ * lists say its runs hold), a full page when nothing is known.
+ */
+function useItemRows(refs: string[] | undefined): number {
+  // the context, not useQueryClient: a skeleton can draw where no client is set (a bare test render)
+  const qc = useContext(QueryClientContext);
+  const pageSize = readItemsPageSize();
+  if (!refs?.length) return pageSize;
+  const known = readLastCount(COMPARE_ITEMS, compareScope(refs)) ?? (qc ? cachedItemCount(qc, refs) : null);
+  return Math.max(1, hintedRows(known, pageSize, pageSize));
+}
+
+/**
+ * `passes`: the link names one run only, so the columns are its passes and the text says "pass" (r7). `refs`: the
+ * compared runs, for the item count.
+ */
+export function CompareSkeleton({
+  runs,
+  passes = false,
+  refs,
+}: {
+  runs: number;
+  passes?: boolean;
+  refs?: string[];
+}) {
   const one = columnNoun(passes);
   const cards = passes ? 1 : Math.max(2, runs);
+  const itemRows = useItemRows(refs);
   return (
     <div
       className={styles.frame}
@@ -77,7 +130,13 @@ export function CompareSkeleton({ runs, passes = false }: { runs: number; passes
           title="Items"
           description="Every aligned item, side by side: inputs, outputs, scores and review metadata. Filters apply to the table and to every section above."
         >
-          <Skeleton kind="rows" rows={20} rowHeight={54} label="Loading items" className={styles.rows} />
+          <Skeleton
+            kind="rows"
+            rows={itemRows}
+            rowHeight={54}
+            label="Loading items"
+            className={styles.rows}
+          />
         </ReportSection>
       </div>
     </div>

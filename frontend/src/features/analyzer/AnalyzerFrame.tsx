@@ -24,7 +24,7 @@ export function AnalyzerFrame({
   tab: AnalyzerScope;
   onTab: (tab: AnalyzerScope) => void;
   description: string;
-  meta?: string[];
+  meta?: ReactNode[];
   live?: boolean;
   /** cv5 K3: the run workspace with its prompt pane is a full-width workspace page, not a centred one. */
   wide?: boolean;

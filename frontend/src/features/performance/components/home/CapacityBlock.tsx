@@ -35,6 +35,7 @@ import {
   trendOf,
   type TrendPoint,
 } from './model';
+import { INERT } from '@/features/shell/skeletons/parts';
 import styles from './home.module.css';
 
 /** Above this many targets the switch becomes a list. */
@@ -294,7 +295,9 @@ export function CapacityFrame() {
         <div className={styles.aside}>
           <Skeleton kind="value" height="var(--control-height)" width="16em" label="Loading the targets" />
           <Skeleton kind="value" height="var(--badge-height)" width="7em" label="Loading the sign-in" />
-          <Skeleton kind="value" height="var(--control-height)" width="10em" label="Loading" />
+          <span {...INERT} style={{ display: 'contents' }}>
+            <LinkButton to="">Run on this target</LinkButton>
+          </span>
         </div>
       }
     >

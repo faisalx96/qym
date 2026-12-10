@@ -10,6 +10,8 @@ import {
   type PerformanceRunRead,
 } from '@/api/performance';
 import {
+  Bone,
+  boneWidth,
   Card,
   CardTitle,
   ClearFiltersButton,
@@ -19,7 +21,7 @@ import {
   MultiSelect,
   SearchField,
   SegmentedControl,
-  Skeleton,
+  SkeletonFrame,
   Switch,
   Timeline,
 } from '@/ui';
@@ -145,7 +147,18 @@ export function LogTab({
               onRetry={() => void events.refetch()}
             />
           ) : !events.data ? (
-            <Skeleton kind="lines" rows={6} label="Loading the events" />
+            <SkeletonFrame label="Loading the events">
+              <Timeline
+                aria-label="Events of this run"
+                timeWidth={72}
+                items={Array.from({ length: 6 }, (_, i) => ({
+                  key: String(i),
+                  time: <Bone w="5ch" />,
+                  tone: 'neutral' as const,
+                  title: <Bone w={boneWidth(i, 30, 40)} />,
+                }))}
+              />
+            </SkeletonFrame>
           ) : shownEvents.length ? (
             <Timeline
               aria-label="Events of this run"
@@ -177,7 +190,20 @@ export function LogTab({
             onRetry={() => void tail.refetch()}
           />
         ) : !tail.data ? (
-          <Skeleton kind="lines" rows={10} label="Loading the log" />
+          <div className={styles.stack}>
+            <SkeletonFrame label="Loading the log" className={`${styles.log} ${styles.logLoading}`}>
+              {Array.from({ length: 10 }, (_, i) => (
+                <div key={i} className={styles.logLine}>
+                  <Bone w="7ch" />
+                  <Bone w="5ch" />
+                  <Bone w={boneWidth(i, 40, 50)} />
+                </div>
+              ))}
+            </SkeletonFrame>
+            <p className={styles.note}>
+              <Bone w="24ch" />
+            </p>
+          </div>
         ) : tail.data.lines.length ? (
           <div className={styles.stack}>
             <LogViewer lines={tail.data.lines} follow={follow} onFollowChange={setFollow} />

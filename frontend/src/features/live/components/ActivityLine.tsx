@@ -78,6 +78,18 @@ export function ActivityLine({ slug, source, turnId }: { slug: string; source: s
   );
 }
 
+/**
+ * The line's empty frame in the shell strip before the live sources are known, so the strip holds its height from the
+ * first frame and the page below never moves when the line arrives.
+ */
+export function ActivityLinePlaceholder() {
+  return (
+    <ShellSubbar>
+      <ActivityLineView read={undefined} />
+    </ShellSubbar>
+  );
+}
+
 /** No data hooks: the line for one answer of the activity endpoint (the app, tests and the gallery). */
 export function ActivityLineView({
   read,

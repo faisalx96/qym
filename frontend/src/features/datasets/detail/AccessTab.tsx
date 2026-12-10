@@ -16,6 +16,7 @@ import {
 } from '@/api/datasets';
 import { ApiError } from '@/lib/http';
 import {
+  Bone,
   Button,
   Card,
   DataTable,
@@ -24,7 +25,7 @@ import {
   InlineNotice,
   RadioGroup,
   Select,
-  Skeleton,
+  SkeletonFrame,
   Tag,
   Text,
   UserName,
@@ -35,6 +36,7 @@ import {
 import { Note } from '../components/Note';
 import { UserPill } from '../components/UserPill';
 import { SaveFooter } from '@/features/shell/settings/SettingsCard';
+import { INERT } from '@/features/shell/skeletons/parts';
 import { CardHead } from './SettingsTab';
 import styles from './AccessTab.module.css';
 import { formatDay, toDate } from '@/lib/dates';
@@ -112,16 +114,23 @@ export function AccessTab({
           />
         </Card>
       ) : !access.data ? (
-        <Card
-          as="section"
-          aria-labelledby={`${idPrefix}-mode`}
-          data-testid="access-mode-card"
-          header={<CardHead id={`${idPrefix}-mode`} title="Access mode" description={SENTENCE_MANAGE} />}
-        >
-          <div className={styles.skeletonFrame}>
-            <Skeleton kind="lines" rows={3} label="Loading access" reserve />
-          </div>
-        </Card>
+        // While access loads, the body itself is drawn from what the dataset already says (skeleton polish): its mode,
+        // the reader's rights and the number of grants, so the cards keep their loaded size.
+        <AccessBody
+          key="loading"
+          slug={slug}
+          dataset={dataset}
+          data={{
+            access_mode: dataset.access_mode ?? 'project',
+            grants: [],
+            // a dataset from an older cache entry can lack its permissions: draw the read-only frame then
+            can_manage_access: dataset.permissions?.can_manage_access ?? false,
+            candidates: [],
+            your_level: dataset.permissions?.access_level === 'view' ? 'view' : 'modify',
+          }}
+          archived={archived}
+          loadingGrants={dataset.grant_count ?? 0}
+        />
       ) : (
         // A save (or a refetch with new data) remounts the body, so the draft starts from the server's state.
         <AccessBody
@@ -143,13 +152,17 @@ function AccessBody({
   data,
   archived,
   onDirtyChange,
+  loadingGrants,
 }: {
   slug: string;
   dataset: Dataset;
   data: DatasetAccess;
   archived: boolean;
   onDirtyChange?: (dirty: boolean) => void;
+  /** Set while access loads: the body is an inert skeleton with this many grant rows. */
+  loadingGrants?: number;
 }) {
+  const loading = loadingGrants !== undefined;
   const save = useSaveDatasetAccess(slug, dataset.slug);
   const toast = useToast();
   const editable = data.can_manage_access && !archived;
@@ -343,6 +356,8 @@ function AccessBody({
         rows={rows}
         rowKey={(r) => r.person.id}
         columns={columns}
+        loading={loading}
+        skeletonRows={loadingGrants || undefined}
       />
     </div>
   );
@@ -374,7 +389,7 @@ function AccessBody({
     />
   ) : undefined;
 
-  return (
+  const body = (
     <>
       <Card
         as="section"
@@ -421,7 +436,7 @@ function AccessBody({
               ]}
             />
           ) : (
-            <dl className={styles.summary} data-testid="access-summary">
+            <dl className={styles.summary} data-testid={loading ? undefined : 'access-summary'}>
               <dt>Who has access</dt>
               <dd>{shownRestricted ? 'Only people listed below' : 'Everyone in the project'}</dd>
               <dt>Your access</dt>
@@ -447,7 +462,7 @@ function AccessBody({
               title="People with access"
               count={
                 <Tag kind="count" data-testid="access-count">
-                  {peopleCount}
+                  {loading ? <Bone w="7ch" /> : peopleCount}
                 </Tag>
               }
             />
@@ -455,7 +470,7 @@ function AccessBody({
         >
           <div className={styles.peopleBody}>
             {editable ? (
-              pool.length ? (
+              pool.length || loading ? (
                 <div className={styles.addPerson} data-testid="access-add" ref={addRef}>
                   <div className={styles.addSelect}>
                     {/* cv4 E11: each member (and the chosen one) shows as the shared user view: avatar, name, email */}
@@ -497,7 +512,7 @@ function AccessBody({
                 </Text>
               )
             ) : null}
-            {rows.length ? (
+            {rows.length || loadingGrants ? (
               table
             ) : (
               <Note tone="warning" title="No one is listed." data-testid="access-empty-note">
@@ -509,5 +524,14 @@ function AccessBody({
         </Card>
       ) : null}
     </>
+  );
+  return loading ? (
+    <SkeletonFrame label="Loading access" className={styles.loading}>
+      <div {...INERT} className={styles.loading}>
+        {body}
+      </div>
+    </SkeletonFrame>
+  ) : (
+    body
   );
 }

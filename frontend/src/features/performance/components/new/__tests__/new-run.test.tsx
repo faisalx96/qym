@@ -472,7 +472,13 @@ it('says the sign-in must be pasted again after a change that removed it', async
       },
     },
   });
-  await user.click(await screen.findByRole('button', { name: 'Edit target' }));
+  // The loading frame shows the same button, inert: wait for the loaded one.
+  const edit = await waitFor(() => {
+    const button = screen.getByRole('button', { name: 'Edit target' });
+    expect(button.closest('[inert]')).toBeNull();
+    return button;
+  });
+  await user.click(edit);
   const dialog = await screen.findByRole('dialog', { name: 'Edit target' });
   const path = within(dialog).getByRole('textbox', { name: 'Sign-in renewal path' });
   await user.clear(path);

@@ -59,7 +59,7 @@ function turnScore(row: LiveTurnRow, spec: LiveMetricSpec) {
   );
 }
 
-function scoreHeader(spec: LiveMetricSpec) {
+export function scoreHeader(spec: LiveMetricSpec) {
   if (spec.is_primary) return 'Success';
   if (spec.metric_name === 'compliance_a') return 'Judge A';
   if (spec.metric_name === 'compliance_b') return 'Judge B';

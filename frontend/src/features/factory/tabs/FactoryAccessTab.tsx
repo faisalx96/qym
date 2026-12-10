@@ -17,10 +17,11 @@ import {
 } from '@/api/factory';
 import { formatDay, toDate } from '@/lib/dates';
 import { actionErrorMessage } from '@/lib/http';
-import { useDelayedPending } from '@/lib/pending';
 import { CardHead } from '@/features/datasets/detail/SettingsTab';
 import { SaveFooter } from '@/features/shell/settings/SettingsCard';
+import { INERT, TableSkeleton } from '@/features/shell/skeletons/parts';
 import {
+  Bone,
   Button,
   Card,
   DataTable,
@@ -30,13 +31,15 @@ import {
   InlineNotice,
   RadioGroup,
   Select,
-  Skeleton,
+  SkeletonFrame,
   Tag,
   Text,
   UserName,
   useToast,
   type Column,
+  type RadioOption,
 } from '@/ui';
+import { ACCESS_LEVELS, ACCESS_SENTENCE } from '../lib/copy';
 import styles from '../FactoryDetailPage.module.css';
 
 interface Row {
@@ -46,11 +49,7 @@ interface Row {
   createdAt: string | null;
 }
 
-const LEVELS: { value: FactoryGrantLevel; label: string; help: string }[] = [
-  { value: 'view', label: 'View', help: 'Reads the rules and the jobs' },
-  { value: 'modify', label: 'Modify', help: 'Configures, writes rules, starts jobs' },
-  { value: 'approve', label: 'Approve', help: 'Modify, and makes rules official' },
-];
+const LEVELS = ACCESS_LEVELS;
 const LEVEL_LABEL: Record<string, string> = {
   view: 'View',
   modify: 'Modify',
@@ -74,11 +73,87 @@ export function signature(mode: FactoryAccessMode, rows: Pick<Row, 'person' | 'l
     .join(',')}`;
 }
 
-const SENTENCE = 'Choose who in this project can open this factory, change it and approve its rules.';
+const SENTENCE = ACCESS_SENTENCE;
+
+const MODE_OPTIONS: RadioOption<FactoryAccessMode>[] = [
+  {
+    value: 'project',
+    title: 'Everyone in the project',
+    help: 'Every member reads and modifies the factory. Only the people listed below with Approve (and managers) make rules official.',
+    testId: 'factory-access-project',
+  },
+  {
+    value: 'restricted',
+    title: 'Only people listed below',
+    help: 'Everyone else in the project cannot open this factory. The person who connected the dataset keeps Modify.',
+    testId: 'factory-access-restricted',
+  },
+];
+
+const MANAGERS_NOTE = 'Project managers and admins always have full access and approve rules.';
+
+/**
+ * The tab while its access list loads: the Access mode card (its two options, the managers note) and the people card
+ * with the table header and bone rows. `mode` (the factory's, when the detail is known) marks the saved option.
+ */
+export function AccessTabSkeleton({ mode }: { mode?: FactoryAccessMode }) {
+  return (
+    <SkeletonFrame label="Loading access">
+      <div className={styles.tab} {...INERT}>
+        <Card
+          as="section"
+          aria-labelledby="factory-access-mode-skeleton"
+          header={<CardHead id="factory-access-mode-skeleton" title="Access mode" description={SENTENCE} />}
+        >
+          <div className={styles.cardBody}>
+            <RadioGroup<FactoryAccessMode>
+              label="Who can access this factory"
+              value={mode ?? ('' as FactoryAccessMode)}
+              onChange={() => undefined}
+              options={MODE_OPTIONS.map((o) => ({ value: o.value, title: o.title, help: o.help }))}
+            />
+            <InlineNotice tone="neutral" icon="lock">
+              {MANAGERS_NOTE}
+            </InlineNotice>
+          </div>
+        </Card>
+        <Card
+          as="section"
+          aria-labelledby="factory-access-people-skeleton"
+          header={
+            <CardHead
+              id="factory-access-people-skeleton"
+              title={mode === 'restricted' ? 'People with access' : 'People who approve rules'}
+              count={
+                <Tag kind="count">
+                  <Bone w="6ch" />
+                </Tag>
+              }
+            />
+          }
+        >
+          <div className={styles.cardBody}>
+            <TableSkeleton
+              label="Loading the people with access"
+              variant="embedded"
+              density="regular"
+              rows={2}
+              columns={[
+                { header: 'Person', flex: true, priority: 1, cardTitle: true },
+                { header: 'Level', width: 170, priority: 1 },
+                { header: 'Added by', width: 170, priority: 2 },
+                { header: 'Added', width: 130, priority: 2 },
+              ]}
+            />
+          </div>
+        </Card>
+      </div>
+    </SkeletonFrame>
+  );
+}
 
 export function FactoryAccessTab({ factory, readOnly }: { factory: FactoryDetail; readOnly: boolean }) {
   const access = useFactoryAccess(factory.id);
-  const showSkeleton = useDelayedPending(access.isPending);
   const head = <CardHead id="factory-access-mode" title="Access mode" description={SENTENCE} />;
   if (access.isError)
     return (
@@ -91,12 +166,7 @@ export function FactoryAccessTab({ factory, readOnly }: { factory: FactoryDetail
         />
       </Card>
     );
-  if (!access.data)
-    return (
-      <Card as="section" aria-labelledby="factory-access-mode" header={head}>
-        {showSkeleton ? <Skeleton kind="lines" rows={3} label="Loading access" /> : null}
-      </Card>
-    );
+  if (!access.data) return <AccessTabSkeleton mode={factory.access_mode} />;
   return (
     <AccessBody
       key={signature(access.data.access_mode, toRows(access.data.grants))}
@@ -319,20 +389,7 @@ function AccessBody({
               testId="factory-access-mode"
               value={mode}
               onChange={setMode}
-              options={[
-                {
-                  value: 'project',
-                  title: 'Everyone in the project',
-                  help: 'Every member reads and modifies the factory. Only the people listed below with Approve (and managers) make rules official.',
-                  testId: 'factory-access-project',
-                },
-                {
-                  value: 'restricted',
-                  title: 'Only people listed below',
-                  help: 'Everyone else in the project cannot open this factory. The person who connected the dataset keeps Modify.',
-                  testId: 'factory-access-restricted',
-                },
-              ]}
+              options={MODE_OPTIONS}
             />
           ) : (
             <dl className={styles.summary} data-testid="factory-access-summary">
@@ -343,7 +400,7 @@ function AccessBody({
             </dl>
           )}
           <InlineNotice tone="neutral" icon="lock">
-            Project managers and admins always have full access and approve rules.
+            {MANAGERS_NOTE}
           </InlineNotice>
         </div>
       </Card>

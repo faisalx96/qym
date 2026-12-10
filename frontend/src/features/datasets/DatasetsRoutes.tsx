@@ -1,17 +1,14 @@
 /** /projects/:slug/datasets[/*] dispatcher: catalog, deleted view, detail, item page, compare. */
-import { lazy, Suspense } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { RouteSkeleton } from '@/features/shell/skeletons/RouteSkeleton';
+import { lazyPage } from '@/app/lazyPage';
 import { parseDatasetRoute } from './lib/route';
 import { CatalogPage } from './catalog/CatalogPage';
 import { DeletedDatasetsPage } from './catalog/DeletedDatasetsPage';
+import { loadDatasetComparePage, loadDatasetDetailPage } from './chunks';
 
-const DatasetDetailPage = lazy(() =>
-  import('./detail/DatasetDetailPage').then((m) => ({ default: m.DatasetDetailPage })),
-);
-const DatasetComparePage = lazy(() =>
-  import('./compare/DatasetComparePage').then((m) => ({ default: m.DatasetComparePage })),
-);
+// Behind the URL's route skeleton while the chunk loads; a loaded chunk renders at once.
+const DatasetDetailPage = lazyPage(loadDatasetDetailPage, 'DatasetDetailPage');
+const DatasetComparePage = lazyPage(loadDatasetComparePage, 'DatasetComparePage');
 
 export function DatasetsRoutes() {
   const params = useParams();
@@ -21,18 +18,10 @@ export function DatasetsRoutes() {
     case 'deleted':
       return <DeletedDatasetsPage />;
     case 'compare':
-      return (
-        <Suspense fallback={<RouteSkeleton />}>
-          <DatasetComparePage datasetRef={route.ref} />
-        </Suspense>
-      );
+      return <DatasetComparePage datasetRef={route.ref} />;
     case 'detail':
     case 'item':
-      return (
-        <Suspense fallback={<RouteSkeleton />}>
-          <DatasetDetailPage datasetRef={route.ref} />
-        </Suspense>
-      );
+      return <DatasetDetailPage datasetRef={route.ref} />;
     default:
       return <CatalogPage />;
   }

@@ -5,6 +5,7 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { api, ApiError, errorSentence } from '@/lib/http';
+import { evalEnvironmentsKey } from './evalKeys';
 
 export type EvalPriority = 'LOW' | 'NORMAL' | 'HIGH';
 export const PRIORITIES: EvalPriority[] = ['LOW', 'NORMAL', 'HIGH'];
@@ -52,8 +53,7 @@ export interface EvalEnvironment {
   updated_at: string;
 }
 
-export const evalEnvironmentsKey = (projectId: string, active?: boolean) =>
-  ['eval-environments', projectId, { active: active ?? null }] as const;
+export { evalEnvironmentsKey };
 
 export function useEvalEnvironments(projectId: string | undefined, opts: { active?: boolean } = {}) {
   return useQuery({

@@ -298,7 +298,8 @@ it.each([
       ),
     );
   });
-  await screen.findByRole('grid', { name: 'Days' });
+  // The route skeleton draws a busy Days grid while the sources load: wait for the loaded one.
+  await screen.findByRole('grid', { name: 'Days', busy: false });
   expect(
     requests
       .filter((url) => url.pathname.endsWith('/live/overview'))

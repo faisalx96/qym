@@ -572,7 +572,7 @@ function DetailBody({
           />
         </TabPanel>
         <TabPanel id="lineage">
-          <LineageTab slug={slug} datasetRef={ref} openVersionId={active?.id} />
+          <LineageTab slug={slug} datasetRef={ref} openVersionId={active?.id} knownVersions={versions} />
         </TabPanel>
         <TabPanel id="access">
           <AccessTab slug={slug} dataset={dataset} archived={archived} onDirtyChange={setAccessDirty} />

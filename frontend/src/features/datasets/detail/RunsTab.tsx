@@ -35,7 +35,15 @@ export function RunsTab({
   const showSkeleton = useDelayedPending(query.isPending);
   const navigate = useNavigate();
   const runs = query.data?.runs ?? [];
-  const total = query.data?.total ?? 0;
+  // The version counts its runs: while the page loads, the skeleton draws that many rows (up to the page size) and the
+  // footer counts them; a version with no runs shows its empty state at once.
+  const knownTotal = version?.run_count ?? null;
+  const knownEmpty = query.isPending && knownTotal === 0;
+  const total = query.data?.total ?? knownTotal ?? 0;
+  const pendingRows =
+    knownTotal === null
+      ? undefined
+      : Math.max(1, Math.min(DATASET_RUNS_PAGE, knownTotal - (page - 1) * DATASET_RUNS_PAGE));
   const metrics = query.data?.metric_names ?? [];
   const columns: Column<DatasetRunRow>[] = [
     {
@@ -114,12 +122,13 @@ export function RunsTab({
         rowHref={(r) => runPath(slug, r.id)}
         onRowOpen={(r) => navigate(runPath(slug, r.id))}
         columns={columns}
-        loading={tableLoading(query.isPending, showSkeleton)}
+        loading={knownEmpty ? false : tableLoading(query.isPending, showSkeleton)}
+        skeletonRows={pendingRows}
         error={query.isError ? query.error : undefined}
         errorTitle="Couldn’t load runs on this dataset"
         onRetry={() => void query.refetch()}
         empty={
-          query.data ? (
+          query.data || knownEmpty ? (
             <EmptyState
               title={version ? `No runs on ${version.version} yet` : 'No runs yet'}
               body={
@@ -143,7 +152,7 @@ export function RunsTab({
       >
         <DataTable.Footer
           pagination={
-            query.data
+            query.data || knownTotal !== null
               ? { total, page, pageSize: DATASET_RUNS_PAGE, noun: 'runs', onPageChange: setPage }
               : undefined
           }

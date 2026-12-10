@@ -11,19 +11,14 @@ import { SaveFooter } from '@/features/shell/settings/SettingsCard';
 import { ApiError } from '@/lib/http';
 import { Button, Card, Eyebrow, Select, Tag, Text, Textarea, useToast } from '@/ui';
 import { cap } from './badges';
-import { COMPLEXITY_ITEMS } from './ProposalCard';
-import { PRIORITY_LABEL } from './proposalForm';
+import {
+  COMPLEXITY_ITEMS,
+  NOT_DUPLICATE as NONE,
+  PRIORITY_ITEMS as PRIORITIES,
+  PRIORITY_LABEL,
+  STATUS_ITEMS as STATUSES,
+} from './fieldOptions';
 import styles from './feedback.module.css';
-
-const STATUSES = (['new', 'accepted', 'planned', 'done', 'declined'] as const).map((k) => ({
-  key: k,
-  label: cap(k),
-}));
-const PRIORITIES = (Object.keys(PRIORITY_LABEL) as FeedbackPriority[]).map((k) => ({
-  key: k,
-  label: PRIORITY_LABEL[k],
-}));
-const NONE = '__none__';
 
 interface Form {
   status: FeedbackStatus;

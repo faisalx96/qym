@@ -19,7 +19,7 @@ import { navErrorCount } from '../lib/panelCounts';
 import { getRowRootCauseAnalyses } from '../lib/rowMeta';
 import { analyzerHref } from '../lib/runActions';
 import { useRunPage } from '../RunContext';
-import { BlockSkeleton, ErrorsSkeleton, OverviewSkeleton } from './StageSkeletons';
+import { BlockSkeleton, ErrorsSkeleton, OverviewSkeleton, RepeatSkeleton } from './StageSkeletons';
 import { DatasetsSection } from './panels/DatasetsSection';
 
 // Every analysis panel is its own chunk, fetched when its section mounts (the Overview's starts with the page, below).
@@ -283,11 +283,7 @@ export const ReportSections = memo(function ReportSections({ filterNote }: { fil
         lazy
         minHeight={320}
       >
-        <Staged
-          pending={rowsPending}
-          skeleton={<BlockSkeleton height={320} label="Loading consistency" />}
-          name="Consistency"
-        >
+        <Staged pending={rowsPending} skeleton={<RepeatSkeleton />} name="Consistency">
           <RepeatTab />
         </Staged>
       </ReportSection>

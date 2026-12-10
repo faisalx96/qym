@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { StepsBar } from '../LaunchBar';
+import { StepsBar } from '../StepsBar';
 import { EDITOR_STEPS, WIZARD_STEPS, type WizardStepDef, type WizardStepId } from '../../wizard/steps';
 
 // Round 10, C-1-1: five slots in this DOM order on every step; no bar-launch.
@@ -20,7 +20,11 @@ function bar(
       onBack={fns.onBack}
       onGo={fns.onGo}
       onCancel={fns.onCancel}
-      primary={{ label: opts.label ?? 'Launch 6 runs', disabled: opts.disabled ?? false, onPress: fns.onPress }}
+      primary={{
+        label: opts.label ?? 'Launch 6 runs',
+        disabled: opts.disabled ?? false,
+        onPress: fns.onPress,
+      }}
       action={opts.action}
       status="status"
     />,
@@ -31,17 +35,24 @@ function bar(
 describe('LaunchBar (round 10, point 1)', () => {
   it.each(WIZARD_STEPS.map((s) => s.id))('R10 C-1-1 the same five parts in order on step %s', (step) => {
     const { container } = bar(step);
-    const parts = Array.from(container.querySelectorAll('[data-part=launch-bar] [data-part]')).map((e) => e.getAttribute('data-part'));
+    const parts = Array.from(container.querySelectorAll('[data-part=launch-bar] [data-part]')).map((e) =>
+      e.getAttribute('data-part'),
+    );
     expect(parts).toEqual(PARTS);
     expect(container.querySelectorAll('[data-part=bar-launch]')).toHaveLength(0);
     expect(container.querySelectorAll('button')).toHaveLength(4);
   });
 
-  it.each(EDITOR_STEPS.map((s) => s.id))('R10 C-1-1 the editor has the same five parts on step %s', (step) => {
-    const { container } = bar(step, EDITOR_STEPS, { action: 'publish', label: 'Publish v2' });
-    const parts = Array.from(container.querySelectorAll('[data-part=launch-bar] [data-part]')).map((e) => e.getAttribute('data-part'));
-    expect(parts).toEqual(PARTS);
-  });
+  it.each(EDITOR_STEPS.map((s) => s.id))(
+    'R10 C-1-1 the editor has the same five parts on step %s',
+    (step) => {
+      const { container } = bar(step, EDITOR_STEPS, { action: 'publish', label: 'Publish v2' });
+      const parts = Array.from(container.querySelectorAll('[data-part=launch-bar] [data-part]')).map((e) =>
+        e.getAttribute('data-part'),
+      );
+      expect(parts).toEqual(PARTS);
+    },
+  );
 
   it('R10 C-1-3 / C-1-4 the primary slot: Continue (enabled whatever the problems) before the last step, the launch on it', () => {
     const where = bar('where', WIZARD_STEPS, { disabled: true });
@@ -68,7 +79,9 @@ describe('LaunchBar (round 10, point 1)', () => {
 
   it('C-3-2 labels are fixed; the destination is the accessible name', async () => {
     const view = bar('where');
-    expect(screen.getByRole('button', { name: 'Continue to starting point' })).toHaveTextContent(/^Continue$/);
+    expect(screen.getByRole('button', { name: 'Continue to starting point' })).toHaveTextContent(
+      /^Continue$/,
+    );
     await userEvent.click(screen.getByRole('button', { name: 'Continue to starting point' }));
     expect(view.onGo).toHaveBeenCalledWith('start');
     // Back from the first step goes to the start view

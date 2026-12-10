@@ -524,7 +524,20 @@ export function ItemsTab({
         ]
       : [];
 
-  const total = query.data?.total ?? 0;
+  // While the first page loads with no search or filter, the version already says how many items the list holds: the
+  // skeleton draws that many rows (up to the page size) and the footer counts them, so nothing moves on arrival.
+  const knownTotal = noCriteria
+    ? route.state === 'all'
+      ? version.item_count
+      : route.state === 'disabled'
+        ? (version.disabled_count ?? 0)
+        : version.item_count - (version.disabled_count ?? 0)
+    : null;
+  const total = query.data?.total ?? knownTotal ?? 0;
+  const pendingRows =
+    knownTotal === null
+      ? undefined
+      : Math.max(1, Math.min(route.pageSize, knownTotal - route.page * route.pageSize));
   const pageCount = Math.max(1, Math.ceil(total / route.pageSize));
   const filtered = !noCriteria;
   const canBatch = canEdit && !noCriteria && onBatch;
@@ -580,6 +593,7 @@ export function ItemsTab({
         }
         bulkActions={bulkActions}
         loading={tableLoading(query.isPending && visible, showSkeleton)}
+        skeletonRows={pendingRows}
         refreshing={query.isFetching && query.isPlaceholderData}
         error={query.isError ? query.error : undefined}
         errorTitle="Couldn’t load items"

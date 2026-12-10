@@ -31,6 +31,7 @@ import {
   type Key,
 } from '@/ui';
 import { DraftsStrip } from './DraftsStrip';
+import { DraftsStripSkeleton } from './DraftsStripSkeleton';
 import {
   activeFilterCount,
   apiParams,
@@ -98,8 +99,15 @@ export function FeedbackListPage() {
     ? data.items.length + Object.values(data.children).reduce((n, k) => n + k.length, 0)
     : 0;
   useEffect(() => {
-    if (data && frame.current && rowsLoaded > 0)
-      writeFrame(rowsLoaded, frame.current.getBoundingClientRect().height);
+    if (!data) return;
+    // The drafts strip sits above the table and arrives with the list: its size is remembered too (QE-125).
+    if (frame.current && rowsLoaded > 0)
+      writeFrame({
+        rows: rowsLoaded,
+        height: frame.current.getBoundingClientRect().height,
+        drafts: data.drafts.length,
+      });
+    else writeFrame({ drafts: data.drafts.length });
   }, [data, rowsLoaded]);
   const filtered = isFiltered(view);
   const set = (patch: Record<string, string | string[] | boolean | null>) =>
@@ -233,7 +241,9 @@ export function FeedbackListPage() {
         </Callout>
       ) : data ? (
         <DraftsStrip drafts={data.drafts} />
-      ) : null}
+      ) : (
+        <DraftsStripSkeleton count={remembered.drafts} />
+      )}
       {list.isError && data ? (
         <StaleBanner
           since={new Date(list.dataUpdatedAt)}

@@ -19,10 +19,11 @@ import {
 } from '@/api/bookmarks';
 import { formatAgo } from '@/lib/dates';
 import { actionErrorMessage } from '@/lib/http';
-import { useDelayedPending } from '@/lib/pending';
+import { useRememberCount } from '@/lib/lastCount';
 import { useDocumentTitle, useProjectContext } from '@/features/shell';
 import { constrained } from '@/features/shell/layout';
 import {
+  Bone,
   Button,
   Card,
   ConfirmDialog,
@@ -34,19 +35,15 @@ import {
   Identicon,
   PageHeader,
   SegmentedControl,
-  Skeleton,
   Text,
   UserName,
   useToast,
 } from '@/ui';
+import { GROUPS_COUNT, GroupGridSkeleton } from './BookmarkSkeletons';
 import { GroupDialog } from './GroupDialog';
+import { BOOKMARKS_DESCRIPTION, BOOKMARK_SCOPES } from './lib/copy';
 import { bookmarksPath } from './lib/route';
 import styles from './BookmarksPage.module.css';
-
-const SCOPES: { value: BookmarkScope; label: string; title: string }[] = [
-  { value: 'all', label: 'All', title: 'Your groups and the shared groups of other members' },
-  { value: 'mine', label: 'Mine', title: 'Only your groups' },
-];
 
 function plural(n: number, word: string) {
   return `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -215,7 +212,6 @@ export function BookmarksPage() {
   const qc = useQueryClient();
   const list = useBookmarkGroups(slug, scope);
   const create = useCreateGroup(slug);
-  const showSkeleton = useDelayedPending(list.isPending);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<BookmarkGroup | null>(null);
   const [removing, setRemoving] = useState<BookmarkGroup | null>(null);
@@ -224,6 +220,7 @@ export function BookmarksPage() {
   const mine = groups.filter((g) => g.is_mine);
   const pinned = mine.filter((g) => g.pinned).length;
   const acting = editing ?? removing;
+  useRememberCount(GROUPS_COUNT(scope), slug, list.data ? groups.length : undefined);
 
   function setScope(next: BookmarkScope) {
     setParams(
@@ -255,14 +252,15 @@ export function BookmarksPage() {
     <div className={constrained} data-testid="bookmarks-page">
       <PageHeader
         title="Bookmarks"
-        description="Runs you and the team saved, in groups. Open a group to see its runs as on the Runs page."
+        description={BOOKMARKS_DESCRIPTION}
         meta={
           list.data
             ? [
                 <span key="count">{plural(groups.length, 'group')}</span>,
                 ...(pinned ? [<span key="pinned">{pinned} pinned</span>] : []),
               ]
-            : []
+            : // the meta line keeps its place while the list loads
+              [<Bone key="count" w="8ch" />]
         }
         actions={
           <>
@@ -270,7 +268,7 @@ export function BookmarksPage() {
               label="Whose groups"
               value={scope}
               onChange={setScope}
-              options={SCOPES}
+              options={BOOKMARK_SCOPES}
             />
             {readOnly ? null : (
               <Button
@@ -288,9 +286,7 @@ export function BookmarksPage() {
       {list.isError ? (
         <ErrorState error={list.error} title="Couldn’t load the bookmarks" onRetry={() => list.refetch()} />
       ) : list.isPending ? (
-        showSkeleton ? (
-          <Skeleton kind="lines" rows={6} label="Loading bookmarks" />
-        ) : null
+        <GroupGridSkeleton slug={slug} scope={scope} canEdit={!readOnly} />
       ) : groups.length === 0 ? (
         <EmptyState
           icon={<Icon name="bookmark" size={20} />}
