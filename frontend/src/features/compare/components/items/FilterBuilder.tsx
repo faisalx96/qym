@@ -1,6 +1,7 @@
 /** Composable rule builder (AND / OR groups) over aligned items; fields are evaluated across every compared run. */
 import {
   Button,
+  Checkbox,
   IconButton,
   MultiSelect,
   ScopeChips,
@@ -206,6 +207,23 @@ function Condition({
   );
 }
 
+/** What a group's head says it does, in plain words. */
+function groupHint(group: FilterGroup): string {
+  if (group.not)
+    return group.op === 'and'
+      ? 'exclude items where every rule below matches'
+      : 'exclude items where any rule below matches';
+  return group.op === 'and' ? 'every rule below must match' : 'any rule below may match';
+}
+
+/** The group with NOT set or removed (an un-negated group carries no key, so its URL stays as before). */
+function withNot(group: FilterGroup, on: boolean): FilterGroup {
+  const next = { ...group };
+  if (on) next.not = true;
+  else delete next.not;
+  return next;
+}
+
 function Group({
   node,
   path,
@@ -236,8 +254,14 @@ function Group({
             { value: 'or', label: 'OR' },
           ]}
         />
+        <Checkbox
+          isSelected={!!node.not}
+          onChange={(on) => onChange(path, (n) => withNot(n as FilterGroup, on))}
+        >
+          NOT
+        </Checkbox>
         <Text variant="sm" tone="muted">
-          {node.op === 'and' ? 'every rule below must match' : 'any rule below may match'}
+          {groupHint(node)}
         </Text>
         {path.length ? (
           <IconButton

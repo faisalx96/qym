@@ -4,7 +4,8 @@ import { isFilterGroup } from './filterRules';
 
 /** A rule tree with `field >= min AND field <= max` set: other rules stay, earlier rules on the same field are replaced. */
 export function withRangeRule(rules: FilterGroup, field: string, min: number, max: number): FilterGroup {
-  const keep: FilterNode[] = (rules.op === 'and' ? rules.children : [rules]).filter(
+  // A negated root is kept whole: its rules are not a plain AND list the range can join.
+  const keep: FilterNode[] = (rules.op === 'and' && !rules.not ? rules.children : [rules]).filter(
     (c) => isFilterGroup(c) || c.field !== field,
   );
   return {
@@ -19,7 +20,7 @@ export function withRangeRule(rules: FilterGroup, field: string, min: number, ma
 
 /** Which range the rule tree currently holds for `field`, or null. */
 export function rangeOf(rules: FilterGroup, field: string): { min: number; max: number } | null {
-  if (rules.op !== 'and') return null;
+  if (rules.op !== 'and' || rules.not) return null;
   const get = (oper: string) => {
     const c = rules.children.find((n) => !isFilterGroup(n) && n.field === field && n.oper === oper);
     return c && !isFilterGroup(c) ? Number(c.value) : NaN;

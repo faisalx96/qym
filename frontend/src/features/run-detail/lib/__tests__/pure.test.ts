@@ -290,6 +290,47 @@ describe('filter rules', () => {
     );
   });
 
+  it('negates a group: the inner rules evaluate as before, then the result flips', () => {
+    const bothPass: FilterGroup = {
+      op: 'and',
+      children: [
+        { field: 'metric:exact', oper: 'is', value: 'passed' },
+        { field: 'metric:quality', oper: 'is', value: 'passed' },
+      ],
+    };
+    const anyFail: FilterGroup = {
+      op: 'or',
+      children: [
+        { field: 'metric:exact', oper: 'is', value: 'failed' },
+        { field: 'metric:quality', oper: 'is', value: 'failed' },
+      ],
+    };
+    const ids = (node: FilterGroup) =>
+      [0, 1, 4, 5].filter((i) => evalFilterNode(node, rows[i]!, defMap, undefined));
+    expect(ids(bothPass)).toEqual([0, 5]);
+    // row 4 has no verdict (no output): "passed" is false for it, so NOT (a passed AND b passed) keeps it ...
+    expect(ids({ ...bothPass, not: true })).toEqual([1, 4]);
+    // ... while "failed" is false for it as well, so "a failed OR b failed" does not
+    expect(ids(anyFail)).toEqual([1]);
+    expect(ids({ ...anyFail, not: true })).toEqual([0, 4, 5]);
+    // nested: easy items that did not pass both, and a double NOT is the plain group
+    const nested: FilterGroup = {
+      op: 'and',
+      children: [
+        { field: 'cat:complexity', oper: 'in', value: ['easy'] },
+        { ...bothPass, not: true },
+      ],
+    };
+    expect(ids(nested)).toEqual([4]);
+    expect(ids({ op: 'or', not: true, children: [{ ...bothPass, not: true }] })).toEqual([0, 5]);
+    expect(filterRuleCount({ ...bothPass, not: true }, defMap)).toBe(2);
+    // an empty or all-incomplete NOT group matches every item
+    expect(ids({ op: 'and', not: true, children: [] })).toEqual([0, 1, 4, 5]);
+    expect(
+      ids({ op: 'or', not: true, children: [{ field: 'metric:quality', oper: 'is', value: '' }] }),
+    ).toEqual([0, 1, 4, 5]);
+  });
+
   it('applies show buckets, page filters and sorting', () => {
     const items = applyItemFilters(ctx, { ...view, show: 'failed' }, defs);
     expect(items.map((i) => i.row.index)).toEqual([1]);
@@ -353,9 +394,49 @@ describe('filter rules', () => {
     });
     expect(decoded).toEqual(filters);
     expect(validFilterRule({ op: 'xor', children: [] })).toBe(false);
+    expect(validFilterRule({ op: 'and', not: 'yes', children: [] })).toBe(false);
     expect(
       decodeFiltersParam('not json', { metricNames: names, metadataKeys: [], rows, repeatAggregate: false }),
     ).toEqual(view.filters);
+
+    // a NOT group writes `"not":true` on that group only and reads back the same
+    const negated = {
+      ...view.filters,
+      rules: {
+        op: 'or' as const,
+        children: [
+          { field: 'latency', oper: 'gt', value: '1000' },
+          {
+            op: 'and' as const,
+            not: true,
+            children: [
+              { field: 'metric:exact', oper: 'is', value: 'passed' },
+              { field: 'metric:quality', oper: 'is', value: 'passed' },
+            ],
+          },
+        ],
+      },
+    };
+    const negatedRaw = encodeFiltersParam(negated, defs)!;
+    expect(negatedRaw).toBe(
+      '{"rules":{"op":"or","children":[{"field":"latency","oper":"gt","value":"1000"},' +
+        '{"op":"and","not":true,"children":[{"field":"metric:exact","oper":"is","value":"passed"},' +
+        '{"field":"metric:quality","oper":"is","value":"passed"}]}]}}',
+    );
+    const ctxDecode = {
+      metricNames: names,
+      metadataKeys: model.allMetadataKeys,
+      rows,
+      repeatAggregate: false,
+    };
+    expect(decodeFiltersParam(negatedRaw, ctxDecode)).toEqual(negated);
+    // an old link (no `not` key anywhere) decodes without one and encodes to the same bytes
+    const oldLink =
+      '{"rules":{"op":"and","children":[{"field":"latency","oper":"gt","value":"1000"},' +
+      '{"op":"or","children":[{"field":"cat:complexity","oper":"in","value":["hard"]}]}]}}';
+    const fromOld = decodeFiltersParam(oldLink, ctxDecode);
+    expect(JSON.stringify(fromOld.rules)).not.toContain('not');
+    expect(encodeFiltersParam(fromOld, defs)).toBe(oldLink);
 
     const params = new URLSearchParams(
       'q=hello&sort=latency_asc&metric=halluc&threshold=40&show=failed&page=3&hide_field=domain&hide_field=nope',
