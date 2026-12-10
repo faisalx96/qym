@@ -53,7 +53,12 @@ export function ItemsWorkspace({
   const [rows, setRows] = useState<DatasetItem[]>([]);
   const [selected, setSelected] = useState<Set<Key>>(new Set());
   const [confirmBulk, setConfirmBulk] = useState(false);
-  const [batch, setBatch] = useState<{ action: BatchAction; criteria: BatchCriteria } | null>(null);
+  const [batch, setBatch] = useState<{
+    action: BatchAction;
+    criteria: BatchCriteria;
+    /** the picked rows (Enable only); without it the batch acts on the filter */
+    itemIds?: string[];
+  } | null>(null);
   const [disableSelected, setDisableSelected] = useState(false);
   const selectedBatch = useItemsBatch(slug, dataset.slug, version.version);
   const [guard, setGuard] = useState<{ proceed: () => void } | null>(null);
@@ -245,6 +250,21 @@ export function ItemsWorkspace({
                   Enable {selected.size}
                 </Button>
               ) : null}
+              {/* Enable only: the picked rows end enabled, every other item of the draft disabled */}
+              <Button
+                variant="neutral"
+                size="sm"
+                onPress={() =>
+                  setBatch({
+                    action: 'enable_only',
+                    criteria: { meta: [], selectedCount: selected.size },
+                    itemIds: [...selected].map(String),
+                  })
+                }
+                data-testid="bulk-enable-only-selected"
+              >
+                Enable only {selected.size}
+              </Button>
               <Button
                 variant="danger"
                 size="sm"
@@ -299,6 +319,7 @@ export function ItemsWorkspace({
           version={version.version}
           action={batch.action}
           criteria={batch.criteria}
+          itemIds={batch.itemIds}
           total={version.item_count}
           onClose={() => setBatch(null)}
           onApplied={() => {

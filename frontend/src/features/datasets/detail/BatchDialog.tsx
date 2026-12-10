@@ -16,6 +16,9 @@ import {
   batchSentence,
   batchTitle,
   batchToast,
+  enableOnlyChanges,
+  enableOnlySentence,
+  enableOnlyToast,
   needsTypedConfirm,
   sampleIds,
   typedConfirmMatches,
@@ -44,6 +47,8 @@ export interface BatchDialogProps {
 }
 
 function bodyFor(action: BatchAction, criteria: BatchCriteria, itemIds?: string[]): BatchFilterBody {
+  // enable_only acts on the picked ids and, server side, on every other item of the version
+  if (action === 'enable_only') return { item_ids: itemIds ?? [], state: 'all' };
   const state = action === 'disable' ? 'active' : action === 'enable' ? 'disabled' : 'all';
   if (itemIds) return { item_ids: itemIds, state };
   return {
@@ -96,7 +101,10 @@ export function BatchDialog({
       /No items match/i.test(dry.error.detail || ''));
   useEffect(() => {
     if (!nothingToDo) return;
-    toast.show('No items to change', { tone: 'info' });
+    toast.show(
+      action === 'enable_only' ? 'No change: only the selected items are enabled already' : 'No items to change',
+      { tone: 'info' },
+    );
     onClose();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nothingToDo]);
@@ -115,6 +123,10 @@ export function BatchDialog({
   };
 
   const affected = result?.affected ?? 0;
+  const enableOnly = action === 'enable_only';
+  // enable_only counts the picked items in its title and button, not the changes
+  const shown = enableOnly ? (result?.matched ?? 0) : affected;
+  const takesReason = action === 'disable' || enableOnly;
   const typedRequired = needsTypedConfirm(action, affected);
   const armed = phase === 'ready' && !changed && (!typedRequired || typedConfirmMatches(typed, affected));
   const busy = phase === 'applying';
@@ -131,12 +143,16 @@ export function BatchDialog({
       const r = await batch.mutateAsync({
         filter: bodyFor(action, criteria, itemIds),
         action,
-        reason: action === 'disable' ? reason.trim() || undefined : undefined,
+        reason: takesReason ? reason.trim() || undefined : undefined,
         dry_run: false,
         expected_affected: result.affected,
       });
       if (r.affected === 0) toast.show('No change: the items were already in that state', { tone: 'info' });
-      else toast.show(batchToast(action, r.affected), { tone: 'success' });
+      else
+        toast.show(
+          enableOnly ? enableOnlyToast(r.matched, r.disable_count ?? 0) : batchToast(action, r.affected),
+          { tone: 'success' },
+        );
       onApplied(r);
       onClose();
     } catch (e) {
@@ -152,9 +168,11 @@ export function BatchDialog({
     }
   }
 
-  const title = phase === 'checking' ? 'Checking matching items…' : batchTitle(action, affected);
-  const label = batchButtonLabel(action, affected);
-  const ids = result ? sampleIds(result.sample_item_ids, result.affected) : { ids: [], more: 0 };
+  const title = phase === 'checking' ? 'Checking matching items…' : batchTitle(action, shown);
+  const label = batchButtonLabel(action, shown);
+  const ids = result
+    ? sampleIds(result.sample_item_ids, enableOnly ? (result.disable_count ?? 0) : result.affected)
+    : { ids: [], more: 0 };
   return (
     <Dialog
       open
@@ -204,14 +222,21 @@ export function BatchDialog({
       ) : (
         <div className={styles.stack}>
           <div className={styles.bigNumber} data-testid="batch-numbers">
-            <strong>{affected}</strong>
+            <strong>{shown}</strong>
             <Text variant="base" tone="secondary" as="span">
-              {batchSentence(action, criteria, affected, total)}
+              {enableOnly
+                ? enableOnlySentence(shown, result?.other_count ?? 0)
+                : batchSentence(action, criteria, affected, total)}
             </Text>
           </div>
-          <div data-testid="batch-ids">
+          {enableOnly ? (
+            <Text variant="base" tone="secondary" as="p" data-testid="batch-changes">
+              {enableOnlyChanges(result?.enable_count ?? 0, result?.disable_count ?? 0)}
+            </Text>
+          ) : null}
+          <div data-testid="batch-ids" hidden={ids.ids.length === 0}>
             <Text variant="sm" weight={650} tone="muted" as="p">
-              First items
+              {enableOnly ? 'First items to disable' : 'First items'}
             </Text>
             <ul className={styles.idList}>
               {ids.ids.map((id) => (
@@ -228,7 +253,7 @@ export function BatchDialog({
               ) : null}
             </ul>
           </div>
-          {action === 'disable' ? (
+          {takesReason ? (
             <>
               <Textarea
                 label="Reason"
@@ -244,7 +269,9 @@ export function BatchDialog({
                 }
               />
               <Text variant="base" tone="secondary" as="p">
-                The items stay in this draft and are left out of runs once it is published.
+                {enableOnly
+                  ? 'The disabled items stay in this draft and are left out of runs once it is published.'
+                  : 'The items stay in this draft and are left out of runs once it is published.'}
               </Text>
             </>
           ) : null}
