@@ -709,10 +709,7 @@ def _after_flush(session, flush_context):
     new_live = {
         obj.id
         for obj, deleted, fresh in pending
-        if fresh
-        and not deleted
-        and isinstance(obj, Run)
-        and str(getattr(obj.status, "value", obj.status) or "") in LIVE_RUN_STATUSES
+        if fresh and not deleted and _is_live_run(obj)
     }
     if new_live:
         session.info.setdefault(NEW_LIVE_RUNS, set()).update(new_live)
@@ -726,16 +723,27 @@ LIVE_RUN_STATUSES = ("RUNNING", "PENDING")
 NEW_LIVE_RUNS = "dashboard_new_live_runs"
 
 
+def _is_live_run(obj):
+    from qym_platform.db.models import Run
+
+    return (
+        isinstance(obj, Run)
+        and str(getattr(obj.status, "value", obj.status) or "") in LIVE_RUN_STATUSES
+    )
+
+
 def _before_commit(session):
     """List the live runs this transaction inserted before it commits.
 
-    See ``dashboard_summaries.publish_new_live_runs``. The flush first is the
-    one ``commit`` runs next anyway; it records runs added since the last flush.
-    An id left by a rolled-back insert is a no-op: its run does not exist.
+    See ``dashboard_summaries.publish_new_live_runs``. A live run added since
+    the last flush is flushed first (the flush ``commit`` runs next anyway);
+    other commits are left as they were. An id left by a rolled-back insert is
+    a no-op: its run does not exist.
     """
     if session.info.get("dashboard_projection_worker"):
         return
-    session.flush()
+    if any(_is_live_run(obj) for obj in session.new):
+        session.flush()
     run_ids = session.info.pop(NEW_LIVE_RUNS, None)
     if run_ids:
         from qym_platform.services.dashboard_summaries import publish_new_live_runs
