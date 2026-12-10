@@ -43,6 +43,11 @@ export function boneEpisodeShown(): boolean {
   return live && t - episodeStart >= BONE_WAIT_MS;
 }
 
+/** How many bones are mounted now (lib/crossfade fades data in over them). */
+export function bonesMounted(): number {
+  return mounted;
+}
+
 /** Test hook: start a fresh episode. */
 export function resetBoneClock() {
   mounted = 0;

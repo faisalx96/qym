@@ -269,11 +269,11 @@ export function OverviewPanels({ slug, readOnly }: { slug: string; readOnly?: bo
 }
 
 /** The whole Overview page before the project (or the page's chunk) has loaded. */
-export function OverviewSkeleton({ slug, name }: { slug: string; name?: string }) {
+export function OverviewSkeleton({ slug }: { slug: string }) {
   return (
     <div className={constrained} aria-busy="true" {...({ inert: '' } as Record<string, string>)}>
       <PageHeader
-        title={name ?? <Bone w="14ch" />}
+        title="Dashboard"
         description="Project overview and recent activity."
         actions={<SegmentedControl label="Origin" value="all" onChange={noop} options={ORIGIN_OPTIONS} />}
       />

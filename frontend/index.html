@@ -12,13 +12,87 @@
           document.documentElement.setAttribute('data-theme', 'light');
           document.querySelector('meta[name="color-scheme"]').setAttribute('content', 'light');
         }
+        // The boot frame (below) takes the sidebar's stored width; the login page has no shell.
+        if (localStorage.getItem('qym:sidebar-collapsed') === '1') {
+          document.documentElement.setAttribute('data-boot-rail', '');
+        }
       } catch (e) {}
+      if (/\/login\/?$/.test(location.pathname)) document.documentElement.setAttribute('data-boot-bare', '');
     </script>
+    <!--
+      Boot frame: the app shell's sidebar and topbar, drawn by the HTML before the app code runs, so a hard refresh
+      never shows an empty page. React replaces it on its first render with the same chrome in the same place.
+      Values mirror tokens.css (--bg-void, --bg-base, --border-subtle) and shell.css (--sidebar-w, --topbar-h).
+    -->
+    <style>
+      html,
+      body,
+      #root {
+        height: 100%;
+        margin: 0;
+        background: #101018;
+      }
+      .boot {
+        display: flex;
+        height: 100%;
+      }
+      .boot-side {
+        box-sizing: border-box;
+        width: 192px;
+        flex: none;
+        background: #14141e;
+        border-inline-end: 1px solid #2b2b40;
+      }
+      .boot-main {
+        flex: 1;
+        min-width: 0;
+      }
+      .boot-side::before,
+      .boot-main::before {
+        content: '';
+        display: block;
+        height: 49px;
+        border-bottom: 1px solid #2b2b40;
+        background: #14141e;
+      }
+      html[data-boot-rail] .boot-side {
+        width: 56px;
+      }
+      html[data-boot-bare] .boot {
+        display: none;
+      }
+      html[data-theme='light'],
+      html[data-theme='light'] body,
+      html[data-theme='light'] #root {
+        background: #eef0f4;
+      }
+      html[data-theme='light'] .boot-side,
+      html[data-theme='light'] .boot-side::before,
+      html[data-theme='light'] .boot-main::before {
+        background: #f5f6f9;
+        border-color: #e2e4eb;
+      }
+      @media (max-width: 1023px) {
+        .boot-side {
+          width: 56px;
+        }
+      }
+      @media (max-width: 599px) {
+        .boot-side {
+          display: none;
+        }
+      }
+    </style>
     <link rel="icon" type="image/png" href="./assets/favicon.png" />
     <title>قيِّم</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot" aria-hidden="true">
+        <div class="boot-side"></div>
+        <div class="boot-main"></div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

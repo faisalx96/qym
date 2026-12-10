@@ -22,6 +22,8 @@ export const KEYS = {
   lastCount: (what: string, scope: string) => `qym:last-count:${what}:${scope}`,
   /** The runs table's drawn column widths ({id: px}) at its last load, per project: a first load's bones use them. */
   runsLastWidths: (slug: string) => `qym:runs:last-widths:${slug}`,
+  /** A project's name at its last load: the switcher and breadcrumb show it while a reload fetches the project. */
+  projectName: (slug: string) => `qym:project-name:${slug}`,
   textMode: 'qym.textMode',
   singleKeyShortcuts: 'qym:single-key-shortcuts',
   /** 'light' or 'dark' (lib/theme.ts); index.html reads the same key before the first paint. */

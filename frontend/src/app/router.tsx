@@ -1,4 +1,5 @@
 import { createBrowserRouter, Navigate, Outlet, type RouteObject } from 'react-router-dom';
+import { crossfadePageChanges } from '@/lib/crossfade';
 import { appBase, isDev } from '@/lib/runtime';
 import { ROUTES } from './routes';
 import { AppShell } from '@/features/shell/AppShell';
@@ -176,7 +177,7 @@ export const routes: RouteObject[] = [
 ];
 
 export function createAppRouter() {
-  return createBrowserRouter(routes, { basename: appBase() });
+  return crossfadePageChanges(createBrowserRouter(routes, { basename: appBase() }), appBase());
 }
 
 export { Outlet };
