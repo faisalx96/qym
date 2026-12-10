@@ -233,6 +233,12 @@ a.button:focus-visible {
   display: inline-block;
 }
 
+/* A glyph inside the label (the chevron of "Compare" and "History", the arrow of "Next") sits on the text's middle, not
+   on its baseline: on the baseline it reads as raised above the word. */
+.label > svg {
+  vertical-align: middle;
+}
+
 .spinner {
   width: 12px;
   height: 12px;

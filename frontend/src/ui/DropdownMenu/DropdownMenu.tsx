@@ -126,6 +126,7 @@ function MenuItemWithSeparator({ item }: { item: MenuItemSpec }) {
         target={item.target}
         className={styles.item}
         data-tone={item.tone}
+        data-described={item.description ? '' : undefined}
         data-level={item.level !== undefined ? String(item.level) : undefined}
         textValue={item.textValue ?? (typeof item.label === 'string' ? item.label : item.id)}
       >
