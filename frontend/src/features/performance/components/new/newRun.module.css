@@ -151,7 +151,7 @@
 
 .option[data-selected] {
   border-color: var(--accent-primary);
-  background: color-mix(in srgb, var(--accent-primary) var(--tint-soft), var(--bg-elevated));
+  background: color-mix(in srgb, var(--accent-primary-fill) var(--tint-soft), var(--bg-elevated));
   box-shadow: inset var(--rail-width) 0 0 var(--accent-primary);
 }
 
@@ -250,7 +250,7 @@
 .mixBar > span {
   min-inline-size: calc(var(--space-xs) / 2);
   border-radius: var(--radius-xs);
-  background: var(--tone);
+  background: var(--tone-fill, var(--tone));
 }
 
 /* Question rows: the kind, the question, the follow-up. One grid for all rows, so the kind column is as wide as its

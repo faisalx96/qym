@@ -51,7 +51,7 @@
 }
 
 .control[readonly] {
-  background: var(--bg-active);
+  background: var(--chip-fill-strong);
 }
 
 /* 42px authentication field: not a compact control (DESIGN_LANGUAGE §3 "Control"). */

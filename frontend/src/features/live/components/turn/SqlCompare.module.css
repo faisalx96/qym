@@ -86,14 +86,14 @@
 
 .agentMark,
 .agentLegend {
-  background: color-mix(in srgb, var(--chart-3) var(--tint-soft), transparent);
+  background: color-mix(in srgb, var(--chart-3-fill) var(--tint-soft), transparent);
   text-decoration-color: var(--chart-3);
   text-decoration-style: dotted;
 }
 
 .judgeMark,
 .judgeLegend {
-  background: color-mix(in srgb, var(--chart-5) var(--tint-soft), transparent);
+  background: color-mix(in srgb, var(--chart-5-fill) var(--tint-soft), transparent);
   text-decoration-color: var(--chart-5);
   text-decoration-style: solid;
 }

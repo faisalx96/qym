@@ -98,51 +98,51 @@ a.button:active:not([data-disabled]) {
    highlight. */
 .button[data-variant='accent'] {
   color: var(--accent-ink);
-  background: color-mix(in srgb, var(--accent-primary) var(--tint-soft), transparent);
+  background: color-mix(in srgb, var(--accent-primary-fill) var(--accent-wash), transparent);
   box-shadow: none;
 }
 .button[data-variant='accent'][data-hovered],
 a.button[data-variant='accent']:hover:not([data-disabled]) {
   color: var(--accent-primary-hover);
-  background: color-mix(in srgb, var(--accent-primary) var(--tint-strong), transparent);
+  background: color-mix(in srgb, var(--accent-primary-fill) var(--accent-wash-hover), transparent);
 }
 
 .button[data-variant='meta'] {
   color: var(--accent-tertiary-soft);
-  background: color-mix(in srgb, var(--accent-tertiary) var(--tint-soft), transparent);
+  background: color-mix(in srgb, var(--accent-tertiary-fill) var(--tint-soft), transparent);
   box-shadow: none;
 }
 .button[data-variant='meta'][data-hovered],
 a.button[data-variant='meta']:hover:not([data-disabled]) {
   color: var(--accent-tertiary-soft);
-  background: color-mix(in srgb, var(--accent-tertiary) var(--tint-strong), transparent);
+  background: color-mix(in srgb, var(--accent-tertiary-fill) var(--tint-strong), transparent);
 }
 .button[data-variant='meta'][data-pressed],
 a.button[data-variant='meta']:active:not([data-disabled]) {
-  background: color-mix(in srgb, var(--accent-tertiary) var(--tint-strong), var(--bg-elevated));
+  background: color-mix(in srgb, var(--accent-tertiary-fill) var(--tint-strong), var(--bg-elevated));
 }
 
 /* Primary: the solid accent, no edge; hover = the brighter accent. */
 .button[data-variant='primary'] {
-  color: var(--bg-void);
-  background: var(--accent-primary);
+  color: var(--accent-on-solid);
+  background: var(--accent-solid);
   box-shadow: none;
 }
 .button[data-variant='primary'][data-hovered],
 a.button[data-variant='primary']:hover:not([data-disabled]) {
-  color: var(--bg-void);
-  background: var(--accent-primary-hover);
+  color: var(--accent-on-solid);
+  background: var(--accent-solid-hover);
 }
 
 .button[data-variant='danger'] {
   color: color-mix(in srgb, var(--error) 70%, var(--text-primary));
-  background: color-mix(in srgb, var(--error) var(--tint-soft), transparent);
+  background: color-mix(in srgb, var(--error-fill) var(--tint-soft), transparent);
   box-shadow: none;
 }
 .button[data-variant='danger'][data-hovered],
 a.button[data-variant='danger']:hover:not([data-disabled]) {
   color: color-mix(in srgb, var(--error) 55%, var(--text-primary));
-  background: color-mix(in srgb, var(--error) var(--tint-strong), transparent);
+  background: color-mix(in srgb, var(--error-fill) var(--tint-strong), transparent);
 }
 
 /* cv5 Y14: a button whose panel is open (aria-expanded; React Aria also marks the trigger pressed while its overlay is
@@ -154,17 +154,17 @@ a.button[data-variant='danger']:hover:not([data-disabled]) {
 }
 .button[data-variant='accent'][aria-expanded='true'] {
   color: var(--accent-primary-hover);
-  background: color-mix(in srgb, var(--accent-primary) var(--tint-strong), transparent);
+  background: color-mix(in srgb, var(--accent-primary-fill) var(--accent-wash-hover), transparent);
 }
 .button[data-variant='meta'][aria-expanded='true'] {
-  background: color-mix(in srgb, var(--accent-tertiary) var(--tint-strong), transparent);
+  background: color-mix(in srgb, var(--accent-tertiary-fill) var(--tint-strong), transparent);
 }
 .button[data-variant='primary'][aria-expanded='true'] {
-  background: var(--accent-primary-hover);
+  background: var(--accent-solid-hover);
 }
 .button[data-variant='danger'][aria-expanded='true'] {
   color: color-mix(in srgb, var(--error) 55%, var(--text-primary));
-  background: color-mix(in srgb, var(--error) var(--tint-strong), transparent);
+  background: color-mix(in srgb, var(--error-fill) var(--tint-strong), transparent);
 }
 
 /* Worker error disclosure (owner review, Nov 16): a small text link directly below the raw text. */
@@ -206,16 +206,16 @@ a.button[data-variant='text']:hover:not([data-disabled]) {
   box-shadow: none;
 }
 .button[data-variant='primary'][data-disabled] {
-  color: var(--bg-void);
-  background: var(--accent-primary);
+  color: var(--accent-on-solid);
+  background: var(--accent-solid);
 }
 .button[data-variant='accent'][data-disabled] {
   color: var(--accent-ink);
-  background: color-mix(in srgb, var(--accent-primary) var(--tint-soft), transparent);
+  background: color-mix(in srgb, var(--accent-primary-fill) var(--accent-wash), transparent);
 }
 .button[data-variant='danger'][data-disabled] {
   color: color-mix(in srgb, var(--error) 70%, var(--text-primary));
-  background: color-mix(in srgb, var(--error) var(--tint-soft), transparent);
+  background: color-mix(in srgb, var(--error-fill) var(--tint-soft), transparent);
 }
 
 .button[data-focus-visible],

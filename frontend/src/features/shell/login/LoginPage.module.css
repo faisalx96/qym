@@ -16,7 +16,7 @@
   background:
     radial-gradient(
       60% 50% at 50% 0%,
-      color-mix(in srgb, var(--accent-primary) var(--tint-soft), transparent),
+      color-mix(in srgb, var(--accent-primary-fill) var(--tint-soft), transparent),
       transparent 70%
     ),
     linear-gradient(var(--border-subtle) 1px, transparent 1px),

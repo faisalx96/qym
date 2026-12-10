@@ -218,7 +218,7 @@
   inline-size: 20px;
   block-size: 20px;
   border-radius: var(--radius-pill);
-  background: var(--bg-elevated);
+  background: var(--chip-fill);
   font-family: var(--font-mono);
   font-size: var(--font-sm);
   color: var(--text-primary);
@@ -283,7 +283,7 @@
   inline-size: 24px;
   block-size: 24px;
   border-radius: var(--radius-pill);
-  background: var(--bg-elevated);
+  background: var(--chip-fill);
   color: var(--text-muted);
 }
 
@@ -416,7 +416,7 @@
 
 .checkItem[data-state='filled'] .checkGlyph {
   border-color: var(--success);
-  background: color-mix(in srgb, var(--success) var(--tint-soft), transparent);
+  background: color-mix(in srgb, var(--success-fill) var(--tint-soft), transparent);
   color: var(--success);
 }
 
@@ -622,7 +622,7 @@
   display: block;
   block-size: 12px;
   border-radius: var(--control-radius);
-  background: var(--bg-elevated);
+  background: var(--chip-fill);
 }
 
 .exportWrap {

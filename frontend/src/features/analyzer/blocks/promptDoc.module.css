@@ -29,7 +29,7 @@
 .ln[data-added],
 .titleText[data-added],
 .fact[data-added] > * {
-  background: color-mix(in srgb, var(--accent-primary) var(--tint-soft), transparent);
+  background: color-mix(in srgb, var(--accent-primary-fill) var(--tint-soft), transparent);
   color: var(--text-primary);
 }
 
@@ -489,7 +489,7 @@
 
 /* cv5 Q4: the row of a hovered or focused Prompt contents switch: the soft accent wash (the document marks the section) */
 .railRow[data-peek] {
-  background: color-mix(in srgb, var(--accent-primary) var(--tint-soft), transparent);
+  background: color-mix(in srgb, var(--accent-primary-fill) var(--tint-soft), transparent);
   color: var(--text-primary);
 }
 
@@ -515,7 +515,7 @@
   height: 6px;
   margin-inline-start: auto;
   border-radius: 50%;
-  background: var(--accent-primary);
+  background: var(--accent-solid);
 }
 
 .changeDot + .rowState {

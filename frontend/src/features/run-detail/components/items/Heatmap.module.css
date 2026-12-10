@@ -103,19 +103,19 @@
 }
 
 .cell[data-band='1'] {
-  background: color-mix(in srgb, var(--score-1) 35%, var(--bg-elevated));
+  background: color-mix(in srgb, var(--score-1-fill) 35%, var(--bg-elevated));
 }
 .cell[data-band='2'] {
-  background: color-mix(in srgb, var(--score-2) 35%, var(--bg-elevated));
+  background: color-mix(in srgb, var(--score-2-fill) 35%, var(--bg-elevated));
 }
 .cell[data-band='3'] {
-  background: color-mix(in srgb, var(--score-3) 35%, var(--bg-elevated));
+  background: color-mix(in srgb, var(--score-3-fill) 35%, var(--bg-elevated));
 }
 .cell[data-band='4'] {
-  background: color-mix(in srgb, var(--score-4) 35%, var(--bg-elevated));
+  background: color-mix(in srgb, var(--score-4-fill) 35%, var(--bg-elevated));
 }
 .cell[data-band='5'] {
-  background: color-mix(in srgb, var(--score-5) 35%, var(--bg-elevated));
+  background: color-mix(in srgb, var(--score-5-fill) 35%, var(--bg-elevated));
 }
 
 .cell[data-error='task'] {

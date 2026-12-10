@@ -245,7 +245,7 @@ button.label:focus-visible {
 
 .labelText mark {
   border-radius: 2px;
-  background: color-mix(in srgb, var(--accent-primary) 25%, transparent);
+  background: color-mix(in srgb, var(--accent-primary-fill) 25%, transparent);
   color: inherit;
 }
 
@@ -306,7 +306,7 @@ button.label[aria-expanded='true'] .chev {
   left: calc(var(--a) * 1%);
   width: calc((var(--b) - var(--a)) * 1%);
   height: 1.5px;
-  background: var(--tone);
+  background: var(--tone-fill, var(--tone));
   opacity: 0.6;
 }
 
@@ -317,7 +317,7 @@ button.label[aria-expanded='true'] .chev {
   width: max(2px, calc((var(--b) - var(--a)) * 1%));
   height: 12px;
   border-radius: 3px;
-  background: var(--tone);
+  background: var(--tone-fill, var(--tone));
   opacity: 0.8;
 }
 
@@ -405,7 +405,7 @@ button.label[aria-expanded='true'] .chev {
 @keyframes row-flash {
   0%,
   30% {
-    background: color-mix(in srgb, var(--accent-primary) 14%, transparent);
+    background: color-mix(in srgb, var(--accent-primary-fill) 14%, transparent);
   }
 
   100% {

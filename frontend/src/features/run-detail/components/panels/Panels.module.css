@@ -42,7 +42,7 @@
   flex: none;
   padding: 0 var(--space-sm);
   border-radius: var(--radius-pill);
-  background: var(--bg-elevated);
+  background: var(--chip-fill);
   font-family: var(--font-mono);
   font-size: var(--font-sm);
   color: var(--text-muted);
@@ -255,13 +255,13 @@
 .ringTrack {
   fill: none;
   stroke: var(--bg-active);
-  stroke-width: 4;
+  stroke-width: var(--ring-stroke);
 }
 
 .ringFill {
   fill: none;
-  stroke: var(--tone-fill, var(--tone, var(--text-muted)));
-  stroke-width: 4;
+  stroke: var(--tone-text, var(--tone, var(--text-muted))); /* the ring is drawn in its number's colour */
+  stroke-width: var(--ring-stroke);
   stroke-linecap: round;
 }
 
@@ -851,7 +851,7 @@
   display: block;
   height: 4px;
   border-radius: 2px;
-  background: var(--bg-active);
+  background: var(--chip-fill-strong);
 }
 
 .errShare > span {

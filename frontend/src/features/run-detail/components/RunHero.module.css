@@ -7,12 +7,12 @@
   background:
     radial-gradient(
       ellipse at 10% 0%,
-      color-mix(in srgb, var(--accent-primary) 7%, transparent) 0%,
+      color-mix(in srgb, var(--accent-primary-fill) 7%, transparent) 0%,
       transparent 50%
     ),
     radial-gradient(
       ellipse at 90% 100%,
-      color-mix(in srgb, var(--accent-tertiary) 5%, transparent) 0%,
+      color-mix(in srgb, var(--accent-tertiary-fill) 5%, transparent) 0%,
       transparent 50%
     ),
     var(--card-bg);

@@ -37,15 +37,15 @@
 }
 
 .jobsPart[data-part='ok'] {
-  background: var(--success);
+  background: var(--success-fill);
 }
 
 .jobsPart[data-part='failed'] {
-  background: var(--error);
+  background: var(--error-fill);
 }
 
 .jobsPart[data-part='cancelled'] {
-  background: var(--warning);
+  background: var(--warning-fill);
 }
 
 .jobsPart[data-part='running'] {

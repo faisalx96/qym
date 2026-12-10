@@ -185,27 +185,51 @@ Enforced by `npm run test:design` (vitest), ESLint (TSX rules) and Stylelint.
    browser draws itself (form controls, `<dialog>`, scrollbars, native popups)
    comes up dark even before a stylesheet has loaded. No stylesheet paints a
    surface in raw `#fff`/`white`; use `var(--bg-*)`.
-   **Light theme.** The sun/moon button in the top bar (and "Switch to light
-   theme" in the command palette) sets `data-theme="light"` on `<html>` through
+   **Light theme.** The sun/moon switch in the top bar (`ThemeToggle`, a
+   `role="switch"` named "Light theme": a sliding thumb under the active
+   icon; where the browser has View Transitions and motion is allowed, the new
+   theme opens in a circle from the switch) and "Switch to light theme" in the
+   command palette set `data-theme="light"` on `<html>` through
    `lib/theme.ts`; the choice is kept in `localStorage['qym:theme']` and an
    inline script in `index.html` applies it before first paint. The light
    palette is one block in `tokens.css`, `:root[data-theme='light']`, which
    re-values every colour token and nothing else; no other file may branch on
    the theme. Roles keep their meaning in both themes: void is the page ground,
-   surface the card, elevated the fill of chips, tags, inputs, table heads and
-   resting buttons and must stay visibly distinct from void and surface. A card
+   surface the card, elevated the fill of inputs, table heads, code wells and
+   resting buttons. In light the layers brighten inward: page `--bg-base`
+   #f1f3f7, card `--bg-surface` #f9fafc, and the inner card, table or well in
+   it `--bg-elevated` #ffffff, so each nested box is one clear step brighter
+   than its parent and none reads as a grey slab (`--bg-hover` #eceef3,
+   `--bg-active` #e3e6ec). A small resting chip, tag, pill, kv tag,
+   meter track or skeleton bone paints `--chip-fill`; a count badge, a
+   progress or share track, a readonly field or a head inside the item pane
+   paints `--chip-fill-strong`. Both equal elevated / active in dark and sit
+   a step under the card in light, so a chip still reads as a chip on white. `--bg-hover` and `--bg-active` are for state only (hover, pressed);
+   a selected row paints the accent wash `--row-selected`. A card
    inside a panel body paints `--inset-bg` / `--inset-edge` (dark: elevated, no
    outline; light: near-white with a hairline) and a small number box inside a
-   card paints `--stat-bg`, so light pages never stack grey blocks. Every hue
-   read as text clears 4.5:1 on `--bg-surface`; a mark (bar, dot, line, legend
-   key) paints the `--score-N-fill` / `--chart-N-fill` twin, or `--tone-fill`
-   under a band or series, which light makes brighter (about 3:1, as a mark
-   needs). `tones.css` derives the light `--tone-text` by lowering the tone's
-   OKLCH lightness with its chroma kept, so a tinted pill stays AA on its own
-   wash without greying. Accent text on an accent wash (a selected segment,
-   an active filter, the accent button) uses `--accent-ink`, and text printed
-   on a solid score fill uses `--text-on-fill`; both equal the dark values in
-   dark and keep 4.5:1 in light. `contrast.spec.ts` runs axe in both themes.
+   card paints `--stat-bg`, so light pages never stack grey blocks. A mark
+   (bar, dot, line, legend key, strip segment, status dot) paints the `-fill`
+   twin of its hue: `--score-N-fill`, `--chart-N-fill`, `--success-fill`,
+   `--warning-fill`, `--error-fill`, `--metric-error-fill`,
+   `--accent-primary-fill`, or `--tone-fill` under a tone, band or series
+   (`toneFill()` maps an inline tone). In light a `-fill` is the dark theme's
+   own colour, unchanged, so a bar keeps one colour in both themes. A **wash**
+   (tag, pill, chip, selected segment, tinted row) mixes the `-fill` twin,
+   never the text hue: `color-mix(in srgb, var(--tone-fill, var(--tone))
+   var(--tint-soft), transparent)`. Light **text** hues follow one rule: the
+   dark hue made 7% darker in OKLCH lightness, then darker again until its
+   contrast on white is 0.5 higher, hue and chroma kept, so text stays as
+   vivid as in dark. This chooses colour over WCAG AA: light hue text is
+   2.4:1 to 5.3:1 on white, so a coloured label always has a neutral word,
+   number or icon that carries its meaning. A **solid accent** (primary
+   button, checked box, switch, progress fill) paints `--accent-solid` (the
+   dark mint) with `--accent-on-solid` near-black ink in both themes; its
+   hover is brighter, as in dark. The accent button tints with
+   `--accent-wash` / `--accent-wash-hover` and writes `--accent-ink`. The run
+   metric ring draws `--ring-stroke` wide (6 in light), so it reads the same
+   colour as its number. `contrast.spec.ts` runs axe in both themes; the
+   color-contrast rule gates dark only.
    Check new UI in both themes.
    The SDK viewer and the exported HTML report stay dark.
 9. **The shared scale is defined once.** Only `tokens.css` declares

@@ -380,7 +380,7 @@ export function bucketTone(bucketIdx: number, direction: MetricDirection): strin
     'var(--score-4-fill)',
     'var(--score-4-fill)',
     'var(--score-5-fill)',
-    'var(--accent-primary)',
+    'var(--accent-primary-fill)',
   ];
   return tones[Math.min(i, tones.length - 1)]!;
 }

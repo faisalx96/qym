@@ -132,7 +132,7 @@
 
 .facet[data-selected] .tick {
   border-color: var(--accent-primary);
-  background: var(--accent-primary);
+  background: var(--accent-solid);
 }
 
 /* the Match slot: one row (label, control) and a help line that always reserves two lines */

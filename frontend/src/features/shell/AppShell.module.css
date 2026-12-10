@@ -13,8 +13,8 @@
   z-index: var(--z-toast);
   padding: var(--space-xs) var(--space-sm);
   border-radius: var(--control-radius);
-  background: var(--accent-primary);
-  color: var(--bg-void);
+  background: var(--accent-solid);
+  color: var(--accent-on-solid);
   font-size: var(--shell-font-sm);
   font-weight: 600;
   transform: translateY(-200%);

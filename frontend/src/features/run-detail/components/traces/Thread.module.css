@@ -65,7 +65,7 @@
   min-width: 0;
   padding: var(--space-xs) var(--space-sm) var(--space-sm);
   border-radius: var(--control-radius);
-  background: color-mix(in srgb, var(--tone) var(--tint-faint), transparent);
+  background: color-mix(in srgb, var(--tone-fill, var(--tone)) var(--tint-faint), transparent);
 }
 
 .msg[data-tone='neutral'] {
@@ -113,7 +113,7 @@
   min-width: 0;
   padding: var(--space-xs) var(--space-sm) var(--space-sm);
   border-radius: var(--control-radius);
-  background: color-mix(in srgb, var(--tone) var(--tint-faint), transparent);
+  background: color-mix(in srgb, var(--tone-fill, var(--tone)) var(--tint-faint), transparent);
 }
 
 .callHead {

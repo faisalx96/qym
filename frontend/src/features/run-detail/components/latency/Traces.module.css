@@ -32,7 +32,7 @@
   width: 24px;
   height: 24px;
   border-radius: var(--control-radius);
-  background: color-mix(in srgb, var(--tone) var(--tint-tile), transparent);
+  background: color-mix(in srgb, var(--tone-fill, var(--tone)) var(--tint-tile), transparent);
   color: var(--tone);
 }
 
@@ -137,7 +137,7 @@
   min-width: 3px;
   padding: 0 var(--space-sm);
   overflow: hidden;
-  background: var(--tone);
+  background: var(--tone-fill, var(--tone));
   opacity: 0.9;
   transition: opacity var(--transition-fast);
 }
@@ -191,7 +191,7 @@
   width: 10px;
   height: 10px;
   border-radius: 2px;
-  background: var(--tone);
+  background: var(--tone-fill, var(--tone));
 }
 
 .budgetLegend b {
@@ -278,7 +278,7 @@
 }
 
 .kstat[aria-expanded='true'] {
-  background: color-mix(in srgb, var(--tone) 9%, transparent);
+  background: color-mix(in srgb, var(--tone-fill, var(--tone)) 9%, transparent);
 }
 
 .kstat[aria-expanded='true']::after {
@@ -288,7 +288,7 @@
   left: 10px;
   height: 2px;
   border-radius: 1px;
-  background: var(--tone);
+  background: var(--tone-fill, var(--tone));
   content: '';
 }
 
@@ -418,7 +418,7 @@
   width: calc(var(--w) * 1%);
   height: 100%;
   border-radius: 3px;
-  background: var(--tone);
+  background: var(--tone-fill, var(--tone));
   opacity: 0.85;
 }
 

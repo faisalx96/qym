@@ -3,6 +3,7 @@
  * one bar of where its time goes by kind, and the kind legend under it.
  */
 import { useMemo, useState } from 'react';
+import { toneFill } from '@/lib/toneFill';
 import { Card, CardTitle, ChartTooltipHost, Mark, SegmentedControl, Tag } from '@/ui';
 import {
   budgetBrackets,
@@ -66,7 +67,10 @@ export function TimeBudget({ D }: { D: LatencyData }) {
               <ul className={styles.budgetLegend}>
                 {families.map((f) => (
                   <li key={f}>
-                    <i style={cssVars({ '--tone': FAMILY_TONE[f] })} aria-hidden="true" />
+                    <i
+                      style={cssVars({ '--tone': FAMILY_TONE[f], '--tone-fill': toneFill(FAMILY_TONE[f]) })}
+                      aria-hidden="true"
+                    />
                     {FAMILY_LABEL[f]} <b>{durText(byFamily[f]!)}</b>
                     <em>{pct(byFamily[f]!, total).toFixed(0)}%</em>
                   </li>
@@ -137,7 +141,11 @@ export function TimeBudget({ D }: { D: LatencyData }) {
                 <Mark
                   key={i}
                   className={styles.seg}
-                  style={cssVars({ '--w': w, '--tone': FAMILY_TONE[s.family] })}
+                  style={cssVars({
+                    '--w': w,
+                    '--tone': FAMILY_TONE[s.family],
+                    '--tone-fill': toneFill(FAMILY_TONE[s.family]),
+                  })}
                   tip={segmentTip(s, total, D.traces)}
                   tabIndex={-1}
                 >

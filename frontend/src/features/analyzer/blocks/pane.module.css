@@ -113,7 +113,7 @@
 
 /* A line that the last settings change added: a soft accent wash behind the text, no motion. */
 .line[data-added] {
-  background: color-mix(in srgb, var(--accent-primary) var(--tint-soft), transparent);
+  background: color-mix(in srgb, var(--accent-primary-fill) var(--tint-soft), transparent);
   color: var(--text-primary);
 }
 

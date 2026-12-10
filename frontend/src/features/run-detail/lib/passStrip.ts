@@ -2,8 +2,8 @@
  * The Status of an item with many passes (r27, owner decision D7b "C without the word"): one segment per pass, in pass
  * order, coloured by that pass's own status. No word: the words and the counts are the strip's accessible name and its
  * tooltip. With no word the colour is the visible cue, so an error must not look like a fail (`stripTone`):
- * pass `--success`, fail `--error` (the status tag's colours); error (task or scorer) `--metric-error`, the colour of
- * the score's ⚠ error marker; not received a hollow `--warning` segment, so it is not the error's filled amber;
+ * pass `--success-fill`, fail `--error-fill` (the status colours as marks); error (task or scorer)
+ * `--metric-error-fill`, the hue of the score's ⚠ error marker; not received a hollow `--warning` segment, so it is not the error's filled amber;
  * running `--info`; pending and no verdict `--text-muted`.
  *
  * The many-passes rule (`stripLayout`), for a strip that stays inside the 110px Status column (94px of content):

@@ -28,13 +28,13 @@
   padding-inline: var(--space-sm);
   border-inline-start: 0;
   border-radius: var(--radius-pill);
-  background: var(--bg-elevated);
+  background: var(--chip-fill);
   font-weight: 650;
 }
 
 .score[data-variant='pill'][data-band],
 .score[data-variant='pill'][data-verdict] {
-  background: color-mix(in srgb, var(--tone) var(--tint-soft), transparent);
+  background: color-mix(in srgb, var(--tone-fill, var(--tone)) var(--tint-soft), transparent);
 }
 
 .score[data-error] {

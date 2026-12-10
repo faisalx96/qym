@@ -1,4 +1,5 @@
 import type { IconName } from '@/ui';
+import { toneFill } from '@/lib/toneFill';
 import type { SpanKind } from '../../lib/traceTree';
 
 export const KIND_TONE: Record<SpanKind, string> = {
@@ -14,6 +15,11 @@ export const KIND_TONE: Record<SpanKind, string> = {
   GUARDRAIL: 'var(--score-4)',
   DEFAULT: 'var(--text-muted)',
 };
+
+/** The same hues as marks (the waterfall bar): the vivid -fill of each, so a bar is not a text-dark slab in light. */
+export const KIND_FILL = Object.fromEntries(
+  Object.entries(KIND_TONE).map(([k, v]) => [k, toneFill(v)]),
+) as Record<SpanKind, string>;
 
 export const KIND_LABEL: Record<SpanKind, string> = {
   LLM: 'LLM call',

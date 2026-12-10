@@ -82,7 +82,7 @@
 .box[data-state='selected'] {
   border-color: var(--accent-primary);
   border-inline-start: var(--rail-width) solid var(--accent-primary);
-  background: color-mix(in srgb, var(--accent-primary) var(--tint-soft), var(--bg-elevated));
+  background: color-mix(in srgb, var(--accent-primary-fill) var(--tint-soft), var(--bg-elevated));
 }
 
 .box[data-state='flagged'] {
@@ -205,7 +205,7 @@
 .start[data-selected] {
   border-color: var(--accent-primary);
   border-inline-start: var(--rail-width) solid var(--accent-primary);
-  background: color-mix(in srgb, var(--accent-primary) var(--tint-soft), var(--bg-surface));
+  background: color-mix(in srgb, var(--accent-primary-fill) var(--tint-soft), var(--bg-surface));
 }
 
 .eyebrow {
@@ -539,7 +539,7 @@
   inline-size: var(--space-sm);
   block-size: var(--space-sm);
   border-radius: var(--radius-pill);
-  background: var(--accent-primary);
+  background: var(--accent-solid);
 }
 
 /* runs as cards under 760 px: one card per run, label | value rows (recipe for the 390 frame) */
@@ -628,14 +628,14 @@
   padding: var(--space-sm) var(--space-md);
   border: 1px solid var(--warning);
   border-radius: var(--control-radius);
-  background: color-mix(in srgb, var(--warning) var(--tint-soft), transparent);
+  background: color-mix(in srgb, var(--warning-fill) var(--tint-soft), transparent);
   font-size: var(--font-base);
   color: var(--text-primary);
 }
 
 .callout[data-tone='danger'] {
   border-color: var(--error);
-  background: color-mix(in srgb, var(--error) var(--tint-soft), transparent);
+  background: color-mix(in srgb, var(--error-fill) var(--tint-soft), transparent);
 }
 
 /* recipe (point 7, 9): environment page and table */

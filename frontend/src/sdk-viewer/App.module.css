@@ -48,7 +48,7 @@
   min-height: var(--badge-height);
   padding: 0 var(--space-sm);
   border-radius: var(--control-radius);
-  background: var(--bg-elevated);
+  background: var(--chip-fill);
   font-size: var(--font-sm);
   color: var(--text-secondary);
   max-width: 32ch;
