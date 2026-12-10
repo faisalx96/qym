@@ -1477,7 +1477,7 @@ function DataTableInner<R>({
   const fitWidths = (() => {
     if (!natural || !(scrollerWidth > 0) || (minWidth ?? 0) > scrollerWidth) return null;
     let fixed = 0;
-    const want: { id: string; w: number; min?: number }[] = [];
+    const want: { id: string; w: number; min?: number; grow?: boolean }[] = [];
     for (const c of renderCols) {
       const user = model.widths[c.id];
       if (pseudoOf(c)) fixed += fixedWidth(c) ?? floorWidth(c);
@@ -1490,13 +1490,30 @@ function DataTableInner<R>({
         const floor = Math.max(c.minWidth ?? 0, headMin(c), DEFAULT_MIN_WIDTH);
         const w = Math.max(floor, Math.min(content, c.maxWidth ?? FIT_MAX_WIDTH));
         // a flex column may give width back (down to its floor) so the rest still fit their content
-        want.push(c.flex ? { id: c.id, w, min: floor } : { id: c.id, w });
+        want.push(c.flex ? { id: c.id, w, min: floor, grow: c.grow } : { id: c.id, w, grow: c.grow });
       }
+    }
+    return fitColumnWidths(want, scrollerWidth - fixed);
+  })();
+  /* declared widths (no content fit: rows windowed or loading) in a table wider than its columns: the fixed layout would
+     stretch every column, a `grow: false` one too, so the spare width is shared here among the others */
+  const spreadWidths = (() => {
+    if (fitWidths || capped || !(scrollerWidth > 0) || (minWidth ?? 0) > scrollerWidth) return null;
+    if (!renderCols.some((c) => c.grow === false)) return null;
+    let fixed = 0;
+    const want: { id: string; w: number; grow?: boolean }[] = [];
+    for (const c of renderCols) {
+      const w = fixedWidth(c);
+      if (pseudoOf(c)) fixed += w ?? floorWidth(c);
+      // a flex column has no declared width and takes the spare width itself
+      else if (w === undefined) return null;
+      else want.push({ id: c.id, w, grow: c.grow });
     }
     return fitColumnWidths(want, scrollerWidth - fixed);
   })();
   const widthStyle = (c: Column<R>) => {
     if (fitWidths) return fitWidths[c.id] ?? fixedWidth(c);
+    if (spreadWidths) return spreadWidths[c.id] ?? fixedWidth(c);
     if (!capped) return fixedWidth(c);
     if (c.id === frozenFlex!.id) return capped.pinnedW;
     const w = floorWidth(c);

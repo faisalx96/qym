@@ -351,14 +351,14 @@ export function headerMinWidth<R>(col: Column<R>, sortable: boolean): number {
 
 /**
  * Content fit: each column gets its wanted (content) width plus a share of the spare width in proportion to it, the
- * way an auto table layout spreads it. When the wanted widths are a little too wide, the flexible columns (`min` set)
- * give width back down to their `min`, in proportion to what each can give. Widths are whole pixels and add up to
- * `available` exactly (the rounding rest goes to the widest column). When even that does not fit, every column keeps
- * its content width and the table scrolls sideways: a declared width narrower than the content would cut it with an
- * ellipsis (owner review round 10). Null only when there is nothing to fit.
+ * way an auto table layout spreads it; a `grow: false` column takes no share. When the wanted widths are a little too
+ * wide, the flexible columns (`min` set) give width back down to their `min`, in proportion to what each can give.
+ * Widths are whole pixels and add up to `available` exactly (the rounding rest goes to the widest sharing column). When
+ * even that does not fit, every column keeps its content width and the table scrolls sideways: a declared width narrower
+ * than the content would cut it with an ellipsis (owner review round 10). Null only when there is nothing to fit.
  */
 export function fitColumnWidths(
-  want: { id: string; w: number; min?: number }[],
+  want: { id: string; w: number; min?: number; grow?: boolean }[],
   available: number,
 ): Record<string, number> | null {
   const sum = want.reduce((n, x) => n + x.w, 0);
@@ -374,13 +374,17 @@ export function fitColumnWidths(
   }
   const total = cols.reduce((n, x) => n + x.w, 0);
   const spare = Math.max(0, available - total);
+  // `grow: false` columns keep their width; the others share the spare width (all of them, when none may grow)
+  const growing = cols.filter((x) => x.grow !== false);
+  const sharers = growing.length ? growing : cols;
+  const shareTotal = sharers.reduce((n, x) => n + x.w, 0);
   const out: Record<string, number> = {};
   let used = 0;
   for (const x of cols) {
-    out[x.id] = Math.floor(x.w + (spare * x.w) / total);
+    out[x.id] = Math.floor(x.w + (sharers.includes(x) ? (spare * x.w) / shareTotal : 0));
     used += out[x.id]!;
   }
-  const widest = cols.reduce((a, b) => (b.w > a.w ? b : a));
+  const widest = sharers.reduce((a, b) => (b.w > a.w ? b : a));
   out[widest.id]! += Math.round(available - used);
   return out;
 }

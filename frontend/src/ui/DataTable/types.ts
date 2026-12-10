@@ -47,6 +47,11 @@ export interface Column<R> {
   maxWidth?: number;
   /** Absorbs leftover width unless the user resized it. */
   flex?: boolean;
+  /**
+   * `false`: the column keeps its content width (declared width without the content fit) when the table is wider than
+   * its columns; the spare width goes to the other columns. Default: it takes a share in proportion to its width.
+   */
+  grow?: boolean;
   pin?: 'start' | 'end';
   /** The column keeps its declared position: not reorderable in the Columns menu, ignores the saved order. */
   lockOrder?: boolean;
