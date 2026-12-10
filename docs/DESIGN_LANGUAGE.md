@@ -196,14 +196,15 @@ Enforced by `npm run test:design` (vitest), ESLint (TSX rules) and Stylelint.
    re-values every colour token and nothing else; no other file may branch on
    the theme. Roles keep their meaning in both themes: void is the page ground,
    surface the card, elevated the fill of inputs, table heads, code wells and
-   resting buttons. Light keeps that ladder shallow (`--bg-elevated` #f3f4f7,
-   `--bg-hover` #eceef2, `--bg-active` #e3e6ec) so no table head, well or
-   selected row reads as a grey slab. A small resting chip, tag, pill, kv tag,
+   resting buttons. In light the layers brighten inward: page `--bg-base`
+   #f1f3f7, card `--bg-surface` #f9fafc, and the inner card, table or well in
+   it `--bg-elevated` #ffffff, so each nested box is one clear step brighter
+   than its parent and none reads as a grey slab (`--bg-hover` #eceef3,
+   `--bg-active` #e3e6ec). A small resting chip, tag, pill, kv tag,
    meter track or skeleton bone paints `--chip-fill`; a count badge, a
    progress or share track, a readonly field or a head inside the item pane
    paints `--chip-fill-strong`. Both equal elevated / active in dark and sit
-   one step deeper than elevated in light, so a chip still reads as a chip on
-   white. `--bg-hover` and `--bg-active` are for state only (hover, pressed);
+   a step under the card in light, so a chip still reads as a chip on white. `--bg-hover` and `--bg-active` are for state only (hover, pressed);
    a selected row paints the accent wash `--row-selected`. A card
    inside a panel body paints `--inset-bg` / `--inset-edge` (dark: elevated, no
    outline; light: near-white with a hairline) and a small number box inside a

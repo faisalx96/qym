@@ -488,19 +488,20 @@
 :root[data-theme='light'] {
   color-scheme: light;
 
-  --bg-void: #eef0f4;
-  --bg-base: #f5f6f9;
-  --bg-surface: #ffffff;
-  --bg-elevated: #f3f4f7; /* a whisper below the white card: wells, table heads and chips read as paper, not grey blocks */
-  --bg-hover: #eceef2;
+  /* Layers brighten inward: page (base) < card (surface) < the inner card, well or table inside it (elevated, white). */
+  --bg-void: #eaecf1;
+  --bg-base: #f1f3f7;
+  --bg-surface: #f9fafc;
+  --bg-elevated: #ffffff;
+  --bg-hover: #eceef3;
   --bg-active: #e3e6ec;
 
   /* Controls (cv5 depth by fill) on paper: a well is a soft fill with an edge that reads, a neutral button one fill
      step up with a white top highlight and a faint shade under it (the dark recipe's light-on-top, inverted grounds). */
   --control-edge: color-mix(in srgb, var(--text-primary) 12%, transparent);
   --control-edge-hover: color-mix(in srgb, var(--text-primary) 22%, transparent);
-  --button-fill: #f1f2f5;
-  --button-fill-hover: #e8eaef;
+  --button-fill: #eceef2;
+  --button-fill-hover: #e5e8ed;
   --button-fill-pressed: #dfe2e8;
   --button-highlight: rgba(255, 255, 255, 0.85);
   --button-lowlight: rgba(24, 24, 40, 0.12);
@@ -508,11 +509,11 @@
   --role-admin: #bc9819; /* the dark-theme gold, darkened by the light hue rule */
 
   /* An inset card is near-white with a hairline: a grey fill under charts and figures read heavy on paper. */
-  --inset-bg: #fafbfc;
+  --inset-bg: #ffffff;
   --inset-edge: var(--border-subtle);
   /* A number box inside a card: a soft wash, lighter than a chip, so a row of them does not read as grey blocks. */
-  --stat-bg: #f8f9fb;
-  --chip-fill: #ebedf1; /* one step under --bg-elevated: a small chip still reads as a chip on white */
+  --stat-bg: #ffffff;
+  --chip-fill: #ebedf1; /* a small chip still reads as a chip on the white inner card */
   --chip-fill-strong: #e6e8ed; /* tracks and counts: visible on white without the old #d5d9e2 slab */
   --switch-thumb: #ffffff;
 
@@ -595,11 +596,11 @@
   --accent-wash: 20%; /* the accent button needs more mint than a tag to read as a button on white */
   --accent-wash-hover: 32%;
   --ring-stroke: 6; /* a thin ring on white reads lighter than its bold number: a thicker line keeps one colour */
-  --table-bg: var(--bg-surface);
+  --table-bg: var(--bg-elevated);
   --table-head-bg: var(--bg-base);
   --pane-bg: var(--bg-base);
   --well-bg: var(--bg-surface);
-  --well-tile-bg: var(--bg-surface);
+  --well-tile-bg: var(--bg-elevated);
   --well-edge: var(--border-subtle);
   --well-head-bg: var(--bg-base);
   --well-thead-bg: var(--bg-base);
