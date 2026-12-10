@@ -345,6 +345,9 @@
    chart palette (legacy compare COLORS); rail/card/motion tokens feed Card and the chart kit. */
 :root {
   --tint-faint: 6%; /* row/section wash (danger and live only) */
+  --ring-stroke: 4; /* the run metric ring's line */
+  --accent-wash: var(--tint-soft); /* the accent button's tint at rest */
+  --accent-wash-hover: var(--tint-strong);
   --tint-soft: 12%; /* Badge, Tag, Chip selected, score pill, icon tile fill */
   --tint-strong: 20%; /* hover/pressed on a tinted fill, selected pill */
   /* cv5 H2 (owner 2026-11-13: "a teeny tiny bit less bold ... smaller ... less bright"): the row action tile one small
@@ -490,7 +493,7 @@
   --button-highlight: rgba(255, 255, 255, 0.85);
   --button-lowlight: rgba(24, 24, 40, 0.12);
   --button-text: #363646; /* 10.6:1 on --button-fill, 9.6:1 on --bg-active */
-  --role-admin: #8a6500; /* 5.3:1 on --bg-surface, 4.5:1 on its own 12% wash */
+  --role-admin: #ceaa34; /* the dark-theme gold, 7% darker as every light hue */
 
   /* An inset card is near-white with a hairline: a grey fill under charts and figures read heavy on paper. */
   --inset-bg: #fafbfc;
@@ -501,31 +504,29 @@
   --chip-fill-strong: #e6e8ed; /* tracks and counts: visible on white without the old #d5d9e2 slab */
   --switch-thumb: #ffffff;
 
-  /* Mark fills: the dark theme's own mark colour, so a bar or dot keeps one colour in both themes. A hue that drops
-     under the floor on white is darkened in OKLCH (hue and chroma kept) just to the floor: 2:1 for score and status
-     bars (each carries its count), 2.5:1 for chart series (they also draw thin lines and small dots). The text hues
-     below stay at 4.5:1. */
+  /* Mark fills: the dark theme's own colour, unchanged, so a bar, dot, tint or primary button looks the same in both
+     themes. */
   --score-1-fill: #ef4444;
   --score-2-fill: #f97316;
-  --score-3-fill: #dcb304;
-  --score-4-fill: #36cf72;
+  --score-3-fill: #facc15;
+  --score-4-fill: #4ade80;
   --score-5-fill: #10b981;
-  --accent-primary-fill: #08cea5; /* the 100% bucket: brand mint, lighter than --score-5-fill as in dark */
-  --metric-error-fill: #e5af05; /* the errored-items bar: yellow as in dark, never the brown text hue */
+  --accent-primary-fill: #00d4aa; /* the 100% bucket and the primary button: the dark-theme mint */
+  --metric-error-fill: #eab308;
   --success-fill: #10b981;
   --warning-fill: #f59e0b;
   --error-fill: #ef4444;
-  --chart-1-fill: #21afe9;
+  --chart-1-fill: #38bdf8;
   --chart-2-fill: #f472b6;
-  --chart-3-fill: #f18931;
-  --chart-4-fill: #ce9a04;
+  --chart-3-fill: #fb923c;
+  --chart-4-fill: #fbbf24;
   --chart-5-fill: #818cf8;
-  --chart-6-fill: #7ab301;
-  --chart-7-fill: #06b3cb;
+  --chart-6-fill: #a3e635;
+  --chart-7-fill: #22d3ee;
   --chart-8-fill: #9aa3af;
   --accent-secondary-fill: #00a8ff;
   --accent-tertiary-fill: #a855f7;
-  --role-admin-fill: #c39f25;
+  --role-admin-fill: #e0bc4a;
   --dot-opacity: 0.95;
   --identicon-filter: brightness(0.86) saturate(1.15);
 
@@ -534,57 +535,59 @@
   --text-muted: #5c5c70; /* 6.5:1 on --bg-surface, 5.8:1 on --bg-hover */
   --text-dim: #9a9aad; /* 2.8:1, decorative only */
 
-  /* One rule for every light hue (round 6). Marks and washes paint the -fill colour: the dark-theme hue itself, so a
-     tag, pill, bar or selected row is as vivid as in dark. Text paints the plain token: the same hue darkened in
-     OKLCH (chroma kept) to about L 0.50, which gives 4.7:1 on its own 20% wash and 6:1 on white. So every hue has
-     one fill and one text colour, at one lightness, and no hue looks greyer than another. */
-  --accent-primary: #02715a;
-  --accent-secondary: #05659b;
-  --accent-tertiary: #8428cd;
-  --accent-tertiary-soft: #8043b6;
+  /* One rule for every light hue (round 7): text paints the dark-theme hue made 7% darker in OKLCH lightness (hue and
+     chroma kept), only enough to sit on white. Contrast is 2:1 to 4.7:1, a choice for colour over WCAG AA; the labels
+     these hues colour always have a neutral word or icon beside them. */
+  --accent-primary: #0ac09a;
+  --accent-secondary: #0998e7;
+  --accent-tertiary: #9b46e8;
+  --accent-tertiary-soft: #b074eb;
 
-  --success: #056f4c;
+  --success: #0ba875;
   --success-dim: #d1fae5;
-  --warning: #8c5803;
+  --warning: #df8f0a;
   --warning-dim: #fef3c7;
-  --metric-error: #7f6000;
-  --error: #bb011c;
+  --metric-error: #d4a208;
+  --error: #df3237;
   --error-dim: #fee2e2;
 
   --score-1: var(--error);
-  --score-2: #9f4501;
-  --score-3: #7a6201;
-  --score-4: #037338;
+  --score-2: #e46602;
+  --score-3: #e4b906;
+  --score-4: #30cb6f;
   --score-5: var(--success); /* a 90% score and a pass read as one green, as they do in dark */
 
-  --chart-1: #04688e;
-  --chart-2: #ab2e76;
-  --chart-3: #984e02;
-  --chart-4: #7d5d05;
-  --chart-5: #5055bc;
-  --chart-6: #496c03;
-  --chart-7: #026b7a;
+  --chart-1: #1bace6;
+  --chart-2: #e262a6;
+  --chart-3: #e98126;
+  --chart-4: #e6ad0b;
+  --chart-5: #737de7;
+  --chart-6: #91d20a;
+  --chart-7: #09c0d9;
   --chart-8: #5b636e;
 
   --border-subtle: #e2e4eb;
   --border-default: #d0d3dd;
   --border-strong: #b3b7c6;
 
-  --accent-primary-hover: #015a48;
-  --accent-ink: var(--accent-primary); /* 4.7:1 on a 20% accent wash, as every hue text */
+  --accent-primary-hover: #02ab89; /* a link or accent button darkens on hover, keeping the mint saturated */
+  --accent-ink: #02ab89; /* accent-button and selected-segment text: one step deeper than the mint on its wash */
   /* The primary button, a checked box and a switch: the dark-theme mint with near-black ink, as in dark. A deep teal
      fill with white text read as a muted, different green. */
   --accent-solid: var(--accent-primary-fill);
-  --accent-solid-hover: #06bc96;
-  --accent-on-solid: #04261e; /* 8.0:1 on --accent-solid, 6.6:1 on its hover */
-  --text-on-fill: #ffffff; /* 4.7:1 or more on every light --score-N */
+  --accent-solid-hover: #00e6b8; /* the dark-theme hover: brighter, never a duller deeper mint */
+  --accent-on-solid: #101018;
+  --text-on-fill: #101018; /* near-black on every light --score-N, as in dark */
   --error-hover: #9a0016;
   --error-text: var(--error); /* a clean red, not the dark-theme mix towards the ink */
+  --accent-wash: 20%; /* the accent button needs more mint than a tag to read as a button on white */
+  --accent-wash-hover: 32%;
+  --ring-stroke: 6; /* a thin ring on white reads lighter than its bold number: a thicker line keeps one colour */
   --tint-soft: 14%; /* a little more colour in every tag, pill and chip on paper */
-  --focus-ring: 0 0 0 2px rgba(8, 206, 165, 0.35);
+  --focus-ring: 0 0 0 2px rgba(0, 212, 170, 0.35);
   --shadow-popover: 0 12px 28px rgba(24, 24, 40, 0.14);
   --shadow-dialog: 0 20px 60px rgba(24, 24, 40, 0.22);
-  --bg-selected: rgba(8, 206, 165, 0.12);
+  --bg-selected: rgba(0, 212, 170, 0.12);
 
   --shadow-card-hover: 0 2px 12px rgba(24, 24, 40, 0.08);
   --pin-shade: rgba(24, 24, 40, 0.12);
@@ -597,7 +600,7 @@
   --scrollbar-thumb-from: rgba(150, 150, 170, 0.75);
   --scrollbar-thumb-to: rgba(120, 120, 140, 0.85);
   --scrollbar-thumb-edge: rgba(255, 255, 255, 0.85);
-  --scrollbar-thumb-hover-from: rgba(8, 206, 165, 0.8);
+  --scrollbar-thumb-hover-from: rgba(0, 212, 170, 0.8);
   --scrollbar-thumb-hover-to: rgba(0, 168, 255, 0.75);
   --scrollbar-color: rgba(110, 110, 135, 0.5);
 

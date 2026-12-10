@@ -207,30 +207,27 @@ Enforced by `npm run test:design` (vitest), ESLint (TSX rules) and Stylelint.
    a selected row paints the accent wash `--row-selected`. A card
    inside a panel body paints `--inset-bg` / `--inset-edge` (dark: elevated, no
    outline; light: near-white with a hairline) and a small number box inside a
-   card paints `--stat-bg`, so light pages never stack grey blocks. Every hue
-   read as text clears 4.5:1 on `--bg-surface`; a mark (bar, dot, line, legend
-   key, strip segment, status dot) paints the `-fill` twin of its hue:
-   `--score-N-fill`, `--chart-N-fill`, `--success-fill`, `--warning-fill`,
-   `--error-fill`, `--metric-error-fill`, `--accent-primary-fill`, or
-   `--tone-fill` under a tone, band or series (`toneFill()` maps an inline
-   tone). Light paints the dark theme's own mark colour, darkened in OKLCH
-   only to a floor on white (2:1 for score and status bars, which carry their
-   counts; 2.5:1 for chart series, which also draw lines), so a mark keeps one
-   colour in both themes; a bar never
-   paints the darker text hue, so the same meaning keeps one colour across
-   charts (the Pass bar and the 90% bucket share one green). A **wash** (tag,
-   pill, chip, selected segment, tinted row) mixes the `-fill` twin, never the
-   text hue: `color-mix(in srgb, var(--tone-fill, var(--tone)) var(--tint-soft),
-   transparent)`, so a light wash is as vivid as in dark. Light **text** hues
-   follow one rule: the dark hue darkened in OKLCH with its chroma kept to
-   about L 0.50 (4.7:1 on its own 20% wash, about 6:1 on white), so no hue
-   reads greyer than another and `--tone-text` is the tone itself. A **solid
-   accent** (primary button, checked box, switch, progress fill) paints
-   `--accent-solid` with `--accent-on-solid` text: the brand mint with
-   near-black ink in both themes, never a deep teal with white text. Accent
-   text on an accent wash uses `--accent-ink`, and text printed
-   on a solid score fill uses `--text-on-fill`; both equal the dark values in
-   dark and keep 4.5:1 in light. `contrast.spec.ts` runs axe in both themes.
+   card paints `--stat-bg`, so light pages never stack grey blocks. A mark
+   (bar, dot, line, legend key, strip segment, status dot) paints the `-fill`
+   twin of its hue: `--score-N-fill`, `--chart-N-fill`, `--success-fill`,
+   `--warning-fill`, `--error-fill`, `--metric-error-fill`,
+   `--accent-primary-fill`, or `--tone-fill` under a tone, band or series
+   (`toneFill()` maps an inline tone). In light a `-fill` is the dark theme's
+   own colour, unchanged, so a bar keeps one colour in both themes. A **wash**
+   (tag, pill, chip, selected segment, tinted row) mixes the `-fill` twin,
+   never the text hue: `color-mix(in srgb, var(--tone-fill, var(--tone))
+   var(--tint-soft), transparent)`. Light **text** hues follow one rule: the
+   dark hue made 7% darker in OKLCH lightness, hue and chroma kept, so text
+   stays as vivid as in dark. This chooses colour over WCAG AA: light hue text
+   is 2:1 to 4.7:1 on white, so a coloured label always has a neutral word,
+   number or icon that carries its meaning. A **solid accent** (primary
+   button, checked box, switch, progress fill) paints `--accent-solid` (the
+   dark mint) with `--accent-on-solid` near-black ink in both themes; its
+   hover is brighter, as in dark. The accent button tints with
+   `--accent-wash` / `--accent-wash-hover` and writes `--accent-ink`. The run
+   metric ring draws `--ring-stroke` wide (6 in light), so it reads the same
+   colour as its number. `contrast.spec.ts` runs axe in both themes; the
+   color-contrast rule gates dark only.
    Check new UI in both themes.
    The SDK viewer and the exported HTML report stay dark.
 9. **The shared scale is defined once.** Only `tokens.css` declares

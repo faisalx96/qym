@@ -255,13 +255,13 @@
 .ringTrack {
   fill: none;
   stroke: var(--bg-active);
-  stroke-width: 4;
+  stroke-width: var(--ring-stroke);
 }
 
 .ringFill {
   fill: none;
   stroke: var(--tone-text, var(--tone, var(--text-muted))); /* the ring is drawn in its number's colour */
-  stroke-width: 4;
+  stroke-width: var(--ring-stroke);
   stroke-linecap: round;
 }
 
