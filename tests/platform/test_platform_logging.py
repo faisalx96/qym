@@ -35,6 +35,15 @@ def fresh_logging(monkeypatch):
     for name in ("QYM_LOG_LEVEL", "QYM_LOG_FORMAT", "QYM_SERVICE", "QYM_ROLE"):
         monkeypatch.delenv(name, raising=False)
     platform_log.reset_logging_for_tests()
+    # An earlier test in this worker that ran Alembic leaves its root handler behind, and
+    # apply_platform_format() gave it a ContextFilter from that test's environment. It would stamp
+    # ``service`` on each record before the handler under test does. Take such handlers off for the
+    # test; the saved list puts them back.
+    root.handlers[:] = [
+        handler
+        for handler in root.handlers
+        if not any(isinstance(f, platform_log.ContextFilter) for f in handler.filters)
+    ]
     yield
     platform_log.reset_logging_for_tests()
     root.handlers[:] = saved_handlers
