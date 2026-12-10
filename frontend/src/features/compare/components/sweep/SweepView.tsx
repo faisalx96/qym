@@ -24,6 +24,7 @@ import {
   type Column,
   type StatTile,
 } from '@/ui';
+import { keepInPlace } from '@/lib/keepInPlace';
 import { readLocal, writeLocal } from '@/lib/storage';
 import { useSearchParamsState } from '@/lib/url-state';
 import { filteredItemsNote, withFilterNote } from '@/features/run-detail/lib/filterNote';
@@ -49,6 +50,7 @@ import {
 import { changeMark, FEW_ITEMS, fewItemsTitle, type NoiseStat } from '../../lib/noise';
 import { useItemsUi } from '../items/ItemsUi';
 import { PassTrack, SweepPaneHost, sweepRowId, useSweepOpen, type SweepSide } from './SweepPane';
+import { keepReadingInPlace } from '../sectionIds';
 import { SweepBar } from './SweepBar';
 import { sweepDomId, type SweepSectionKey } from './sweepSections';
 import styles from './SweepView.module.css';
@@ -242,13 +244,26 @@ function useItemNumbers(): Map<string, number> {
 
 export function SweepView() {
   const { model, cohorts, ctx } = useCompare();
-  const [f, reverse, setF] = useSweepFilters();
+  const [f, reverse, setFilters] = useSweepFilters();
   const ui = useItemsUi();
   const numbers = useItemNumbers();
   const choiceText = useChoiceText();
   const tableRef = useRef<HTMLDivElement>(null);
   // C217: the item table pages instead of drawing every row
   const [page, setPage] = useState(1);
+  // A filter starts the list again at page 1 (page 4 of a shorter list was an empty or clamped page). Every section
+  // follows the filters, so the pressed control (a tile, a by-value row) or else the filter row is held in place.
+  const setF = (patch: Parameters<typeof setFilters>[0], anchor?: Element | null) =>
+    keepInPlace(anchor ?? document.querySelector('[data-part="sweep-filters"]'), () => {
+      setFilters(patch);
+      setPage(1);
+    });
+  // The sticky bar's controls change every section: hold the section being read (a stuck control cannot be held).
+  const setFromBar = (patch: Parameters<typeof setFilters>[0]) =>
+    keepReadingInPlace(() => {
+      setFilters(patch);
+      setPage(1);
+    });
   const [pageSize, setPageSize] = useSweepPageSize();
   const [sort, setSort] = useState<{
     key: 'default' | 'issue' | 'left' | 'right' | 'move';
@@ -296,6 +311,8 @@ export function SweepView() {
     if (open.at >= 0) setPage(Math.floor(open.at / pageSize) + 1);
   }
   const pageCount = Math.max(1, Math.ceil(shown.length / pageSize));
+  const pager = () =>
+    tableRef.current?.querySelector('nav[aria-label="items pagination"]') ?? tableRef.current;
   const pageNow = Math.min(page, pageCount);
   if (!cohorts)
     return (
@@ -350,8 +367,11 @@ export function SweepView() {
       : model.specs[ctx.metric]?.primary
         ? 'declared primary metric'
         : 'first metric (no primary declared)';
-  const only = (v: string) =>
-    setF({ only: f.only.includes(v) ? f.only.filter((x) => x !== v) : [v], values: [v], mode: 'include' });
+  const only = (v: string, anchor?: Element | null) =>
+    setF(
+      { only: f.only.includes(v) ? f.only.filter((x) => x !== v) : [v], values: [v], mode: 'include' },
+      anchor,
+    );
   // Metadata breakdown
   const bk =
     key !== 'all'
@@ -520,10 +540,10 @@ export function SweepView() {
             className={styles.tileButton}
             aria-pressed={active}
             aria-label={`${n} ${label}`}
-            onClick={() =>
+            onClick={(e) =>
               kind === 'move'
-                ? setF({ move: active ? 'all' : (value as SweepMove) })
-                : setF({ outcome: active ? 'all' : (value as SweepOutcome) })
+                ? setF({ move: active ? 'all' : (value as SweepMove) }, e.currentTarget)
+                : setF({ outcome: active ? 'all' : (value as SweepOutcome) }, e.currentTarget)
             }
           >
             {n}
@@ -555,12 +575,12 @@ export function SweepView() {
           type="button"
           className={styles.link}
           aria-pressed={f.key === bk && !!f.values?.includes(r.value)}
-          onClick={() =>
+          onClick={(e) =>
             f.key === bk && f.values?.length === 1 && f.values[0] === r.value
               ? sweepKeySupportsOnly(displayed, bk) && !f.only.includes(r.value)
-                ? only(r.value)
-                : setF({ key: 'all', values: null, only: [] })
-              : setF({ key: bk, values: [r.value], only: [], mode: 'include' })
+                ? only(r.value, e.currentTarget)
+                : setF({ key: 'all', values: null, only: [] }, e.currentTarget)
+              : setF({ key: bk, values: [r.value], only: [], mode: 'include' }, e.currentTarget)
           }
         >
           {r.value}
@@ -715,9 +735,9 @@ export function SweepView() {
       <SweepBar
         entries={entries}
         reverse={reverse}
-        onReverse={() => setF({ reverse: !reverse })}
+        onReverse={() => setFromBar({ reverse: !reverse })}
         clearCount={clearCount}
-        onClear={() => setF({ ...DEFAULT_SWEEP_FILTERS })}
+        onClear={() => setFromBar({ ...DEFAULT_SWEEP_FILTERS })}
       />
       <div data-part="report">
         {shown.length ? (
@@ -969,12 +989,14 @@ export function SweepView() {
                       pageSize,
                       noun: 'items',
                       pageSizeOptions: SWEEP_PAGE_SIZES,
+                      // Pagination holds the pager for a page change itself; a page size change is held here
                       onPageChange: setPage,
-                      onPageSizeChange: (n) => {
-                        // keep the first row of the page in view
-                        setPage(Math.floor(((pageNow - 1) * pageSize) / n) + 1);
-                        setPageSize(n);
-                      },
+                      onPageSizeChange: (n) =>
+                        keepInPlace(pager(), () => {
+                          // keep the first row of the page in view
+                          setPage(Math.floor(((pageNow - 1) * pageSize) / n) + 1);
+                          setPageSize(n);
+                        }),
                       scrollTarget: tableRef,
                     }}
                   />

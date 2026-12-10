@@ -5,6 +5,7 @@ import { HelpMarker, InlineNotice, ReportSection } from '@/ui';
 import { useItemDetails } from '../hooks/useItemDetails';
 import { REASON_ORDER } from '../lib/itemReasons';
 import { emptyFilters, type SortBy } from '../lib/filterRules';
+import { withoutHold } from '../lib/viewAnchor';
 import { useRunPage } from '../RunContext';
 import { CsvExport } from './items/CsvExport';
 import { DirectionNote } from './items/DirectionNote';
@@ -77,14 +78,17 @@ export function ItemsSection() {
     if (idx < 0) {
       // Filtered out: the link wins, so drop the filters once.
       handled.current = itemParam;
-      api.replaceView({ ...view, q: '', show: 'all', dataset: null, page: 1, filters: emptyFilters() });
+      // the link scrolls to its item: no hold of the reader's place (viewAnchor)
+      withoutHold(() =>
+        api.replaceView({ ...view, q: '', show: 'all', dataset: null, page: 1, filters: emptyFilters() }),
+      );
       handled.current = null;
       return;
     }
     handled.current = itemParam;
     const pageSize = Number(localStorage.getItem('qym:run-page-size')) || defaultPageSize(items.length);
     const page = Math.floor(idx / pageSize) + 1;
-    if (page !== view.page) api.setView({ page });
+    if (page !== view.page) withoutHold(() => api.setView({ page }));
     named.current = itemParam;
     openNow.current = new Set([itemParam]);
     setExpanded(openNow.current);
@@ -163,7 +167,10 @@ export function ItemsSection() {
               items={items}
               onOpen={(itemId, pass) => {
                 // The cell's own pass opens: that item as that pass produced it.
-                api.replaceView({ ...view, view: 'cards', page: 1 }, { item: itemId, pass: String(pass) });
+                // the table takes the heatmap's place and scrolls to the item: no hold (viewAnchor)
+                withoutHold(() =>
+                  api.replaceView({ ...view, view: 'cards', page: 1 }, { item: itemId, pass: String(pass) }),
+                );
                 named.current = itemId;
                 openNow.current = new Set([itemId]);
                 setExpanded(openNow.current);

@@ -22,6 +22,7 @@ import {
 } from '@/ui';
 import { useAuth, useDocumentTitle, useProjectContext } from '@/features/shell';
 import { formatAgo } from '@/lib/dates';
+import { keepInPlace } from '@/lib/keepInPlace';
 import { Mono, ModelMark } from './cells';
 import { ChartsTable } from './ChartsTable';
 import { ChartsIntro, TaskCardSkeleton } from './chartsSkeleton';
@@ -543,7 +544,7 @@ function TaskCard({
                     },
                   ]}
                 />
-                <Button variant="neutral" onPress={() => setAll(!openAll)}>
+                <Button variant="neutral" onPress={(e) => keepInPlace(e.target, () => setAll(!openAll))}>
                   {openAll ? 'Collapse all' : 'Expand all'}
                 </Button>
               </>

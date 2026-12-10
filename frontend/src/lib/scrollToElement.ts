@@ -45,25 +45,3 @@ export function focusSectionHeading(section: Element): void {
   if (!heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1');
   heading.focus({ preventScroll: true });
 }
-
-let remembered: string | null = null;
-
-/** Remember which report section the reader is in before an action that unmounts the page body (a run removed from a comparison). */
-export function rememberScroll(): void {
-  const scroller = document.getElementById('shell-content');
-  if (!scroller) return;
-  const line = scroller.getBoundingClientRect().top + 160;
-  let current: string | null = null;
-  document.querySelectorAll<HTMLElement>('[data-report-section]').forEach((el) => {
-    if (el.getBoundingClientRect().top <= line) current = el.id;
-  });
-  remembered = current;
-}
-
-/** Put the reader back at the remembered section once the body is back (re-aligning while lazy sections settle); a no-op when nothing was remembered. */
-export function restoreScroll(): void {
-  const id = remembered;
-  remembered = null;
-  const el = id ? document.getElementById(id) : null;
-  if (el) alignToElement(el);
-}

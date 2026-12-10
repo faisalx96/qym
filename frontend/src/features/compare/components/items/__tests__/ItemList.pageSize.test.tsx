@@ -23,7 +23,7 @@ const run = (id: string, score: number): FixtureRun => ({
 });
 const runs = [run('a', 0.9), run('b', 0.4)];
 
-function Harness({ page }: { page: number }) {
+function Harness({ page, item = null }: { page: number; item?: string | null }) {
   const model = useMemo(
     () =>
       buildCompareModel(
@@ -33,7 +33,12 @@ function Harness({ page }: { page: number }) {
     [],
   );
   const store = useMemo(() => new DetailsStore(() => new Promise(() => {})), []);
-  const [view, setViewState] = useState<CompareView>(() => ({ ...emptyView(), metric: 'quality', page }));
+  const [view, setViewState] = useState<CompareView>(() => ({
+    ...emptyView(),
+    metric: 'quality',
+    page,
+    item,
+  }));
   const ctx = useMemo(() => metricCtx(model, 'quality', {}), [model]);
   const info = useColumns(model, view)!;
   const items = useMemo<FilteredItem[]>(
@@ -97,5 +102,17 @@ describe('the page size of the compare item list', () => {
     unmount();
     render(<Harness page={1} />);
     expect(numbers()).toHaveLength(50);
+  });
+
+  it('lands on a shared ?item= link once; paging away with that item open stays on the new page', () => {
+    // jsdom has no element scrolling
+    Element.prototype.scrollTo ??= () => {};
+    Element.prototype.scrollIntoView ??= () => {};
+    // #45 is on page 3 of 20-row pages: the link opens page 3
+    render(<Harness page={1} item="q45" />);
+    expect(numbers()[0]).toBe('#41');
+    fireEvent.click(screen.getByRole('button', { name: /next page/i }));
+    // the open item does not pull the list back to its page (the page did not jump back)
+    expect(numbers()[0]).toBe('#61');
   });
 });

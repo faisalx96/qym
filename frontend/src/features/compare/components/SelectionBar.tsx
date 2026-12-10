@@ -5,6 +5,7 @@
 import { Select, SegmentedControl } from '@/ui';
 import { useCompare } from '../CompareContext';
 import { columnName } from '../lib/columnName';
+import { keepReadingInPlace } from './sectionIds';
 import styles from './SelectionBar.module.css';
 
 export function PassToggle() {
@@ -14,7 +15,7 @@ export function PassToggle() {
     <SegmentedControl<'run' | 'each'>
       label="Repeat run columns"
       value={c.view.columns}
-      onChange={(v) => c.setView({ columns: v })}
+      onChange={(v) => keepReadingInPlace(() => c.setView({ columns: v }))}
       options={[
         { value: 'run', label: 'Run average' },
         { value: 'each', label: 'Each pass' },
@@ -48,8 +49,10 @@ export function BaselineSelect() {
         value={baseline.key}
         onChange={(k) => {
           if (k === null) return;
-          if (k === RESET_KEY) c.setView({ baseline: null, thresholds: {} });
-          else c.setView({ baseline: String(k) });
+          keepReadingInPlace(() => {
+            if (k === RESET_KEY) c.setView({ baseline: null, thresholds: {} });
+            else c.setView({ baseline: String(k) });
+          });
         }}
         items={items}
         searchable="auto"

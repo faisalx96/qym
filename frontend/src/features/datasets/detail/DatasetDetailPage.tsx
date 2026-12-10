@@ -4,9 +4,9 @@
  * `?v=` alias → label → production → newest published → newest; the URL is
  * normalised to always carry `?v=`.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
 import {
   downloadUrl,
   prefetchDatasetAccess,
@@ -58,6 +58,7 @@ import { AccessTab } from './AccessTab';
 import { SettingsTab } from './SettingsTab';
 import { ItemPage } from '../item/ItemPage';
 import styles from './DatasetDetailPage.module.css';
+import { scrollShellToTop } from '@/lib/keepInPlace';
 
 export function DatasetDetailPage({ datasetRef }: { datasetRef: string }) {
   const { slug, project, readOnly } = useProjectContext();
@@ -122,6 +123,19 @@ export function DatasetDetailPage({ datasetRef }: { datasetRef: string }) {
     slug,
     datasetRef,
   ]);
+
+  // `?item=` opens the item page on the same pathname, where the shell keeps the scroll offset (it does so for
+  // filters, sort and tabs). Entering or leaving the item page is a page change: start it at the top, except on
+  // Back / Forward, where the shell restores the offset the reader left.
+  const navigationType = useNavigationType();
+  const onItemPage = Boolean(route.itemId);
+  const wasItemPage = useRef(onItemPage);
+  useLayoutEffect(() => {
+    if (wasItemPage.current === onItemPage) return;
+    wasItemPage.current = onItemPage;
+    if (navigationType === 'POP') return;
+    scrollShellToTop();
+  }, [onItemPage, navigationType]);
 
   // The dataset page's own frame from the first frame (skeleton redesign); the route skeleton draws the same one.
   if (pending) return route.itemId ? <DatasetItemSkeleton /> : <DatasetDetailSkeleton />;

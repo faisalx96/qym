@@ -18,7 +18,13 @@ import { activeFilterCount } from '../lib/filters';
 import { compareTitle } from '../lib/title';
 import { useItemsUi } from './items/ItemsUi';
 import { useSectionList } from './ReportSections';
-import { goToSection, scrollToSection, sectionDomId, type SectionKey } from './sectionIds';
+import {
+  goToSection,
+  keepReadingInPlace,
+  scrollToSection,
+  sectionDomId,
+  type SectionKey,
+} from './sectionIds';
 import styles from './CompareBar.module.css';
 
 /** Sticky offsets of the page (sections, the items toolbar and sidebar, the item pane) follow the nav's height. */
@@ -73,7 +79,9 @@ function PageControls() {
       <NavMetricControl
         names={model.metrics}
         value={metric}
-        onChange={(k) => c.setView({ metric: k, filters: { ...c.view.filters, baseline: null } })}
+        onChange={(k) =>
+          keepReadingInPlace(() => c.setView({ metric: k, filters: { ...c.view.filters, baseline: null } }))
+        }
         data-part="metric-control"
       />
       {type === 'boolean' || type === 'numeric' || !dir ? null : (
@@ -81,7 +89,7 @@ function PageControls() {
           label={dir === 'minimize' ? 'Pass if ≤' : 'Pass if ≥'}
           minValue={5}
           value={Math.round(ctx.threshold * 100)}
-          onCommit={(v) => c.setThreshold(metric, v / 100)}
+          onCommit={(v) => keepReadingInPlace(() => c.setThreshold(metric, v / 100))}
           data-testid="nav-threshold"
         />
       )}
@@ -104,7 +112,7 @@ function PageControls() {
       ) : null}
       <ClearFiltersButton
         count={clearCount}
-        onClear={() => c.setView(clearedView())}
+        onClear={() => keepReadingInPlace(() => c.setView(clearedView()))}
         testId="nav-clear-filters"
         data-part="items-clear-btn"
       />

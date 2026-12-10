@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { Button, Collapse, Icon, Tag } from '@/ui';
+import { keepInPlace } from '@/lib/keepInPlace';
 import { diffCount, diffText, driftLines } from '../model';
 import { useLaunch } from '../LaunchContext';
 import { Callout } from '../components/Callout';
@@ -100,7 +101,7 @@ export function BaseStatus() {
             className={styles.disclosure}
             aria-expanded={notesOpen}
             aria-controls={notesId}
-            onClick={() => setNotesOpen((v) => !v)}
+            onClick={(e) => keepInPlace(e.currentTarget, () => setNotesOpen((v) => !v))}
           >
             <span className={styles.chevron} data-open={notesOpen}>
               <Icon name="chevron-right" size={12} />

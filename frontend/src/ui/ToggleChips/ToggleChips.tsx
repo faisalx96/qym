@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Focusable } from 'react-aria-components';
+import { keepInPlace } from '@/lib/keepInPlace';
 import { Icon } from '../Icon';
 import { Tooltip } from '../Tooltip';
 import styles from './ToggleChips.module.css';
@@ -103,7 +104,7 @@ export function ToggleChips<T extends string = string>({
                 disabled={o.disabled}
                 data-value={o.value}
                 data-tone={variant === 'plain' ? o.tone : undefined}
-                onClick={() => toggle(o.value)}
+                onClick={(e) => keepInPlace(e.currentTarget, () => toggle(o.value))}
               >
                 {variant === 'check' ? (
                   <span className={styles.check} aria-hidden="true">

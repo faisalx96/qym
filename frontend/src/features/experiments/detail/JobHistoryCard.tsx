@@ -3,9 +3,10 @@
  * 'Job history · 6 jobs, 1 earlier attempt', because the matrix already lists the current jobs (C206); it opens in
  * place, and the matrix's 'n earlier' button opens it.
  */
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import type { ExperimentDetail, ExperimentJob } from '@/api/experiments';
+import { keepInPlace } from '@/lib/keepInPlace';
 import { runPath } from '@/app/routes';
 import {
   Checkbox,
@@ -52,6 +53,7 @@ export function JobHistoryCard({
   live,
 }: JobHistoryCardProps) {
   const supersededCount = detail.jobs.filter((j) => j.superseded).length;
+  const head = useRef<HTMLDivElement>(null);
   const visible = showEarlier ? detail.jobs : detail.jobs.filter((j) => !j.superseded);
   // With several dataset versions the history is grouped by dataset version, the combined job first.
   const grouped = visible.some((j) => jobGroup(j));
@@ -250,12 +252,16 @@ export function JobHistoryCard({
     <Card as="section" aria-label="Job history" data-exp-jobs>
       <Disclosure title="Job history" summary={summary} open={open} onOpenChange={onOpenChange}>
         <div className={styles.stack}>
-          <div className={styles.cardHead}>
+          <div className={styles.cardHead} ref={head}>
             <Text variant="base" tone="muted" as="p" className={styles.note}>
               {live ? 'Updates automatically' : 'Every job has finished.'}
             </Text>
             {supersededCount ? (
-              <Checkbox isSelected={showEarlier} onChange={onShowEarlier}>
+              <Checkbox
+                isSelected={showEarlier}
+                // Earlier attempts come and go in the table: the checkbox stays where the reader clicked it.
+                onChange={(on) => keepInPlace(head.current, () => onShowEarlier(on))}
+              >
                 Show earlier attempts<CountTile>{supersededCount}</CountTile>
               </Checkbox>
             ) : null}

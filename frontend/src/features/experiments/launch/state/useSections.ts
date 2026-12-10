@@ -4,6 +4,7 @@
  * search, scroll with scroll-margin, focus the field, fall back to the section heading).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { scrollParentOf } from '@/lib/keepInPlace';
 import type { ValidationItem } from '../model';
 import { heldOnHome, stepOfItem, stepOfSection, type RevealStep } from '../wizard/steps';
 import {
@@ -32,17 +33,53 @@ export function prefersReducedMotion(): boolean {
   return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
+/** Frames the element's box must hold still before the scroll, and the most frames to wait for that. */
+const STILL_FRAMES = 2;
+const MAX_FRAMES = 24;
+
+/** The element is wholly in the scroller's view, above the sticky launch bar. */
+function inView(el: HTMLElement): boolean {
+  const scroller = scrollParentOf(el);
+  if (!scroller) return false;
+  const box = el.getBoundingClientRect();
+  const view =
+    scroller === document.scrollingElement
+      ? { top: 0, bottom: window.innerHeight }
+      : scroller.getBoundingClientRect();
+  const bar = document.querySelector('[data-part="launch-bar"]')?.getBoundingClientRect();
+  const bottom = bar && bar.top > view.top ? Math.min(view.bottom, bar.top) : view.bottom;
+  return box.height > 0 && box.top >= view.top && box.bottom <= bottom;
+}
+
 /**
- * Scrolls the element into view (smooth unless the user prefers reduced motion), focuses it (or its
- * first control) and flashes an outline for 1.2s (`data-flash`, a static outline, not an animation).
+ * Focuses the element (or its first control), flashes an outline for 1.2s (`data-flash`, a static outline, not an
+ * animation) and, unless it is already wholly in view, scrolls it to the centre (smooth unless the user prefers
+ * reduced motion). The scroll waits for the element's box to hold still: a section that has just opened animates its
+ * height, and a scroll aimed at a moving box lands short (or scrolls the clipped body itself).
  */
 export function revealElement(el: HTMLElement): void {
   el.style.scrollMarginBlock = 'var(--space-xl)';
-  el.scrollIntoView({ block: 'center', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
   const target = el.matches(FOCUSABLE) ? el : el.querySelector<HTMLElement>(FOCUSABLE);
   (target ?? el).focus({ preventScroll: true });
   el.setAttribute('data-flash', 'true');
   setTimeout(() => el.removeAttribute('data-flash'), FLASH_MS);
+  let frames = 0;
+  let still = 0;
+  let last = '';
+  const settle = () => {
+    if (!el.isConnected) return;
+    const box = el.getBoundingClientRect();
+    const now = `${box.top}:${box.height}`;
+    still = now === last ? still + 1 : 0;
+    last = now;
+    if (still < STILL_FRAMES && frames++ < MAX_FRAMES) {
+      requestAnimationFrame(settle);
+      return;
+    }
+    if (!inView(el))
+      el.scrollIntoView({ block: 'center', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  };
+  settle();
 }
 
 /** `reveal` brings the step that holds a field on screen (the wizard); absent in the editor page. */

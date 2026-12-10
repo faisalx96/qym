@@ -4,8 +4,7 @@
  * runs list's sessionStorage handoff is read once and immediately moved into
  * the URL (brief 05 §8 "State placement"); the page never writes it.
  */
-import { useCallback, useEffect, useMemo } from 'react';
-import { rememberScroll } from '@/lib/scrollToElement';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { compareKeys, useCompareQuery } from '@/api/compare';
 import { useSearchParamsState } from '@/lib/url-state';
 import { buildCompareModel, type CompareModel } from '../lib/model';
@@ -25,6 +24,7 @@ import { metricColumns, resolveBaseline } from '../lib/baseline';
 import { baselineSideFirst } from '../lib/order';
 import { metricCtx, type MetricCtx } from '../lib/scoring';
 import { useQueryClient } from '@tanstack/react-query';
+import { keepReadingInPlace } from '../components/sectionIds';
 
 function safeStorage(): Pick<Storage, 'getItem'> | null {
   try {
@@ -40,6 +40,11 @@ export interface CompareController {
   tooMany: boolean;
   selectionState: 'none' | 'too_few' | 'ok';
   query: ReturnType<typeof useCompareQuery>;
+  /**
+   * The payload the page reads: the query's, or while a smaller comparison loads (a run removed) the last payload,
+   * which already holds every run left. Read this, not `query.data`.
+   */
+  data: ReturnType<typeof useCompareQuery>['data'];
   model: CompareModel | null;
   view: CompareView;
   /** Item metric: view.metric else the model default. */
@@ -85,35 +90,47 @@ export function useCompareController(): CompareController {
       ? 'too_few'
       : 'ok';
   const query = useCompareQuery(requested === 'ok' && !tooMany ? bases : []);
+  // A run removed asks for a smaller comparison (a new query key). The payload in hand already holds every run left,
+  // and the model picks only the requested runs from it, so the page keeps reading it while the new one loads
+  // instead of swapping to the skeleton (the page collapsed and jumped).
+  const [held, setHeld] = useState(query.data);
+  if (query.data && query.data !== held) setHeld(query.data);
+  const data = useMemo(() => {
+    if (query.data || !query.isPending || !held || !bases.length) return query.data;
+    const have = new Set(held.runs.map((r) => r.run.file_path || r.run.run_id));
+    if (!bases.every((b) => have.has(b))) return undefined;
+    const wanted = new Set(bases);
+    return { ...held, missing_runs: (held.missing_runs ?? []).filter((m) => wanted.has(m.run_id)) };
+  }, [query.data, query.isPending, held, bases]);
 
   const model = useMemo(() => {
-    if (!query.data) return null;
+    if (!data) return null;
     const refs = selection.cohorts ? [...selection.cohorts.left, ...selection.cohorts.right] : selection.refs;
-    return buildCompareModel(query.data, refs);
-  }, [query.data, selection]);
+    return buildCompareModel(data, refs);
+  }, [data, selection]);
   const selectionState: CompareController['selectionState'] =
-    single && model && model.runs.length < MIN_COMPARE_RUNS && !(query.data?.missing_runs ?? []).length
+    single && model && model.runs.length < MIN_COMPARE_RUNS && !(data?.missing_runs ?? []).length
       ? 'too_few'
       : requested;
 
   const cohortGroups = useMemo(() => {
-    if (!model || !query.data) return null;
+    if (!model || !data) return null;
     const explicit = selection.cohorts
       ? {
           left: expandRefs(
             selection.cohorts.left,
-            query.data.runs.map((r) => r.run),
+            data.runs.map((r) => r.run),
           ),
           right: expandRefs(
             selection.cohorts.right,
-            query.data.runs.map((r) => r.run),
+            data.runs.map((r) => r.run),
           ),
           leftLabel: selection.cohorts.leftLabel,
           rightLabel: selection.cohorts.rightLabel,
         }
       : null;
     return resolveCohorts(model, explicit);
-  }, [model, query.data, selection.cohorts]);
+  }, [model, data, selection.cohorts]);
 
   const view = useMemo(
     () =>
@@ -187,7 +204,8 @@ export function useCompareController(): CompareController {
   );
   const removeRun = useCallback(
     (ref: string) => {
-      rememberScroll();
+      // The page reads the payload in hand while the smaller comparison loads (no skeleton); the hero and the run
+      // cards above still change height, so hold the section being read.
       const base = passRefBase(ref);
       const drop = (list: string[]) => list.filter((r) => passRefBase(r) !== base);
       if (selection.cohorts) {
@@ -201,12 +219,12 @@ export function useCompareController(): CompareController {
         const nextLeft = keep(left);
         const nextRight = keep(right);
         if (nextLeft.length < 1) return;
-        replaceUrlQuery({ cohortA: nextLeft, cohortB: nextRight });
+        keepReadingInPlace(() => replaceUrlQuery({ cohortA: nextLeft, cohortB: nextRight }), 1500);
         return;
       }
       const next = drop(selection.refs);
       if (next.length < MIN_COMPARE_RUNS) return;
-      replaceUrlQuery({ runs: next });
+      keepReadingInPlace(() => replaceUrlQuery({ runs: next }), 1500);
     },
     [replaceUrlQuery, selection],
   );
@@ -220,6 +238,7 @@ export function useCompareController(): CompareController {
     tooMany,
     selectionState,
     query,
+    data,
     model,
     view,
     metric,
@@ -230,7 +249,7 @@ export function useCompareController(): CompareController {
     setThreshold,
     setCohortLabels,
     removeRun,
-    missing: (query.data?.missing_runs ?? []).map((m) => m.run_id),
+    missing: (data?.missing_runs ?? []).map((m) => m.run_id),
     retry,
   };
 }

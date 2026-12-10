@@ -30,6 +30,8 @@ export function triggerWidth(text: string): number {
  * `More filters`, as do the facets that do not fit (lowest priority first; never fewer than Status, Model, Task).
  * `textOf` gives a trigger's text (its width follows it); `clear` = a filter is active, so `Clear n` shows. Room for
  * `More filters` is kept only when it will show (round 8: the table controls share the bar's width).
+ * `pinned` facets (those with a selection) go first: a facet the reader is filling in never moves under
+ * `More filters` because its own trigger grew (that closed its open popover in the middle of a pick).
  * `width <= 0` (unmeasured) keeps all.
  */
 export function inlineFacets(
@@ -37,10 +39,15 @@ export function inlineFacets(
   ids: string[],
   textOf: (id: string) => string = (id) => FACET_SINGULAR[id] ?? id,
   clear = true,
+  pinned: readonly string[] = [],
 ): string[] {
   const base = ids.filter((id) => (FACET_ORDER as readonly string[]).includes(id));
   if (!(width > 0)) return base;
-  const byPriority = (FACET_PRIORITY as readonly string[]).filter((id) => base.includes(id));
+  const ranked = (FACET_PRIORITY as readonly string[]).filter((id) => base.includes(id));
+  const byPriority = [
+    ...ranked.filter((id) => pinned.includes(id)),
+    ...ranked.filter((id) => !pinned.includes(id)),
+  ];
   const extra = ids.length > base.length;
   const room = (n: number) => {
     const triggers = byPriority.slice(0, n).reduce((sum, id) => sum + triggerWidth(textOf(id)) + GAP, 0);

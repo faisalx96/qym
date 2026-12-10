@@ -38,7 +38,7 @@ export function Chip({
   ...rest
 }: ChipProps) {
   return (
-    <span className={[styles.wrap, className].filter(Boolean).join(' ')}>
+    <span className={[styles.wrap, className].filter(Boolean).join(' ')} data-chip-wrap="">
       <ToggleButton
         className={styles.chip}
         data-tone={series ? undefined : tone}
@@ -69,7 +69,19 @@ export function Chip({
           icon="close"
           closes={false}
           className={styles.remove}
-          onPress={onRemove}
+          onPress={(e) => {
+            // a removed chip unmounts: a keyboard press moves focus to the chip beside it, not to the page
+            const wrap =
+              e.pointerType === 'keyboard' ? (e.target as HTMLElement).closest('[data-chip-wrap]') : null;
+            const beside = wrap?.nextElementSibling ?? wrap?.previousElementSibling ?? null;
+            onRemove();
+            if (wrap && beside)
+              requestAnimationFrame(() => {
+                const lost = !document.activeElement || document.activeElement === document.body;
+                if (lost && !wrap.isConnected && beside.isConnected)
+                  beside.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+              });
+          }}
         />
       ) : null}
     </span>

@@ -53,7 +53,9 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(functi
       const t = e.target as HTMLElement | null;
       if (t && (t.closest('input, textarea, select') || t.isContentEditable)) return;
       e.preventDefault();
-      inner.current?.focus();
+      // the field comes into view at the nearest edge; a plain focus() would centre it and move the page
+      inner.current?.focus({ preventScroll: true });
+      inner.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

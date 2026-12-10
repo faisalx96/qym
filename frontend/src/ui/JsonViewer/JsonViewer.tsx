@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Button as AriaButton } from 'react-aria-components';
+import { keepInPlace } from '@/lib/keepInPlace';
 import { CopyButton } from '../CopyButton';
 import { Dialog } from '../Dialog';
 import { Icon } from '../Icon';
@@ -62,7 +63,8 @@ interface NodeProps {
 function Node({ name, value, depth, expandDepth, forced }: NodeProps) {
   const isObj = value !== null && typeof value === 'object';
   const [local, setLocal] = useState<boolean | null>(null);
-  const open = forced === 'open' ? true : forced === 'closed' ? depth === 0 : (local ?? depth < expandDepth);
+  // the node's own toggle wins over Expand all / Collapse all (the tree remounts on each, so `local` starts null)
+  const open = local ?? (forced === 'open' ? true : forced === 'closed' ? depth === 0 : depth < expandDepth);
   const entries = useMemo<[string, unknown][]>(() => {
     if (!isObj) return [];
     return Array.isArray(value)
@@ -81,7 +83,11 @@ function Node({ name, value, depth, expandDepth, forced }: NodeProps) {
   const bracket = Array.isArray(value) ? ['[', ']'] : ['{', '}'];
   return (
     <li role="treeitem" aria-selected={false} aria-expanded={open} className={styles.branch}>
-      <AriaButton className={styles.toggle} aria-label={label || 'root'} onPress={() => setLocal(!open)}>
+      <AriaButton
+        className={styles.toggle}
+        aria-label={label || 'root'}
+        onPress={(e) => keepInPlace(e.target, () => setLocal(!open))}
+      >
         <Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} />
       </AriaButton>
       {name !== null ? <span className={styles.key}>{label}: </span> : null}

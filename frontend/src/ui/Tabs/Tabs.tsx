@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Tab, TabList, TabPanel as AriaTabPanel, Tabs as AriaTabs, type Key } from 'react-aria-components';
+import { keepInPlace } from '@/lib/keepInPlace';
 import styles from './Tabs.module.css';
 
 export interface TabItem {
@@ -63,7 +64,8 @@ export function Tabs({
   return (
     <AriaTabs
       selectedKey={selected}
-      onSelectionChange={(k: Key) => onSelect(String(k))}
+      // the tab strip stays where it is while the panel under it changes
+      onSelectionChange={(k: Key) => keepInPlace(listRef.current, () => onSelect(String(k)))}
       disabledKeys={items.filter((i) => i.disabled).map((i) => i.id)}
       orientation={orientation}
       className={[styles.tabs, className].filter(Boolean).join(' ')}
@@ -71,7 +73,9 @@ export function Tabs({
       <TabList
         ref={listRef}
         aria-label={label}
-        className={fitNarrow && orientation === 'horizontal' ? `${styles.list} ${styles.fitNarrow}` : styles.list}
+        className={
+          fitNarrow && orientation === 'horizontal' ? `${styles.list} ${styles.fitNarrow}` : styles.list
+        }
       >
         {items.map((item) => (
           <Tab key={item.id} id={item.id} className={styles.tab} data-tone={item.tone}>

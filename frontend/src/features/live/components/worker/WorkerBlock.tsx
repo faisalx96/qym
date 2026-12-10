@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
+import { keepInPlace } from '@/lib/keepInPlace';
 import { Card, Pagination, SectionBoundary, SectionHeader } from '@/ui';
 import styles from '../../worker.module.css';
 
@@ -49,6 +50,7 @@ export function WorkerPagination({
   noun,
   hasMore = false,
   totalIsLowerBound = hasMore,
+  status,
   onPageChange,
 }: {
   total: number;
@@ -57,15 +59,22 @@ export function WorkerPagination({
   noun: string;
   hasMore?: boolean;
   totalIsLowerBound?: boolean;
+  /** Shown in place of the range while the next page loads, so no line is added above the pager. */
+  status?: string;
   onPageChange: (page: number) => void;
 }) {
+  const ref = useRef<HTMLDivElement>(null);
   return (
-    <div className={styles.pagination}>
-      <span aria-live="polite">
-        Showing {total ? (page - 1) * pageSize + 1 : 0} to {Math.min(page * pageSize, total)} of{' '}
-        {totalIsLowerBound ? 'at least ' : ''}
-        {total} {noun}
-      </span>
+    <div ref={ref} className={styles.pagination}>
+      {status ? (
+        <span role="status">{status}</span>
+      ) : (
+        <span aria-live="polite">
+          Showing {total ? (page - 1) * pageSize + 1 : 0} to {Math.min(page * pageSize, total)} of{' '}
+          {totalIsLowerBound ? 'at least ' : ''}
+          {total} {noun}
+        </span>
+      )}
       <Pagination
         total={total}
         page={page}
@@ -73,7 +82,8 @@ export function WorkerPagination({
         pageCount={Math.max(1, Math.ceil(total / pageSize)) + Number(hasMore)}
         noun={noun}
         showSummary={false}
-        onPageChange={onPageChange}
+        // A shorter last page or an expanded error row changes the table above: the pager stays under the pointer.
+        onPageChange={(next) => keepInPlace(ref.current, () => onPageChange(next))}
       />
     </div>
   );

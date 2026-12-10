@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useBestRuns, useBestRunScope, type BestRunsPayload } from '@/api/launch';
 import { Button, Checkbox, ErrorState, Select, Skeleton, Tag, Text } from '@/ui';
+import { useKeptData } from '../../lib/keptData';
 import { BEST_RUN_REASONS, type BestRunScope } from '../model';
 import { useLaunch } from '../LaunchContext';
 import { scopeSummary, runCount } from '../bestrun/lib';
@@ -30,7 +31,9 @@ function Picker({ envId }: { envId: string }) {
   const [includeErrored, setIncludeErrored] = useState(false);
   const scope = applied ? toScope(applied, metric, includeErrored) : null;
   const runs = useBestRuns(projectId, envId, scope);
-  const data: BestRunsPayload | undefined = runs.data;
+  // A new Find, metric or errored filter keeps the last table up until its list arrives (no skeleton, no jump).
+  const kept = useKeptData<BestRunsPayload>(runs.data, Boolean(applied));
+  const data = kept.data;
   // "Find" loads the top-ranked run as the base once its list arrives; later metric changes do not.
   const autoPick = useRef(false);
 
@@ -44,17 +47,19 @@ function Picker({ envId }: { envId: string }) {
     void chooseBase('best_run', { runId, metric: metric || data?.metric || undefined });
   }
 
+  // The fetched list only, never the kept one: a failed Find must not pick the previous scope's top run.
+  const fetched = runs.data;
   useEffect(() => {
-    if (!autoPick.current || !data || runs.isFetching) return;
+    if (!autoPick.current || !fetched || runs.isFetching) return;
     autoPick.current = false;
-    const top = data.runs[0];
-    if (top) void chooseBase('best_run', { runId: top.run_id, metric: data.metric ?? undefined });
-  }, [data, runs.isFetching, chooseBase]);
+    const top = fetched.runs[0];
+    if (top) void chooseBase('best_run', { runId: top.run_id, metric: fetched.metric ?? undefined });
+  }, [fetched, runs.isFetching, chooseBase]);
 
   const empty = data && !data.runs.length;
   const other = data?.latest_version_with_runs;
   return (
-    <div className={styles.picker} data-best-run-picker>
+    <div className={styles.picker} data-best-run-picker aria-busy={kept.placeholder || undefined}>
       {scopeQuery.isError ? (
         <ErrorState
           error={scopeQuery.error}

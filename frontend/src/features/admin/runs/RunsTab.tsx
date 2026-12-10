@@ -97,6 +97,7 @@ export function RunsTab({ announce }: { announce: (text: string) => void }) {
               variant="recent"
               storageKey="admin-recent-runs"
               runs={recent.data.runs}
+              refreshing={recent.isPlaceholderData}
               onForceStop={setTarget}
               emptyState={filtered ? 'No finished runs match' : 'No recent runs'}
               toolbar={

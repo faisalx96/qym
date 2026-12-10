@@ -58,7 +58,12 @@ export function LlmConnectionsTab() {
   const addRef = useRef<HTMLDivElement>(null);
   const formWasOpen = useRef(false);
   useEffect(() => {
-    if (formWasOpen.current && !showForm) addRef.current?.querySelector('button')?.focus();
+    if (formWasOpen.current && !showForm) {
+      // no browser scroll on focus: the button comes into view at the nearest edge only
+      const add = addRef.current?.querySelector('button');
+      add?.focus({ preventScroll: true });
+      add?.scrollIntoView?.({ block: 'nearest' });
+    }
     formWasOpen.current = showForm;
   }, [showForm]);
 

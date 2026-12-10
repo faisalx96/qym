@@ -42,7 +42,8 @@ export function useRestoreFocus(): void {
     const el = opener.current;
     return () => {
       const active = document.activeElement;
-      if (el instanceof HTMLElement && el.isConnected && (!active || active === document.body)) el.focus();
+      if (el instanceof HTMLElement && el.isConnected && (!active || active === document.body))
+        el.focus({ preventScroll: true });
     };
   }, []);
 }

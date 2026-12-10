@@ -291,7 +291,9 @@ export function TasksSection({ projectId, env }: Omit<BaseProps, 'canEdit'>) {
   const query = useEnvTasks(projectId, env.id, declared);
   const data = query.data;
   const listed = data?.status === 'ok' ? data.tasks : [];
-  const loading = declared && (query.isPending || query.isFetching);
+  // Only the first read draws the skeleton: a Refresh keeps the listed tasks in place (the button shows the spinner),
+  // so the line does not collapse and the page below it does not move.
+  const loading = declared && query.isPending;
   return (
     <Section
       id="env-tasks"

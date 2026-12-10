@@ -291,44 +291,52 @@ it.each([0, Infinity])('can revisit a corrected empty page with staleTime %s', a
   expect(screen.getByText('Showing 11 to 13 of 13 problems')).toBeVisible();
 });
 
-it.each(['Warnings', 'Dataiku'])('shows loading while the changed %s filter is pending', async (filter) => {
-  let finish!: (value: unknown) => void;
-  const pending = new Promise((resolve) => {
-    finish = resolve;
-  });
-  paginatedProblems(1, (params) =>
-    params.has('level') || params.has('component')
-      ? pending
-      : {
-          events: [
-            { ...liveWorkerEvents[0]!, level: 'error', component: 'gateway', message: 'Error problem' },
-          ],
-          total: 1,
-          page: 1,
-          limit: 5,
-        },
-  );
-  const user = userEvent.setup();
-  await screen.findByText('Error problem');
-  await user.click(
-    screen.getByRole('button', {
-      name: `${filter === 'Errors' || filter === 'Warnings' ? 'Level' : 'Component'} filter`,
-    }),
-  );
-  await user.click(screen.getByRole('button', { name: `Only ${filter}` }));
-  await user.keyboard('{Escape}');
-  expect(screen.queryByText('No problems reported by the worker')).toBeNull();
-  expect(await screen.findByLabelText('Loading worker problems')).toBeVisible();
-  expect(screen.queryByText('Error problem')).toBeNull();
-  finish({
-    events: [{ ...liveWorkerEvents[0]!, level: 'warning', component: 'dataiku', message: 'Warning problem' }],
-    total: 1,
-    page: 1,
-    limit: 5,
-  });
-  expect(await screen.findByText('Warning problem')).toBeVisible();
-  expect(screen.queryByLabelText('Loading worker problems')).toBeNull();
-});
+it.each(['Warnings', 'Dataiku'])(
+  'keeps the rows in place while the changed %s filter is pending',
+  async (filter) => {
+    let finish!: (value: unknown) => void;
+    const pending = new Promise((resolve) => {
+      finish = resolve;
+    });
+    paginatedProblems(1, (params) =>
+      params.has('level') || params.has('component')
+        ? pending
+        : {
+            events: [
+              { ...liveWorkerEvents[0]!, level: 'error', component: 'gateway', message: 'Error problem' },
+            ],
+            total: 1,
+            page: 1,
+            limit: 5,
+          },
+    );
+    const user = userEvent.setup();
+    await screen.findByText('Error problem');
+    await user.click(
+      screen.getByRole('button', {
+        name: `${filter === 'Errors' || filter === 'Warnings' ? 'Level' : 'Component'} filter`,
+      }),
+    );
+    await user.click(screen.getByRole('button', { name: `Only ${filter}` }));
+    await user.keyboard('{Escape}');
+    expect(screen.queryByText('No problems reported by the worker')).toBeNull();
+    // the previous rows stay (no skeleton swap, so the page does not move) under the refreshing bar
+    expect(await screen.findByRole('progressbar', { name: 'Refreshing' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Loading worker problems')).toBeNull();
+    expect(screen.getByText('Error problem')).toBeVisible();
+    finish({
+      events: [
+        { ...liveWorkerEvents[0]!, level: 'warning', component: 'dataiku', message: 'Warning problem' },
+      ],
+      total: 1,
+      page: 1,
+      limit: 5,
+    });
+    expect(await screen.findByText('Warning problem')).toBeVisible();
+    expect(screen.queryByText('Error problem')).toBeNull();
+    expect(screen.queryByLabelText('Loading worker problems')).toBeNull();
+  },
+);
 
 function Problems({ events = liveWorkerEvents }: { events?: LiveWorkerEvent[] }) {
   const [filters, setFilters] = useState<WorkerEventsFilters>({});

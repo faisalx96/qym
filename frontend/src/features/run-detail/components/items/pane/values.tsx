@@ -16,6 +16,7 @@ import {
   type ReactNode,
 } from 'react';
 import { diffSide, wordDiff } from '@/features/datasets/lib/wordDiff';
+import { keepInPlace } from '@/lib/keepInPlace';
 import { keyWithBreaks } from '@/lib/keyBreaks';
 import { readLocal, writeLocal } from '@/lib/storage';
 import { textDirAttrs, type TextMode } from '@/lib/text';
@@ -184,7 +185,13 @@ function Fold({ text, children }: { text: string; children: ReactNode }) {
       >
         {children}
       </div>
-      <Button variant="neutral" size="sm" aria-expanded={open} onPress={() => setOpen(!open)}>
+      {/* the text above the button folds: the button stays under the pointer (keepInPlace) */}
+      <Button
+        variant="neutral"
+        size="sm"
+        aria-expanded={open}
+        onPress={(e) => keepInPlace(e.target, () => setOpen(!open))}
+      >
         {open ? 'Show less' : 'Show more'}
       </Button>
     </div>
@@ -424,7 +431,12 @@ function usePage<T>(list: T[], on: boolean): { shown: T[]; more: ReactNode } {
   return {
     shown: all ? list : list.slice(0, LIST_PAGE),
     more: (
-      <Button variant="neutral" size="sm" aria-expanded={all} onPress={() => setAll(!all)}>
+      <Button
+        variant="neutral"
+        size="sm"
+        aria-expanded={all}
+        onPress={(e) => keepInPlace(e.target, () => setAll(!all))}
+      >
         {all ? 'Show fewer' : `Show ${list.length - LIST_PAGE} more`}
       </Button>
     ),
@@ -777,7 +789,7 @@ export function Table({
         ) : all && data.length > TABLE_PAGE ? (
           <DataTable.Footer
             center={
-              <Button size="sm" variant="neutral" onPress={() => setAll(false)}>
+              <Button size="sm" variant="neutral" onPress={(e) => keepInPlace(e.target, () => setAll(false))}>
                 Show fewer
               </Button>
             }

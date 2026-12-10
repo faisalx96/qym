@@ -17,6 +17,7 @@ import {
   type RefObject,
   type UIEvent,
 } from 'react';
+import { keepInPlace } from '@/lib/keepInPlace';
 import { keyWithBreaks } from '@/lib/keyBreaks';
 import { SCORE_EDIT_HINTS, isInternalMetaKey, type MetricSpec } from '@/lib/metrics';
 import { readLocal, writeLocal } from '@/lib/storage';
@@ -486,10 +487,12 @@ export function MetricGrid({
             size="sm"
             variant="neutral"
             aria-expanded={allOpen}
-            onPress={() => {
-              setDetailsOpen(!allOpen);
-              setOwn({});
-            }}
+            onPress={(e) =>
+              keepInPlace(e.target, () => {
+                setDetailsOpen(!allOpen);
+                setOwn({});
+              })
+            }
           >
             {allOpen ? 'Collapse all' : 'Expand all'}
           </Button>

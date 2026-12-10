@@ -19,6 +19,7 @@ import type { MetricColumn } from '../../lib/baseline';
 import { columnName } from '../../lib/columnName';
 import type { CompareModel } from '../../lib/model';
 import { RunTag } from '../RunTag';
+import { keepSectionInPlace } from '../sectionIds';
 import styles from './Errors.module.css';
 
 /** An error message's bucket over every compared column: the run page's bucket and the count of each column. */
@@ -80,7 +81,7 @@ export function ErrorsTab() {
     // A metric-error card also selects that metric so a non-default metric error cannot hide behind a healthy default score.
     const metric = b.label.split(':')[0] ?? '';
     const patch = !on && b.kind === 'Metric error' && model.metrics.includes(metric) ? { metric } : {};
-    c.setView({ ...patch, filters: { ...f, errors: next } });
+    keepSectionInPlace('errors', () => c.setView({ ...patch, filters: { ...f, errors: next } }));
   };
   return (
     <ErrorGroups<CompareErrorBucket>

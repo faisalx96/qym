@@ -263,7 +263,7 @@ export function ItemsTab({
     pendingFocus.current = null;
     const move = () => {
       const el = document.querySelector<HTMLElement>('[data-testid="metadata-filter"]');
-      if (el && document.activeElement !== el) el.focus();
+      if (el && document.activeElement !== el) el.focus({ preventScroll: true });
     };
     // not cancelled by a re-render: the route object (and so metaFilters) is new on every render
     for (const delay of [0, 80, 200]) setTimeout(move, delay);

@@ -766,7 +766,10 @@ export function ComparePane({
     // The items table row is the focus target (r18); the sweep list still has an inner head button.
     requestAnimationFrame(() => {
       const item = document.querySelector<HTMLElement>(`#${CSS.escape(`item-${itemId}`)}`);
-      (item?.querySelector<HTMLElement>('[data-part="item-head"]') ?? item)?.focus();
+      const target = item?.querySelector<HTMLElement>('[data-part="item-head"]') ?? item;
+      // Scroll only as far as it takes to show the row (a plain focus() centres it and moves the page).
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView?.({ block: 'nearest' });
     });
   }, [itemId, toggleExpanded]);
 

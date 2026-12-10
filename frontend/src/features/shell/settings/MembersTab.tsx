@@ -308,7 +308,11 @@ function AddMemberBar({ projectId, existing }: { projectId: string; existing: Me
   }, [query]);
   const candidates = useMemberCandidates(projectId, debounced, open && !picked);
   const existingIds = new Set(existing.map((m) => m.user_id));
-  const options = (candidates.data?.users ?? []).filter((u) => !existingIds.has(u.id));
+  // each keystroke is a new query key: keep the last list while the next one loads, so the list does not blink shut
+  const [lastUsers, setLastUsers] = useState<MemberCandidate[]>([]);
+  if (candidates.data && candidates.data.users !== lastUsers) setLastUsers(candidates.data.users);
+  const users = candidates.data?.users ?? (candidates.isFetching ? lastUsers : []);
+  const options = users.filter((u) => !existingIds.has(u.id));
 
   function choose(c: MemberCandidate) {
     setPicked(c);

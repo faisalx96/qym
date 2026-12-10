@@ -53,7 +53,7 @@ import { buildColumnRows, type ColumnRow } from '../../lib/panelData';
 import { scopedOrAll } from '../../lib/sectionScope';
 import { CountButtons } from '../common';
 import { BaselineTag, RunLetter, useRunMark } from '../RunTag';
-import { scrollToSection } from '../sectionIds';
+import { keepSectionInPlace, scrollToSection } from '../sectionIds';
 import styles from './AveragesMatrix.module.css';
 import linkStyles from '../RunLink.module.css';
 
@@ -292,17 +292,23 @@ export function AveragesMatrix() {
   const active = c.view.filters.baseline;
   const toggle = (colKey: string, metric: string, kind: DeltaKind) => {
     const same = active && active.columnKey === colKey && active.kind === kind && active.metric === metric;
-    c.setView({
-      metric,
-      filters: {
-        ...c.view.filters,
-        // a cohort row counts against side A (lib/filters resolves the side keys)
-        baseline: same
-          ? null
-          : { metric, columnKey: colKey, baselineKey: cohort ? sideKey('A') : baseline.key, kind },
-      },
-    });
-    if (!same) scrollToSection('items');
+    const change = () =>
+      c.setView({
+        metric,
+        filters: {
+          ...c.view.filters,
+          // a cohort row counts against side A (lib/filters resolves the side keys)
+          baseline: same
+            ? null
+            : { metric, columnKey: colKey, baselineKey: cohort ? sideKey('A') : baseline.key, kind },
+        },
+      });
+    // Setting a filter travels to Items; clearing one stays here, so hold the pressed cell.
+    if (same) keepSectionInPlace('averages', change);
+    else {
+      change();
+      scrollToSection('items');
+    }
   };
   const passes = comparesPasses(model.runs);
   const noun = columnNoun(passes);

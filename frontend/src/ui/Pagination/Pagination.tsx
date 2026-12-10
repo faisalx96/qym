@@ -1,4 +1,5 @@
-import { useState, type RefObject } from 'react';
+import { useRef, useState, type RefObject } from 'react';
+import { keepInPlace } from '@/lib/keepInPlace';
 import { IconButton } from '../IconButton';
 import { Select } from '../Select';
 import styles from './Pagination.module.css';
@@ -14,7 +15,10 @@ export interface PaginationProps {
   pageSizeOptions?: number[];
   onPageChange: (page: number) => void;
   onPageSizeChange?: (size: number) => void;
-  /** Scrolled to top before every page change. */
+  /**
+   * Its own scroll box goes back to the top before every page change (an inner scroller only: the page scroller is
+   * never moved; the pagination holds its place on screen instead).
+   */
   scrollTarget?: RefObject<HTMLElement | null>;
   className?: string;
 }
@@ -35,6 +39,7 @@ export function Pagination({
 }: PaginationProps) {
   const pages = Math.max(1, pageCount ?? Math.ceil(total / Math.max(1, pageSize)));
   const current = Math.min(Math.max(1, page), pages);
+  const navRef = useRef<HTMLElement>(null);
   const [draft, setDraft] = useState(String(current));
   const [seen, setSeen] = useState(current);
   if (seen !== current) {
@@ -53,7 +58,9 @@ export function Pagination({
       return;
     }
     scrollTarget?.current?.scrollTo({ top: 0 });
-    onPageChange(clamped);
+    // A page of another height must not move the controls from under the pointer (Next, Next, Next); the hold
+    // covers the fetch of a query that keeps its previous page.
+    keepInPlace(navRef.current, () => onPageChange(clamped), 1000);
   }
   function commit() {
     const n = Number(draft);
@@ -63,6 +70,7 @@ export function Pagination({
 
   return (
     <nav
+      ref={navRef}
       className={[styles.pagination, className].filter(Boolean).join(' ')}
       aria-label={`${noun} pagination`}
     >

@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import { keepInPlace } from '@/lib/keepInPlace';
 import { Button } from '../Button';
 import { Collapse } from '../Collapse';
 import { CopyButton } from '../CopyButton';
@@ -131,7 +132,8 @@ function KeyRow({
           className={styles.toggle}
           aria-expanded={isOpen}
           aria-controls={bodyId}
-          onClick={toggle}
+          // the row head stays where it is while its body opens or closes
+          onClick={(e) => keepInPlace(e.currentTarget, toggle)}
         >
           <Icon name={isOpen ? 'chevron-down' : 'chevron-right'} size={14} className={styles.chevron} />
           {/* the key is a name: it wraps, it is never cut (round 7, D2); the preview follows its last line or starts a new one */}
@@ -208,7 +210,12 @@ function Leaf({ name, value, textMode }: { name: string; value: unknown; textMod
         <TextBlock text={text} mode={textMode} code={sql ? true : undefined} />
       </div>
       {long ? (
-        <Button variant="neutral" size="sm" aria-expanded={full} onPress={() => setFull(!full)}>
+        <Button
+          variant="neutral"
+          size="sm"
+          aria-expanded={full}
+          onPress={(e) => (full ? keepInPlace(e.target, () => setFull(false)) : setFull(true))}
+        >
           {full ? 'Show less' : 'Show full value'}
         </Button>
       ) : null}

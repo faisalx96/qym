@@ -23,6 +23,11 @@ export interface ItemsUiValue {
   setFieldHidden: (key: string, hide: boolean) => void;
   expanded: Set<string>;
   toggleExpanded: (itemId: string, open?: boolean) => void;
+  /**
+   * The ?item= the page opened with, until the list lands on it once; then null. A row the reader opens later (a
+   * click, the pane's J/K) is never a deep link, so the list does not travel to it or pull the page back to it.
+   */
+  deepLink: { current: string | null };
   openTrace: (target: TraceTarget) => void;
   /** The inline Filters panel: its button is in the sticky nav (K6), the panel in the Items section. */
   filtersOpen: boolean;
@@ -98,9 +103,11 @@ export function ItemsUiHost({ children }: { children: ReactNode }) {
 
   // The item ?item= currently names. A ref, not c.view.item: the URL lags a fast open-then-close.
   const named = useRef<string | null>(c.view.item);
+  const deepLink = useRef<string | null>(c.view.item);
   const toggleExpanded = useCallback(
     (itemId: string, open?: boolean) => {
       const want = open ?? !expanded.has(itemId);
+      deepLink.current = null;
       setExpanded((prev) => {
         const next = new Set(prev);
         if (want) next.add(itemId);
@@ -152,6 +159,7 @@ export function ItemsUiHost({ children }: { children: ReactNode }) {
         }),
       expanded,
       toggleExpanded,
+      deepLink,
       openTrace,
       filtersOpen,
       setFiltersOpen,

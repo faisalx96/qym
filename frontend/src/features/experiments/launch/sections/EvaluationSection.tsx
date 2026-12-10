@@ -1,5 +1,6 @@
 import { useId, useState, type ReactNode } from 'react';
 import { Button, Collapse, Icon, Skeleton } from '@/ui';
+import { keepInPlace } from '@/lib/keepInPlace';
 import { LaunchSection } from '../components/LaunchSection';
 import { useLaunch } from '../LaunchContext';
 import { AlsoSent } from '../evaluation/AlsoSent';
@@ -40,7 +41,7 @@ function InputGroup({
           className={groups.groupToggle}
           aria-expanded={open}
           aria-controls={bodyId}
-          onClick={() => onToggle(!open)}
+          onClick={(e) => keepInPlace(e.currentTarget, () => onToggle(!open))}
         >
           <span className={groups.chevron} data-open={open}>
             <Icon name="chevron-right" size={12} />

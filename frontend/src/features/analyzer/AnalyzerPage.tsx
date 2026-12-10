@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useNavigationType } from 'react-router-dom';
 import { useRunSummary } from '@/api/analysis';
 import { useDocumentTitle } from '@/features/shell/hooks';
 import { useProjectContext } from '@/features/shell/ProjectContext';
@@ -7,6 +8,7 @@ import { GuidanceArea } from './GuidanceArea';
 import { ProjectLanding } from './ProjectLanding';
 import { RunShell } from './RunShell';
 import { useAnalyzerRoute } from './useAnalyzerRoute';
+import { scrollShellToTop } from '@/lib/keepInPlace';
 
 /** /projects/:slug/analysis[?run=&pass=&metric=&scope=] — the auto-analysis workspace. */
 export function AnalyzerPage() {
@@ -16,6 +18,19 @@ export function AnalyzerPage() {
   useDocumentTitle(runName ? `Auto-analysis · ${runName.run_name || runName.run_id}` : 'Auto-analysis');
   const manage = canManage && !readOnly;
   const scope = useMemo(() => ({ slug, runId: route.runId || undefined }), [slug, route.runId]);
+
+  // `?run=` and the pass picked on the pass list swap the whole page on the same pathname, where the shell keeps the
+  // scroll offset (it does so for the tabs and the pass select). Opening another run, or the workspace from the pass
+  // list, starts at the top, except on Back / Forward, where the shell restores the offset the reader left.
+  const navigationType = useNavigationType();
+  const last = useRef({ runId: route.runId, pass: route.pass });
+  useLayoutEffect(() => {
+    const was = last.current;
+    last.current = { runId: route.runId, pass: route.pass };
+    const swapped = was.runId !== route.runId || (was.pass == null && route.pass != null);
+    if (!swapped || navigationType === 'POP') return;
+    scrollShellToTop();
+  }, [route.runId, route.pass, navigationType]);
 
   if (route.runId)
     return (

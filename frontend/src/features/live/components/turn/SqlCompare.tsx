@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { modelSeriesOf } from '@/features/runs-list/model';
 import type { LiveTurnDetail } from '@/api/live';
@@ -402,9 +402,15 @@ export function SqlCompare({
     ) : null;
   const dialect = booleanOf(recordOf(data.summary.sql_notes)?.dialect_ok);
   const failed = judge?.sqlParts.some(didNotRun);
+  // A deep link scrolls to its statement once, when it first renders: switching judges or a refetch keeps
+  // the reader where they are.
+  const scrolledTo = useRef<string | null>(null);
   useEffect(() => {
-    if (/^#part-\d+$/.test(location.hash))
-      document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: 'start' });
+    if (!/^#part-\d+$/.test(location.hash) || scrolledTo.current === location.hash) return;
+    const target = document.getElementById(location.hash.slice(1));
+    if (!target) return;
+    scrolledTo.current = location.hash;
+    target.scrollIntoView({ block: 'start' });
   }, [location.hash, side, comparison.pairs.length]);
   const selector = (
     <SegmentedControl<Side>

@@ -216,7 +216,7 @@ export function ReviewsPage() {
     if (id === null) return;
     requestAnimationFrame(() => {
       const el = document.querySelector<HTMLElement>(`[data-correction-row="${id}"] [data-review-card]`);
-      el?.focus({ preventScroll: false });
+      el?.focus({ preventScroll: true });
       el?.scrollIntoView({ block: 'nearest' });
     });
   }, []);
