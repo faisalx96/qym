@@ -1554,6 +1554,7 @@ function DataTableInner<R>({
     model: model as unknown as DataTableModel,
     columns: columns as unknown as Column<never>[],
     selectedCount: selected.size,
+    selectedNotShown: selection?.notShown ?? 0,
     clearSelection: () => selection?.onChange(new Set()),
     bulkActions: bulkActions ?? null,
     bulkOwnSummary: Boolean(bulkOwnSummary),
@@ -1568,7 +1569,7 @@ function DataTableInner<R>({
     selection?.selectAllMatching &&
     multi &&
     allSelected &&
-    selection.selectAllMatching.total > selected.size ? (
+    selection.selectAllMatching.total > selected.size - (selection.notShown ?? 0) ? (
       <div className={styles.banner} role="status">
         {selected.size} selected.
         <Button variant="neutral" onPress={selection.selectAllMatching.onSelectAll}>

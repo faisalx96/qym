@@ -148,7 +148,13 @@ export function ItemsWorkspace({
     if (!paneId) dirty.current = { dirty: false, save: async () => true, reset: () => undefined };
   }, [paneId]);
 
-  const clearSelection = useCallback(() => setSelected(new Set()), []);
+  // The selection survives a search, filter, sort or page change (2026-12-10), not a move to another dataset or version.
+  const scope = `${dataset.slug}\u0000${version.version}`;
+  const [selectionScope, setSelectionScope] = useState(scope);
+  if (selectionScope !== scope) {
+    setSelectionScope(scope);
+    setSelected(new Set());
+  }
 
   const index = paneId ? rows.findIndex((r) => r.item_id === paneId) : -1;
   const byId = new Map(rows.map((r) => [r.item_id, r] as const));
@@ -238,7 +244,7 @@ export function ItemsWorkspace({
               >
                 Disable {selected.size}
               </Button>
-              {/* Enable only when a selected row is disabled (or not loaded on this page) (C228) */}
+              {/* Enable only when a selected row is disabled or not loaded (another search, filter or page) */}
               {selectedMayBeDisabled ? (
                 <Button
                   variant="neutral"
@@ -276,7 +282,6 @@ export function ItemsWorkspace({
             </>
           }
           onOpenItem={open}
-          onFilterChange={clearSelection}
           onDeleted={(id) => {
             if (id === paneId) setPaneId(null);
             setSelected((s) => {

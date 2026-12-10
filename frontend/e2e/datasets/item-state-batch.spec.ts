@@ -410,7 +410,7 @@ test.describe('All matching menu and selected rows (A3-15 to A3-26)', () => {
     await expect(page.getByRole('dialog', { name: 'Create draft' })).toBeVisible();
   });
 
-  test('selected rows: Disable N…, Delete N, and the toolbar keeps its height (A3-21 to A3-23, C228)', async ({
+  test('selected rows: Disable N…, Delete N, and the search and filters stay under the selection line (A3-21 to A3-23)', async ({
     page,
     request,
   }) => {
@@ -422,10 +422,12 @@ test.describe('All matching menu and selected rows (A3-15 to A3-26)', () => {
       await selectRows(page, ['faq-001', 'faq-016']);
       const cluster = page.getByRole('region', { name: 'Selection actions' });
       await expect(cluster).toContainText('2 selected');
-      // both rows are active, so there is no Enable (C228)
+      // both rows are active, so there is no Enable
       await expect(cluster.getByRole('button')).toHaveText(['Disable 2…', 'Delete 2', 'Clear selection']);
-      // the selection takes the toolbar's place at the toolbar's own height (C228)
-      near((await size(toolbar(page))).h, h, 4);
+      // the selection is a line above the search and filters, which stay visible (owner, 2026-12-10)
+      await expect(page.getByRole('searchbox', { name: 'Search items' })).toBeVisible();
+      await expect(page.getByRole('group', { name: 'Item filters' })).toBeVisible();
+      expect((await size(toolbar(page))).h).toBeGreaterThan(h);
     }
   });
 

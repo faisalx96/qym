@@ -129,6 +129,11 @@ export interface SelectionConfig<R> {
   isIndeterminate?: (row: R) => boolean;
   /** Server-paged tables: "Select all N matching" banner after a page is selected. */
   selectAllMatching?: { total: number; onSelectAll: () => void; noun?: string };
+  /**
+   * A selection kept across searches, filters and pages: how many selected rows are not on screen. The count reads
+   * "5 selected (2 not shown)", and the "Select all N" banner compares N with the rows selected on screen.
+   */
+  notShown?: number;
 }
 
 export interface GroupByConfig<R> {
