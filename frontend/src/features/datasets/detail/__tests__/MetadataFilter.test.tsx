@@ -112,20 +112,47 @@ describe('Metadata filter popover (QA1-1 to QA1-18)', () => {
     expect(within(list).getByRole('option', { name: /tags/ })).toHaveTextContent('3 values · list');
   });
 
-  it('a scalar key stays single-choice with no Match control (QA1-13)', async () => {
+  it('a scalar key is multi-select with no Match control and always sends any', async () => {
     const user = userEvent.setup();
     const added: MetaFilter[] = [];
     setup(added);
     await open(user);
     await pickKey(user, /domain/);
     expect(screen.queryByTestId('meta-match')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('facet-selected-count')).not.toBeInTheDocument();
+    expect(screen.getByTestId('facet-selected-count')).toHaveTextContent('None selected');
     const values = screen.getByTestId('facet-values');
-    expect(values).not.toHaveAttribute('aria-multiselectable', 'true');
-    await user.click(within(values).getByRole('option', { name: /finance/ }));
+    expect(values).toHaveAttribute('aria-multiselectable', 'true');
     await user.click(within(values).getByRole('option', { name: /health/ }));
+    await user.click(within(values).getByRole('option', { name: /finance/ }));
+    expect(screen.getByTestId('facet-selected-count')).toHaveTextContent('2 selected');
+    expect(added).toEqual([]);
     await user.click(screen.getByRole('button', { name: 'Add filter' }));
+    expect(added).toEqual([{ path: 'domain', values: ['finance', 'health'], mode: 'any' }]);
+  });
+
+  it('Enter in the value list adds the filter: the chosen values, or the focused one when none is chosen', async () => {
+    const user = userEvent.setup();
+    const added: MetaFilter[] = [];
+    setup(added);
+    await open(user);
+    await pickKey(user, /domain/);
+    within(screen.getByTestId('facet-values'))
+      .getByRole('option', { name: /health/ })
+      .focus();
+    await user.keyboard('{Enter}');
     expect(added).toEqual([{ path: 'domain', values: ['health'], mode: 'any' }]);
+    await open(user);
+    await pickKey(user, /^tags/);
+    const values = screen.getByTestId('facet-values');
+    within(values)
+      .getByRole('option', { name: /billing/ })
+      .focus();
+    await user.keyboard(' ');
+    await user.keyboard('{ArrowDown}');
+    await user.keyboard(' ');
+    expect(screen.getByTestId('facet-selected-count')).toHaveTextContent('2 selected');
+    await user.keyboard('{Enter}');
+    expect(added[1]).toEqual({ path: 'tags', values: ['billing', 'refund'], mode: 'any' });
   });
 
   it('a list key is multi-select with the count, Match disabled below two values (QA1-5 to QA1-11)', async () => {
