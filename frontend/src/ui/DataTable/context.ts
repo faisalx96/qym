@@ -7,6 +7,8 @@ export interface DataTableCtx {
   /** Every column (including hidden ones). */
   columns: Column<never>[];
   selectedCount: number;
+  /** Selected rows that are not on screen (SelectionConfig.notShown); 0 when the table does not say. */
+  selectedNotShown: number;
   clearSelection: () => void;
   bulkActions: ReactNode;
   bulkOwnSummary: boolean;
