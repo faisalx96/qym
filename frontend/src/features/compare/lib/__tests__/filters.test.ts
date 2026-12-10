@@ -53,6 +53,33 @@ describe('filters JSON round trip (byte-compatible with the legacy page)', () =>
     expect(decodeFiltersParam(raw, decodeCtx)).toEqual({ ...f, domainOnly: [] });
   });
 
+  it('keeps a NOT group; an old link decodes and encodes unchanged', () => {
+    const f = emptyFilters();
+    f.rules = {
+      op: 'and',
+      children: [
+        { field: 'pass_count', oper: 'gte', value: '2' },
+        { op: 'or', not: true, children: [{ field: 'cat:domain', oper: 'in', value: ['x'] }] },
+      ],
+    };
+    const raw = encodeFiltersParam(f)!;
+    expect(raw).toContain('{"op":"or","not":true,"children":');
+    expect(decodeFiltersParam(raw, decodeCtx).rules).toEqual(f.rules);
+    // a negated root with no rules yet stays in the URL, so the builder keeps the tick
+    const root = emptyFilters();
+    root.rules = { op: 'and', not: true, children: [] };
+    expect(decodeFiltersParam(encodeFiltersParam(root), decodeCtx).rules).toEqual(root.rules);
+    const oldLink =
+      '{"rules":{"op":"or","children":[{"field":"pass_count","oper":"gte","value":"2"},' +
+      '{"op":"and","children":[{"field":"cat:domain","oper":"in","value":["x"]}]}]}}';
+    const fromOld = decodeFiltersParam(oldLink, decodeCtx);
+    expect(JSON.stringify(fromOld.rules)).not.toContain('not');
+    expect(encodeFiltersParam(fromOld)).toBe(oldLink);
+    expect(decodeFiltersParam('{"rules":{"op":"and","not":1,"children":[]}}', decodeCtx).rules).toEqual(
+      emptyFilters().rules,
+    );
+  });
+
   it('drops invalid / stale parts silently', () => {
     const raw = JSON.stringify({
       rules: { op: 'xor', children: [] },
@@ -207,6 +234,22 @@ describe('applyFilters', () => {
       ],
     };
     expect(run({}, pc)).toEqual(['i4']);
+    // NOT flips the group's result per item; an empty NOT group hides nothing
+    const not = emptyFilters();
+    not.rules = { ...r.rules, not: true };
+    expect(run({}, not)).toEqual(['i1', 'i3', 'i4']);
+    const nested = emptyFilters();
+    nested.rules = {
+      op: 'and',
+      children: [
+        { field: 'cat:complexity', oper: 'in', value: ['hard'] },
+        { op: 'or', not: true, children: [{ field: 'error', oper: 'is', value: 'false' }] },
+      ],
+    };
+    expect(run({}, nested)).toEqual(['i4']);
+    const empty = emptyFilters();
+    empty.rules = { op: 'and', not: true, children: [] };
+    expect(run({}, empty)).toEqual(['i1', 'i2', 'i3', 'i4']);
   });
 
   it('baseline delta filter keeps items that improved vs the baseline column', () => {

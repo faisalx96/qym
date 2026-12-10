@@ -62,6 +62,18 @@ describe('range filters', () => {
     expect(withRangeRule(emptyGroup(), 'tokens', 1, 2).children).toHaveLength(2);
   });
 
+  it('keeps a negated root whole and reads no range from it', () => {
+    const negated = {
+      op: 'and' as const,
+      not: true,
+      children: [{ field: 'tokens', oper: 'gte', value: '1' }],
+    };
+    const next = withRangeRule(negated, 'tokens', 5, 9);
+    expect(next.not).toBeUndefined();
+    expect(next.children[0]).toBe(negated);
+    expect(rangeOf(negated, 'tokens')).toBeNull();
+  });
+
   it('marks the part whose range is active', () => {
     const s = { min: 0, p25: 25, p75: 75, max: 100 };
     expect(selectedPart({ min: 25, max: 75 }, s)).toBe('box');

@@ -50,6 +50,8 @@ export interface FilterCondition {
 }
 export interface FilterGroup {
   op: 'and' | 'or';
+  /** NOT: the group matches the items its rules do not. Absent on an un-negated group, so old links encode as before. */
+  not?: boolean;
   children: FilterNode[];
 }
 export type FilterNode = FilterGroup | FilterCondition;
@@ -395,10 +397,13 @@ export function evalFilterNode(
 ): boolean {
   if (isFilterGroup(node)) {
     const active = node.children.filter((c) => filterRuleCount(c, defs) > 0);
+    // A group with no complete rule matches every item, negated or not (an empty NOT never hides the list).
     if (!active.length) return true;
-    return node.op === 'or'
-      ? active.some((c) => evalFilterNode(c, row, defs, outputMatcher))
-      : active.every((c) => evalFilterNode(c, row, defs, outputMatcher));
+    const hit =
+      node.op === 'or'
+        ? active.some((c) => evalFilterNode(c, row, defs, outputMatcher))
+        : active.every((c) => evalFilterNode(c, row, defs, outputMatcher));
+    return node.not ? !hit : hit;
   }
   if (!conditionComplete(node, defs)) return true;
   const f = defs.get(node.field);
@@ -665,6 +670,7 @@ export function validFilterRule(node: unknown, depth = 0): node is FilterNode {
   if (Array.isArray(n.children)) {
     return (
       (n.op === 'and' || n.op === 'or') &&
+      (n.not === undefined || typeof n.not === 'boolean') &&
       n.children.length <= 50 &&
       n.children.every((child) => validFilterRule(child, depth + 1))
     );
