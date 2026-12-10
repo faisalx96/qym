@@ -56,10 +56,13 @@
   cursor: not-allowed;
 }
 
+/* The trigger sets line-height 1; with it this box is 11px high and `overflow: hidden` cuts the descenders
+   ("50 / page" lost the bottom of p and g). 1.5 gives the text its full line; the trigger still centres it. */
 .value {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  line-height: 1.5;
 }
 
 .value[data-placeholder] {
