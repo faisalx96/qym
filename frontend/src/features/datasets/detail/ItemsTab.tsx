@@ -18,6 +18,7 @@ import {
   useDatasetItems,
   fetchMatchingItemIds,
   useDeleteItem,
+  useMetadataFacets,
   type Dataset,
   type DatasetItem,
   type DatasetVersion,
@@ -51,6 +52,7 @@ import { menuLabel } from '../lib/batchCopy';
 import { STATE_OPTIONS, stateCount, stateUrlValue, type StateFilter } from '../lib/itemState';
 import {
   addMetaFilter,
+  markScalarKeys,
   metaFiltersToParams,
   metaModesToParams,
   parseMetaFilters,
@@ -125,9 +127,20 @@ export function ItemsTab({
   const isDraft = version.status === 'draft';
   const canEdit = isDraft && !readOnly;
   const visible = dataset.items_visible;
-  const metaFilters = useMemo(
+  const parsedMeta = useMemo(
     () => parseMetaFilters(route.meta, route.metaMode),
     [route.meta, route.metaMode],
+  );
+  // The facets (shared with the Metadata popover) mark scalar keys, whose several values read without "(any)".
+  const facets = useMetadataFacets(
+    slug,
+    dataset.slug,
+    version.version,
+    parsedMeta.some((f) => f.values.length > 1),
+  );
+  const metaFilters = useMemo(
+    () => markScalarKeys(parsedMeta, facets.data?.paths),
+    [parsedMeta, facets.data],
   );
   const metaParams = useMemo(() => metaFiltersToParams(metaFilters), [metaFilters]);
   const metaModes = useMemo(() => metaModesToParams(metaFilters), [metaFilters]);

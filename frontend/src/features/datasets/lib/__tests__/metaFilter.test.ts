@@ -5,6 +5,7 @@ import {
   canAddMetaFilter,
   DEFAULT_MODE,
   isValidMetaPath,
+  markScalarKeys,
   MAX_META_FILTERS,
   MAX_META_VALUES,
   metaChipLabel,
@@ -96,6 +97,34 @@ describe('chip text (QA1-19)', () => {
     expect(metaChipLabel({ path: 'channels', values: ['chat', 'phone'], mode: 'any' })).toBe(
       'channels: chat, phone (any)',
     );
+  });
+  it('a scalar key with several values reads without the suffix, unless a hand-written URL set all', () => {
+    const facets = [{ path: 'domain', kind: 'scalar' }, { path: 'tags', kind: 'list' }, { path: 'old' }];
+    const [domain, tags, old, all] = markScalarKeys(
+      [
+        { path: 'domain', values: ['finance', 'legal'], mode: 'any' },
+        { path: 'tags', values: ['billing', 'refund'], mode: 'any' },
+        { path: 'old', values: ['a', 'b'], mode: 'any' },
+        { path: 'domain', values: ['finance', 'legal'], mode: 'all' },
+      ],
+      facets,
+    );
+    expect(metaChipLabel(domain!)).toBe('domain: finance, legal');
+    expect(metaChipLabel(tags!)).toBe('tags: billing, refund (any)');
+    expect(metaChipLabel(old!)).toBe('old: a, b');
+    expect(metaChipLabel(all!)).toBe('domain: finance, legal (all)');
+  });
+});
+
+describe('a scalar key with several values (any only)', () => {
+  it('writes meta_mode any to the URL and the batch object, and reads back as any', () => {
+    const list: MetaFilter[] = [{ path: 'domain', values: ['finance', 'legal'], mode: 'any', scalar: true }];
+    expect(metaFiltersToParams(list)).toEqual(['domain:finance', 'domain:legal']);
+    expect(metaModesToParams(list)).toEqual(['domain:any']);
+    expect(metaFiltersToObject(list)).toEqual({ domain: { values: ['finance', 'legal'], mode: 'any' } });
+    expect(parseMetaFilters(metaFiltersToParams(list), metaModesToParams(list))).toEqual([
+      { path: 'domain', values: ['finance', 'legal'], mode: 'any' },
+    ]);
   });
 });
 

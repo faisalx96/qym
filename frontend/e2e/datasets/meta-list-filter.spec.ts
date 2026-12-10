@@ -171,18 +171,23 @@ test.describe('keys and values (QA1-2 to QA1-8)', () => {
     await expect(page.getByTestId('meta-chip')).toBeFocused();
   });
 
-  test('scalar keys stay single choice (QA1-13) and combine with a list chip', async ({ page, request }) => {
+  test('scalar keys are multi-select with any and no Match control, and combine with a list chip', async ({
+    page,
+    request,
+  }) => {
     const s = await seedList(request, 'scalar');
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page, s);
     await page.getByTestId('metadata-filter').click();
     await pickKey(page, /^domain/);
     await expect(page.getByTestId('meta-match')).toHaveCount(0);
-    await expect(page.getByTestId('facet-values')).not.toHaveAttribute('aria-multiselectable', 'true');
+    await expect(page.getByTestId('facet-values')).toHaveAttribute('aria-multiselectable', 'true');
     await choose(page, /finance/);
     await choose(page, /health/);
+    await expect(page.getByTestId('facet-selected-count')).toHaveText('2 selected');
     await page.getByRole('button', { name: 'Add filter' }).click();
-    await expect(page.getByTestId('meta-chip')).toHaveText('domain: health');
+    await expect.poll(() => query(page).getAll('meta')).toEqual(['domain:finance', 'domain:health']);
+    expect(query(page).getAll('meta_mode')).toEqual(['domain:any']);
     await page.getByTestId('metadata-filter').click();
     await pickKey(page, /^tags/);
     await choose(page, /billing/);
@@ -191,7 +196,10 @@ test.describe('keys and values (QA1-2 to QA1-8)', () => {
     await expect(page.getByTestId('meta-chip')).toHaveCount(2);
     const expected = listMetadataItems(130).filter((i) => {
       const m = i.metadata as { domain: string; tags: string[] };
-      return m.domain === 'health' && (m.tags.includes('billing') || m.tags.includes('refund'));
+      return (
+        (m.domain === 'finance' || m.domain === 'health') &&
+        (m.tags.includes('billing') || m.tags.includes('refund'))
+      );
     }).length;
     await count(page, expected);
   });
