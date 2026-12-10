@@ -493,7 +493,7 @@
   --button-highlight: rgba(255, 255, 255, 0.85);
   --button-lowlight: rgba(24, 24, 40, 0.12);
   --button-text: #363646; /* 10.6:1 on --button-fill, 9.6:1 on --bg-active */
-  --role-admin: #ceaa34; /* the dark-theme gold, 7% darker as every light hue */
+  --role-admin: #bc9819; /* the dark-theme gold, darkened by the light hue rule */
 
   /* An inset card is near-white with a hairline: a grey fill under charts and figures read heavy on paper. */
   --inset-bg: #fafbfc;
@@ -535,43 +535,43 @@
   --text-muted: #5c5c70; /* 6.5:1 on --bg-surface, 5.8:1 on --bg-hover */
   --text-dim: #9a9aad; /* 2.8:1, decorative only */
 
-  /* One rule for every light hue (round 7): text paints the dark-theme hue made 7% darker in OKLCH lightness (hue and
-     chroma kept), only enough to sit on white. Contrast is 2:1 to 4.7:1, a choice for colour over WCAG AA; the labels
+  /* One rule for every light hue (round 7): text paints the dark-theme hue made 7% darker in OKLCH lightness, then
+     darker again until its contrast on white is 0.5 higher (hue and chroma kept). Contrast is 2.4:1 to 5.3:1, a choice for colour over WCAG AA; the labels
      these hues colour always have a neutral word or icon beside them. */
-  --accent-primary: #0ac09a;
-  --accent-secondary: #0998e7;
-  --accent-tertiary: #9b46e8;
-  --accent-tertiary-soft: #b074eb;
+  --accent-primary: #05ad8b;
+  --accent-secondary: #058cd6;
+  --accent-tertiary: #943de0;
+  --accent-tertiary-soft: #a468de;
 
-  --success: #0ba875;
+  --success: #069a6b;
   --success-dim: #d1fae5;
-  --warning: #df8f0a;
+  --warning: #cc8209;
   --warning-dim: #fef3c7;
-  --metric-error: #d4a208;
-  --error: #df3237;
+  --metric-error: #c09202;
+  --error: #d5262f;
   --error-dim: #fee2e2;
 
   --score-1: var(--error);
-  --score-2: #e46602;
-  --score-3: #e4b906;
-  --score-4: #30cb6f;
+  --score-2: #d45e02;
+  --score-3: #cba406;
+  --score-4: #0ab75e;
   --score-5: var(--success); /* a 90% score and a pass read as one green, as they do in dark */
 
-  --chart-1: #1bace6;
-  --chart-2: #e262a6;
-  --chart-3: #e98126;
-  --chart-4: #e6ad0b;
-  --chart-5: #737de7;
-  --chart-6: #91d20a;
-  --chart-7: #09c0d9;
+  --chart-1: #079cd3;
+  --chart-2: #d5569b;
+  --chart-3: #da730a;
+  --chart-4: #ce9a06;
+  --chart-5: #6a73dc;
+  --chart-6: #80ba08;
+  --chart-7: #08adc3;
   --chart-8: #5b636e;
 
   --border-subtle: #e2e4eb;
   --border-default: #d0d3dd;
   --border-strong: #b3b7c6;
 
-  --accent-primary-hover: #02ab89; /* a link or accent button darkens on hover, keeping the mint saturated */
-  --accent-ink: #02ab89; /* accent-button and selected-segment text: one step deeper than the mint on its wash */
+  --accent-primary-hover: #049d7e; /* a link or accent button darkens on hover, keeping the mint saturated */
+  --accent-ink: #049d7e; /* accent-button and selected-segment text: one step deeper than the mint on its wash */
   /* The primary button, a checked box and a switch: the dark-theme mint with near-black ink, as in dark. A deep teal
      fill with white text read as a muted, different green. */
   --accent-solid: var(--accent-primary-fill);

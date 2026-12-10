@@ -80,7 +80,7 @@ export async function axeSeriousViolations(page: Page, context?: string): Promis
     }));
   }, context);
   // The light palette chooses colour over WCAG AA contrast (DESIGN_LANGUAGE rule 8): its hue text is the dark hue
-  // 7% darker, 2:1 to 4.7:1 on white. So color-contrast is gated in dark only; every other rule runs in both themes.
+  // a little darker, 2.4:1 to 5.3:1 on white. So color-contrast is gated in dark only; every other rule runs in both themes.
   const light = await page.evaluate(() => document.documentElement.dataset.theme === 'light');
   return violations.filter(
     (v) => (v.impact === 'serious' || v.impact === 'critical') && !(light && v.id === 'color-contrast'),

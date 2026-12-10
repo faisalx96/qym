@@ -217,9 +217,10 @@ Enforced by `npm run test:design` (vitest), ESLint (TSX rules) and Stylelint.
    (tag, pill, chip, selected segment, tinted row) mixes the `-fill` twin,
    never the text hue: `color-mix(in srgb, var(--tone-fill, var(--tone))
    var(--tint-soft), transparent)`. Light **text** hues follow one rule: the
-   dark hue made 7% darker in OKLCH lightness, hue and chroma kept, so text
-   stays as vivid as in dark. This chooses colour over WCAG AA: light hue text
-   is 2:1 to 4.7:1 on white, so a coloured label always has a neutral word,
+   dark hue made 7% darker in OKLCH lightness, then darker again until its
+   contrast on white is 0.5 higher, hue and chroma kept, so text stays as
+   vivid as in dark. This chooses colour over WCAG AA: light hue text is
+   2.4:1 to 5.3:1 on white, so a coloured label always has a neutral word,
    number or icon that carries its meaning. A **solid accent** (primary
    button, checked box, switch, progress fill) paints `--accent-solid` (the
    dark mint) with `--accent-on-solid` near-black ink in both themes; its
