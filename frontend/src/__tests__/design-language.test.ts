@@ -14,7 +14,7 @@ const SRC = join(dirname(fileURLToPath(import.meta.url)), '..');
 const FRONTEND = join(SRC, '..');
 
 const read = (p: string) => readFileSync(p, 'utf-8');
-const rel = (p: string) => relative(SRC, p);
+const rel = (p: string) => relative(SRC, p).split('\\').join('/');
 const cssFiles = fg.sync('**/*.css', { cwd: SRC, absolute: true, ignore: ['**/node_modules/**'] });
 const tsxFiles = fg.sync('**/*.{ts,tsx}', {
   cwd: SRC,

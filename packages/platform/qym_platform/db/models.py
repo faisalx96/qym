@@ -3205,3 +3205,35 @@ class PerformanceEvent(Base):
         Index("ix_performance_events_runner_at", "runner_id", "at"),
         Index("ix_performance_events_run", "run_id", "id"),
     )
+
+
+class EvaluationSnapshot:
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"))
+    author_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    version_id: Mapped[str] = mapped_column(ForeignKey("dataset_versions.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    spec: Mapped[dict[str, Any]] = mapped_column(JSON)
+    image: Mapped[str] = mapped_column(String(512))
+
+
+class EvaluationRevision(EvaluationSnapshot, Base):
+    __tablename__ = "evaluation_revisions"
+    published: Mapped[bool] = mapped_column(Boolean)
+    __table_args__ = (Index("ix_evaluation_revisions_project", "project_id", "created_at"),)
+
+
+class EvaluationAttempt(EvaluationSnapshot, Base):
+    __tablename__ = "evaluation_attempts"
+    kind: Mapped[str] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(16), default="queued")
+    work: Mapped[dict[str, Any]] = mapped_column(JSON)
+    result: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    token_hash: Mapped[Optional[str]] = mapped_column(String(64))
+    deadline: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    run_id: Mapped[Optional[str]] = mapped_column(ForeignKey("runs.id", ondelete="SET NULL"))
+    __table_args__ = (
+        Index("ix_evaluation_attempts_project", "project_id", "created_at"),
+        Index("ix_eval_attempt_queue", "status", "created_at"),
+    )

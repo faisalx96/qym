@@ -188,6 +188,12 @@ class WorkersRuntime:
             "remote_queue_snapshotter": RemoteQueueSnapshotter(sessions),
             "data_factory": FactoryWorker(sessions),
         }
+        from qym_platform.api.evaluation_builder import runtime
+        from qym_platform.services.evaluation_worker import EvaluationWorker
+
+        self.evaluation_image = runtime()
+        if self.evaluation_image:
+            self.loops["evaluations"] = EvaluationWorker(sessions)
         self.executor = JobExecutor(
             job_engine, poll_interval=self.settings.job_poll_interval_seconds
         )
@@ -248,6 +254,7 @@ class WorkersRuntime:
             "service": self.service,
             "process_id": process_id(),
             "uptime_seconds": round(time.time() - self.started_at, 1),
+            **({"evaluation_image": self.evaluation_image} if self.evaluation_image else {}),
             "loops": {name: bool(loop.is_alive()) for name, loop in self.loops.items()},
             "maintenance_current_job": getattr(maintenance, "current_job_id", None),
             "job_executor": self.executor.status(),

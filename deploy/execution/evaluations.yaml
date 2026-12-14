@@ -1,0 +1,87 @@
+# Reference values for the infrastructure release. Bind only the workers identity.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: qym-evaluations
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: sandbox
+  namespace: qym-evaluations
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: launch-evaluation
+  namespace: qym-evaluations
+rules:
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["create", "get", "delete"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: launch-evaluation
+  namespace: qym-evaluations
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: launch-evaluation
+subjects:
+  - kind: ServiceAccount
+    name: qym-workers
+    namespace: qym
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: evaluation-ceiling
+  namespace: qym-evaluations
+spec:
+  hard:
+    pods: "4"
+    limits.cpu: "4"
+    limits.memory: 3Gi
+    requests.ephemeral-storage: 256Mi
+    count/jobs.batch: "32"
+    count/secrets: "40"
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: isolated-execution
+  namespace: qym-evaluations
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    # Use an internal, authenticated TLS gateway with a route allowlist.
+    # Never select the main platform, its database or the cluster control plane.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: qym
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: qym-execution-gateway
+      ports:
+        - {protocol: TCP, port: 8443}

@@ -8,7 +8,7 @@ import { appBase } from '@/lib/runtime';
 import { loader, type Loader } from '@/lib/once';
 import { loadBookmarkGroupPage } from '@/features/bookmarks/chunks';
 import { loadDatasetComparePage, loadDatasetDetailPage } from '@/features/datasets/chunks';
-import { loadExperimentDetailPage, loadLaunchPage } from '@/features/experiments/lazy';
+import { loadBuilderPage, loadExperimentDetailPage, loadLaunchPage } from '@/features/experiments/lazy';
 import { loadFactoryDetailPage } from '@/features/factory/chunks';
 import { connectionAllowsPrefetch, loadRunDetailPage } from './prefetch';
 
@@ -83,6 +83,7 @@ export function chunksForPath(pathname: string): Loader<unknown>[] {
   if (sub) {
     if (area === 'bookmarks') out.push(loadBookmarkGroupPage);
     else if (area === 'factory') out.push(loadFactoryDetailPage);
+    else if (area === 'experiments' && sub === 'evaluations') out.push(loadBuilderPage);
     else if (area === 'experiments' && sub === 'new') out.push(loadLaunchPage);
     else if (area === 'experiments' && sub !== 'queue') out.push(loadExperimentDetailPage);
     else if (area === 'datasets')

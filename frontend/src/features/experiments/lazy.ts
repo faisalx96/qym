@@ -4,5 +4,6 @@
  */
 import { loader } from '@/lib/once';
 
+export const loadBuilderPage = loader(() => import('./builder/BuilderPage'));
 export const loadLaunchPage = loader(() => import('./launch/LaunchPage'));
 export const loadExperimentDetailPage = loader(() => import('./detail/ExperimentDetailPage'));

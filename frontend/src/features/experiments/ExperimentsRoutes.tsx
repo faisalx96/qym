@@ -6,12 +6,13 @@
 import { Navigate, useLocation, useParams } from 'react-router-dom';
 import { useProjectContext } from '@/features/shell';
 import { lazyPage } from '@/app/lazyPage';
-import { loadExperimentDetailPage, loadLaunchPage } from './lazy';
+import { loadBuilderPage, loadExperimentDetailPage, loadLaunchPage } from './lazy';
 import { environmentPath, environmentsPath, experimentPath, launchPath } from './paths';
 import { ExperimentsPage } from './list/ExperimentsPage';
 
 // C081: the launch form (115 KB gzip) and the detail page load only when opened.
 // The chunk loads behind the page's own frame (the URL's route skeleton), and a loaded chunk renders at once.
+const BuilderPage = lazyPage(loadBuilderPage, 'BuilderPage');
 const LaunchPage = lazyPage(loadLaunchPage, 'LaunchPage');
 const ExperimentDetailPage = lazyPage(loadExperimentDetailPage, 'ExperimentDetailPage');
 
@@ -35,6 +36,7 @@ export function ExperimentsIndexRoute() {
 
 export function ExperimentsSplatRoute() {
   const segment = (useParams()['*'] ?? '').split('/')[0];
+  if (segment === 'evaluations') return <BuilderPage />;
   if (segment === 'new') return <LaunchPage />;
   if (!segment) return <ExperimentsPage />;
   return <ExperimentDetailPage experimentId={decodeURIComponent(segment)} />;

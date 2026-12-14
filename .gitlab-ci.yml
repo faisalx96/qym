@@ -48,6 +48,19 @@ package:
       - eval
   script:
     - source /internet.sh
+    # Runner and UI travel together when the builder is enabled for this release.
+    - |
+      if [ "$QYM_BUILD_EVALUATIONS" = "1" ]; then
+        : "${QYM_EXECUTION_BASE:?Set the internal Python 3.12 image}"
+        : "${CUSTOM_PIP_INDEX_URL:?Set the internal Nexus index}"
+        RUNNER="$REGISTRY/$HARBOR_PROJECT/$PROJECT_NAME-evaluation:$ENV-$CI_COMMIT_SHORT_SHA"
+        podman build --secret id=nexus,env=CUSTOM_PIP_INDEX_URL \
+          --build-arg BASE_IMAGE="$QYM_EXECUTION_BASE" \
+          -t "$RUNNER" -f docker/evaluation/Dockerfile docker/evaluation
+        podman push --digestfile evaluation.digest --creds "$HARBOR_USERNAME":"$HARBOR_PASSWORD" "$RUNNER"
+        echo "QYM_EVALUATION_IMAGE=${RUNNER%:*}@$(cat evaluation.digest)"
+        CUSTOM_FRONTEND_IMAGE=""
+      fi
     # The UI assets image. CUSTOM_FRONTEND_IMAGE (CI/CD variable) names a
     # prebuilt image to reuse; when it is empty the image is built from
     # docker/Dockerfile.frontend, pushed, and used for this build.

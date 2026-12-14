@@ -232,6 +232,8 @@ def _call(client, method, path, kwargs, headers):
 _FILE = {"files": {"file": ("notes.md", b"text", "text/markdown")}}
 
 REFUSED = [
+    ("POST", "/v1/projects/{project_id}/evaluations", "/v1/projects/pa/evaluations",
+     {"json": {"action": "save","spec":{"name":"x","version_id":"v","task":"","score":"","metrics":[],"variables":{}}}}, MEMBER),
     # Live worker controls are read-only on archived projects.
     ("PUT", "/api/projects/{project_slug}/live/worker/state", "/api/projects/pa/live/worker/state", {"json": {"state": "paused"}}, MEMBER),
     ("PUT", "/api/projects/{project_slug}/live/worker/key", "/api/projects/pa/live/worker/key", {"json": {"api_key_id": None}}, MEMBER),
@@ -771,6 +773,9 @@ KEY_ONLY = [
 
 # Allowed on purpose, with the reason.
 ALLOWED = {
+    ("POST", "/v1/projects/{project_id}/evaluations/check"): "Read-only syntax analysis",
+    ("POST", "/v1/projects/{project_id}/evaluations/attempts/{key}/cancel"): "Stop an existing attempt",
+    ("POST", "/internal/evaluations/{key}/exchange"): "Job lease only, rechecks project writability on every exchange",
     # An administrator's permanent delete of Deleted runs ignores the archive pause on purpose: with retention Off it is
     # the one way to empty a project's Deleted runs before the project is deleted (C118, X1).
     ("POST", "/api/runs/purge"): "deleted runs: admin permanent delete (ignores the archive pause by design)",
