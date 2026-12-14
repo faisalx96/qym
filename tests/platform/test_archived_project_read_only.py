@@ -64,6 +64,7 @@ from qym_platform.db.models import (
     UserRole,
 )
 from qym_platform.deps import get_db
+from qym_platform.investigations.store import jobs as investigations
 from qym_platform.permissions import (
     ARCHIVED_PROJECT_DETAIL,
     PROJECT_STATE_HEADER,
@@ -103,6 +104,7 @@ def session_factory(monkeypatch):
     monkeypatch.setenv("QYM_AUTH_MODE", "proxy_headers")
     monkeypatch.setenv("QYM_AUTH_LOCAL_ENABLED", "false")
     monkeypatch.setenv("QYM_MAINTENANCE_MODE", "false")
+    monkeypatch.setenv("QYM_RCA_PROJECT", "pa")
     clear_api_key_cache()
     engine = create_engine(
         "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
@@ -189,6 +191,13 @@ def session_factory(monkeypatch):
                     human_root_cause="format",
                 ),
             ]
+        )
+        db.execute(
+            investigations.insert().values(
+                id="job1", run_id="r1", project="pa", owner="mgr", scope="i1",
+                status="Queued", created=1, heartbeat=1, attempt=0,
+                params={}, inputs=[], progress={},
+            )
         )
         db.commit()
     try:
@@ -305,6 +314,8 @@ REFUSED = [
     ("DELETE", "/api/runs/{run_id}/passes/{pass_number}", "/api/runs/r1/passes/1", None, MGR),
     ("DELETE", "/api/runs/{run_id}/passes", "/api/runs/r1/passes", {"json": {"pass_numbers": [1]}}, MGR),
     # Analysis and diagnosis writes addressed by run id.
+    ("POST", "/api/investigations", "/api/investigations", {"json": {"run_id": "r1", "metric": "m"}}, MGR),
+    ("POST", "/api/investigations/{jid}/cancel", "/api/investigations/job1/cancel", {}, MGR),
     ("POST", "/api/runs/{run_id:path}/aggregate-analysis", "/api/runs/r1/aggregate-analysis", {"json": {}}, MGR),
     ("POST", "/api/runs/{run_id:path}/analysis-jobs", "/api/runs/r1/analysis-jobs", {"json": {}}, MGR),
     ("POST", "/api/runs/{run_id:path}/analyze", "/api/runs/r1/analyze", {"json": {}}, MGR),
