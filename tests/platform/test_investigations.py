@@ -226,3 +226,26 @@ def test_worker_commits_native_issues_and_protects_existing(
         assert len(candidates) == 1 and candidates[0].pass_number == 1
     else:
         assert key not in scores[0].meta and not candidates
+
+
+def test_retry_attribution_requires_retry_or_error_on_each_affected_pass(
+    monkeypatch, tmp_path
+):
+    monkeypatch.setenv("RCA_PROFILE", str(tmp_path))
+    from tools.rca_worker.workflow import check_recovery_evidence
+
+    issue = dict(
+        sub_category="Error propagation / retry policy",
+        affected_passes=[1, 2],
+        evidence=["P1", "P2"],
+    )
+    case = dict(passes=[dict(n=1, attempts=[{}, {}]), dict(n=2, attempts=[{}])])
+    obs = dict(name="generation", level="DEFAULT")
+    traces = {"P2": {"observations": [obs]}}
+    with pytest.raises(Failure, match="pass 2"):
+        check_recovery_evidence(issue, case, traces)
+    obs["level"] = "ERROR"
+    check_recovery_evidence(issue, case, traces)
+    obs["level"] = "DEFAULT"
+    issue["sub_category"] = "Reasoning / rule-following"
+    check_recovery_evidence(issue, case, traces)

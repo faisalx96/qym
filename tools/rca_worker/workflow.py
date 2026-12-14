@@ -193,6 +193,43 @@ Every field is a string except issues, domain, affected_passes and evidence. Fol
 Replace the placeholder numbers and IDs. Cover all and only failing passes. Use empty evidence for an indeterminate case if necessary. Do not execute report tools."""
 
 
+def check_recovery_evidence(issue, case, traces):
+    """Only diagnose error handling on a pass with a recorded error or retry."""
+    if issue["sub_category"] not in (
+        "Error propagation / retry policy",
+        "Error recovery",
+    ):
+        return
+    by_number = {p["n"]: p for p in case["passes"]}
+    for n in issue["affected_passes"]:
+        attempts = by_number[n]["attempts"]
+        if len(attempts) > 1 or any(a.get("error") for a in attempts):
+            continue
+        observations = [
+            obs
+            for key in issue.get("evidence", [])
+            if key in ("P" + str(n), "N" + str(n))
+            for obs in traces[key].get("observations", [])
+        ]
+        if any(
+            str(obs.get("level") or obs.get("status_code") or "").upper()
+            in ("ERROR", "STATUS_CODE_ERROR", "2")
+            or obs.get("error")
+            or re.search(
+                r"\b(retry|retrying|fallback|exception)\b",
+                str(obs.get("name", "")),
+                re.I,
+            )
+            for obs in observations
+        ):
+            continue
+        raise Failure(
+            f"No recorded error or retry on pass {n}. An incorrect answer alone is not a retry failure. "
+            "Check the generator input, the original generation and the executed result. If the generated answer itself "
+            "violates an explicit rule present in its input, consider Model behavior / Reasoning / rule-following."
+        )
+
+
 def validate(c, raw, traces, evidence):
     iid = c["item_id"]
     issues = raw.get("issues")
@@ -254,6 +291,7 @@ def validate(c, raw, traces, evidence):
                 raise Failure(
                     "Run qym_probe and cite its Q handle or return Indeterminate"
                 )
+            check_recovery_evidence(i, c, traces)
             facts = handoffs(traces)
             for n in passes:
                 if n not in facts:
@@ -426,7 +464,7 @@ def investigate(c, notify, stop, feedback="", prepared=None):
     transfers = handoffs(traces)
     failed_flags = {transfers[n]["received"] for n in c["failed"] if n in transfers}
     if set(c["failed"]).issubset(transfers) and failed_flags == {True}:
-        task += "\nVERIFIED: the complete retrieved rule appears verbatim in the generation INPUT for the failing passes. Context assembly loss is contradicted. If the emitted SQL breaks that rule, use Model behavior / Reasoning / rule-following and quote the rule."
+        task += '\nVERIFIED: the complete retrieved rule appears verbatim in the generation INPUT for the failing passes. Context assembly loss is contradicted. If the emitted SQL breaks that rule, set category to "Model behavior" and sub_category to "Reasoning / rule-following" and quote the rule.'
     elif set(c["failed"]).issubset(transfers) and failed_flags == {False}:
         task += "\nVERIFIED: retrieval SUCCEEDED. The retrieved rule disappeared from the recorded generation INPUT. Examine the input assembly boundary, not a retrieval failure. Cite the observed rule and empty input field. Do not speculate about the code."
 
