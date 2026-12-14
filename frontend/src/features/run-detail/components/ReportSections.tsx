@@ -1,3 +1,4 @@
+import { AnalysisAction, RunAnalysis } from './investigation/Investigate';
 /** The analysis sections of the run report, stacked at full width (legacy order), plus the nav entries that point at them. */
 import { lazy, memo, Suspense, useMemo } from 'react';
 import {
@@ -131,14 +132,19 @@ function RootCauseEmpty() {
         No analysis yet.
       </Text>
       {readOnly ? null : (
-        <LinkButton
-          size="sm"
-          variant="meta"
-          to={analyzerHref(basePath, model.viewPass, api.selectedMetric)}
-          icon={<AnalysisSpark filled={false} />}
-        >
-          Analyze failures
-        </LinkButton>
+        <AnalysisAction
+          metric={api.selectedMetric || undefined}
+          fallback={
+            <LinkButton
+              size="sm"
+              variant="meta"
+              to={analyzerHref(basePath, model.viewPass, api.selectedMetric)}
+              icon={<AnalysisSpark filled={false} />}
+            >
+              Analyze failures
+            </LinkButton>
+          }
+        />
       )}
     </Stack>
   );
@@ -216,6 +222,7 @@ export const ReportSections = memo(function ReportSections({ filterNote }: { fil
   const received = rowsPending ? (payload.snapshot.rows_total ?? null) : model.rows.length;
   return (
     <>
+      <RunAnalysis />
       <ReportSection
         id={sectionDomId('overview')}
         title="Scores"

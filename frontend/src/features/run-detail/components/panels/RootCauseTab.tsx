@@ -1,3 +1,4 @@
+import { AnalysisAction } from '../investigation/Investigate';
 /** Root cause categories across items, aggregate and auto-analyze actions (brief 04 §3h); the cards are `RootCauseCards`. */
 import { useMemo, useState } from 'react';
 import { useAggregateAnalysis } from '@/api/runs';
@@ -51,14 +52,19 @@ export function RootCauseTab() {
           </Button>
         )}
         {readOnly ? null : (
-          <LinkButton
-            size="sm"
-            variant="meta"
-            to={analyzerHref(basePath, model.viewPass, metric === 'all' ? api.selectedMetric : metric)}
-            icon={<AnalysisSpark filled={false} />}
-          >
-            Auto-Analyze
-          </LinkButton>
+          <AnalysisAction
+            metric={(metric === 'all' ? api.selectedMetric : metric) || undefined}
+            fallback={
+              <LinkButton
+                size="sm"
+                variant="meta"
+                to={analyzerHref(basePath, model.viewPass, metric === 'all' ? api.selectedMetric : metric)}
+                icon={<AnalysisSpark filled={false} />}
+              >
+                Auto-Analyze
+              </LinkButton>
+            }
+          />
         )}
       </div>
       {statusText ? <p className={styles.note}>Aggregation: {statusText}</p> : null}

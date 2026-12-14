@@ -18,7 +18,7 @@ import { singleKeyShortcutsEnabled } from '@/features/runs-list/useRunsKeyboard'
 import { useDelayedPending } from '@/lib/pending';
 import { readLocal, writeLocal } from '@/lib/storage';
 import { textDirAttrs, type TextMode } from '@/lib/text';
-import { ErrorState, Icon, Kbd, Skeleton, StateTag, type StateTagTone } from '@/ui';
+import { Button, ErrorState, Icon, Kbd, Skeleton, StateTag, type StateTagTone } from '@/ui';
 import { useShellScroller } from '../../../hooks/useScrollMargin';
 import { defaultPageSize } from '../../../lib/itemsPaging';
 import { itemVerdict, type ItemVerdict } from '../../../lib/itemVerdict';
@@ -30,6 +30,7 @@ import { PAGE_SIZES } from '../ItemsTable';
 import { useItemsUi } from '../ItemsUi';
 import { Act, CopyAct } from './actions';
 import { Block, PaneSection, type BlockTone } from './blocks';
+import { useInvestigation } from '../../investigation/useInvestigation';
 import { OPEN_PASSES, defaultOpenPasses, passesOffered, promptLine, useItem, type ItemData } from './model';
 import { ResizeHandle, WidthAct } from './resize';
 import { PaneTextMode } from './values';
@@ -642,6 +643,7 @@ function PaneItem({
   const { api, payload } = useRunPage();
   const row = useShownRow(live, payload.snapshot.detail_mode === 'lazy', ui.details.ensure);
   const item = useItem(row);
+  const analysis = useInvestigation(row.item_id);
 
   // one item is open at a time: `toggleExpanded` replaces the open item (ItemsSection)
   const { toggleExpanded, details, requestScroll } = ui;
@@ -755,6 +757,23 @@ function PaneItem({
       }
       actions={
         <>
+          {analysis.enabled &&
+            item.loaded &&
+            (!item.model.viewPass ||
+              analysis.state?.failed[analysis.target]?.includes(item.model.viewPass)) && (
+              <Button
+                size="sm"
+                variant="meta"
+                aria-label="Go to root causes"
+                onPress={() => {
+                  const panel = document.getElementById('item-root-causes');
+                  panel?.focus({ preventScroll: true });
+                  panel?.scrollIntoView({ block: 'start' });
+                }}
+              >
+                Root causes
+              </Button>
+            )}
           <Act
             label="Open trace"
             icon="trace"

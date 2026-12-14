@@ -1,0 +1,7 @@
+ARG PLATFORM_IMAGE=qym-platform:rca-0109
+FROM ${PLATFORM_IMAGE}
+COPY profile/ /opt/rca-profile/
+COPY worker/ /app/tools/rca_worker/
+ENV RCA_PROFILE=/opt/rca-profile QYM_SERVICE=main PYTHONPATH=/app RCA_TRANSPORT=kubernetes
+USER 10001:10001
+ENTRYPOINT ["python","-u","-m","tools.rca_worker.worker"]

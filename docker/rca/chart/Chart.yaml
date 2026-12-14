@@ -1,0 +1,6 @@
+apiVersion: v2
+name: qym-rca
+description: Qym investigation worker and isolated agent jobs
+type: application
+version: 0.1.0
+appVersion: "rca-0109"

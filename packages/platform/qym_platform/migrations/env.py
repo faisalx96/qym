@@ -11,6 +11,7 @@ from alembic import context
 from sqlalchemy import engine_from_config, pool
 
 from qym_platform.db.base import Base
+from qym_platform.investigations import store  # noqa: F401
 from qym_platform.db import models  # noqa: F401  (import models for metadata)
 from qym_platform.db.migration_lock import migration_guard
 from qym_platform.log import apply_platform_format, get_logger

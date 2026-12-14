@@ -91,7 +91,7 @@ export function RootCauseCards({
     <>
       {categories.length === 0 ? (
         <p className={styles.note}>
-          No root causes recorded yet. Run Auto-Analyze, or add issues from an item’s failing metric.
+          No root causes recorded yet. Analyze failures or add an issue to a failing metric.
         </p>
       ) : null}
       <div className={styles.cards}>

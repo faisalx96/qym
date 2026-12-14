@@ -7,6 +7,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/ui';
+import { api } from '@/lib/http';
 import { effectiveThresholds, type FilterContext } from '../../../../lib/filterRules';
 import { buildRunModel } from '../../../../lib/runModel';
 import type { Row, RunPayload } from '../../../../types';
@@ -167,6 +168,30 @@ describe('ItemPane', () => {
     expect(partsOf(outRow, ['expected', 'output'])).toEqual(['output', 'output', 'output']);
     expect(partsOf(pane, ['expected', 'output'])[0]).toBe('expected');
     expect(within(outRow).getByRole('button', { name: 'Output' })).toBeTruthy();
+  });
+
+  it('shares the native issue editor with the item analysis action when enabled', async () => {
+    const read = vi.spyOn(api, 'get').mockResolvedValue({
+      enabled: true,
+      metrics: ['resolution'],
+      failed: { resolution: [1] },
+      samples: 1,
+      parallel: 2,
+      job: null,
+    });
+    try {
+      const { pane } = show([row(0)]);
+      await within(pane).findByRole('button', { name: 'Analyze item' });
+      const sections = pane.querySelectorAll<HTMLElement>('[data-part="root-cause"]');
+      expect(sections).toHaveLength(1);
+      const editor = within(sections[0]!);
+      expect(editor.getByRole('button', { name: 'Add issue' })).toBeTruthy();
+      expect(editor.getByRole('button', { name: 'Analyze item' })).toBeTruthy();
+      fireEvent.click(editor.getByRole('button', { name: 'Add a question' }));
+      expect(editor.getByRole('textbox', { name: 'Question for the analyst' })).toBeTruthy();
+    } finally {
+      read.mockRestore();
+    }
   });
 
   it('heads the root causes as Metrics and Execution: the section title opens them, with no line before it', () => {

@@ -1,0 +1,75 @@
+"""Compile only the reviewed standard profile from the supplied, version-pinned archive."""
+
+import ast
+import hashlib
+import json
+import sys
+from pathlib import Path
+from zipfile import ZipFile
+
+# Keep private prompts and examples out of both Qym and the agent base image.
+SOURCES = {
+    "validate_output": (
+        "b13372e90d3bd110b8851742fd25ca6c59199dfd2866fab344f0454340a88898",
+        "VOCAB CURRENT_TAXONOMY REQUIRED_ISSUE_FIELDS REQUIRED_Q_FIELDS SUMMARY_MAX_WORDS IMPERATIVE_LEADS slim_domains validate_finding_impact validate_themes",
+    ),
+    "validate_item": (
+        "79d4b5014b0474fa171c78cb4c23f1465411cf10772e7ba016aa17a6c2949863",
+        "validate_entry",
+    ),
+    "judge_view": (
+        "18deb8e1969083a3b068bdeea9cb41eea26c25bfe7190e95f051a52bd9174d8d",
+        "TOL rel_diff fmt_pct _nums_and_strs _match_values simulate",
+    ),
+    "render_rca": (
+        "36f332424470034687152ee62c24535310b694eaa4c28152fe8fb97e47d0cebf",
+        "is_regression item_meta_bits impact_str category_counts flatten_meta render_xlsx",
+    ),
+}
+
+
+def build(source, out):
+    out.mkdir(exist_ok=True, parents=True)
+    with ZipFile(source) as z:
+
+        def read(name):
+            entries = [n for n in z.namelist() if n.partition("/")[2] == name]
+            if len(entries) != 1 or z.getinfo(entries[0]).file_size > 800000:
+                raise ValueError(name)
+            return z.read(entries[0])
+
+        code = ["import sys, json, re\nfrom collections import Counter\n"]
+        for script, (digest, allow) in SOURCES.items():
+            raw = read("scripts/" + script + ".py")
+            if hashlib.sha256(raw).hexdigest() != digest:
+                raise ValueError("Unreviewed kit revision " + script)
+            for n in ast.parse(raw).body:
+                name = (
+                    n.name
+                    if isinstance(n, ast.FunctionDef)
+                    else (
+                        getattr(n.targets[0], "id", None)
+                        if isinstance(n, ast.Assign)
+                        else None
+                    )
+                )
+                if name in allow.split():
+                    code.append(ast.unparse(n))
+        code.append("TAXONOMY_VOCABS={2:VOCAB}")
+        (out / "standard.py").write_text("\n\n".join(code), encoding="utf8")
+        for name in [
+            "AGENTS.md",
+            "prompts/method_standard.md",
+            "prompts/worker.md",
+            "prompts/review.md",
+            "references/case_verification_ds_657.md",
+            "references/issues_classified_prepared.csv",
+        ]:
+            (out / Path(name).name).write_bytes(read(name))
+        (out / "version").write_text(
+            hashlib.sha256(Path(source).read_bytes()).hexdigest()
+        )
+
+
+if __name__ == "__main__":
+    build(Path(sys.argv[1]), Path(sys.argv[2]))

@@ -1,0 +1,35 @@
+# Replace all example addresses, the project ID, model ID and view names in GitLab.
+workerImage: harbor.example.invalid/evaluation/qym-rca-worker:rca-0109
+agentImage: harbor.example.invalid/evaluation/qym-rca-agent:rca-0109
+imagePullSecret: harbor-pull
+existingSecret: qym-rca
+projectId: REPLACE_QYM_PROJECT_ID
+model: REPLACE_INTERNAL_GLM_MODEL_ID
+baseURL: https://glm.example.invalid/v1
+# Name of a ConfigMap containing the PEM bundle in ca.crt, or "" for system trust.
+caConfigMap: ""
+# Empty uses the Qym namespace. See README for the implications of Job creation rights.
+jobNamespace: ""
+parallel: 2
+maxSeconds: 300
+contextTokens: 65536
+outputTokens: 4096
+reviewGroup: 3
+retentionDays: 14
+enableCode: false
+requireProductTrace: true
+requireProbe: true
+langfuse:
+  host: https://langfuse.example.invalid
+  linkHost: https://langfuse.example.invalid
+  projectId: REPLACE_LANGFUSE_PROJECT_ID
+dataiku:
+  host: https://dataiku.example.invalid
+  database: dataiku
+  allowedViews: "approved.orders_view,approved.status_view"
+# The following three overrides are useful only when your product records a single rule
+# and a list of complete definitions on the generation input.
+# extraEnv:
+#   - {name: RCA_RETRIEVAL_STAGE, value: "retrieve-definition"}
+#   - {name: RCA_GENERATION_STAGE, value: "generate-response"}
+#   - {name: RCA_RULES_FIELD, value: "definitions"}

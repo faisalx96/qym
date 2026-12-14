@@ -1,0 +1,156 @@
+{{- $name := printf "%s-rca" .Release.Name | trunc 53 | trimSuffix "-" -}}
+{{- $ns := default .Release.Namespace .Values.jobNamespace -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+rules:
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["create", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {qym-rca-worker: {{ $name }}}
+  template:
+    metadata:
+      labels: {qym-rca-worker: {{ $name }}}
+    spec:
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: true
+      terminationGracePeriodSeconds: 35
+      {{- if .Values.imagePullSecret }}
+      imagePullSecrets: [{name: {{ .Values.imagePullSecret | quote }}}]
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: worker
+          image: {{ .Values.workerImage | quote }}
+          imagePullPolicy: IfNotPresent
+          ports: [{name: callback, containerPort: 9443}]
+          readinessProbe:
+            exec: {command: ["python","-m","tools.rca_worker.preflight","ready"]}
+            timeoutSeconds: 10
+            periodSeconds: 20
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+{{ toYaml .Values.resources | indent 12 }}
+          envFrom:
+            - secretRef: {name: {{ .Values.existingSecret }}}
+          env:
+            - name: RCA_POD_IP
+              valueFrom:
+                fieldRef: {fieldPath: status.podIP}
+            - {name: QYM_RCA_PROJECT, value: {{ required "projectId must be the Qym project ID" .Values.projectId | quote }}}
+            - {name: RCA_TRANSPORT, value: "kubernetes"}
+            - {name: RCA_AGENT_IMAGE, value: {{ .Values.agentImage | quote }}}
+            - {name: RCA_JOB_NAMESPACE, value: {{ $ns | quote }}}
+            - {name: RCA_INSTANCE, value: {{ $name | quote }}}
+            - {name: RCA_PULL_SECRET, value: {{ .Values.imagePullSecret | quote }}}
+            - {name: RCA_MODEL, value: {{ required "Provide model" .Values.model | quote }}}
+            - {name: RCA_BASE_URL, value: {{ required "Provide baseURL including /v1" .Values.baseURL | quote }}}
+            - {name: QYM_RCA_PARALLEL, value: {{ .Values.parallel | quote }}}
+            - {name: RCA_TIMEOUT, value: {{ .Values.maxSeconds | quote }}}
+            - {name: RCA_CONTEXT, value: {{ .Values.contextTokens | quote }}}
+            - {name: RCA_OUTPUT, value: {{ .Values.outputTokens | quote }}}
+            - {name: RCA_REVIEW_GROUP, value: {{ .Values.reviewGroup | quote }}}
+            - {name: RCA_RETAIN_DAYS, value: {{ .Values.retentionDays | quote }}}
+            - {name: RCA_ALLOW_HTTP, value: {{ ternary "1" "0" .Values.allowHTTP | quote }}}
+            - {name: RCA_ENABLE_CODE, value: {{ ternary "1" "0" .Values.enableCode | quote }}}
+            - {name: RCA_REQUIRE_PRODUCT, value: {{ ternary "1" "0" .Values.requireProductTrace | quote }}}
+            - {name: RCA_REQUIRE_PROBE, value: {{ ternary "1" "0" .Values.requireProbe | quote }}}
+            - {name: LANGFUSE_HOST, value: {{ .Values.langfuse.host | quote }}}
+            - {name: LANGFUSE_LINK_HOST, value: {{ .Values.langfuse.linkHost | quote }}}
+            - {name: LANGFUSE_PROJECT_ID, value: {{ .Values.langfuse.projectId | quote }}}
+            - {name: DATAIKU_HOST, value: {{ .Values.dataiku.host | quote }}}
+            - {name: DATAIKU_DATABASE, value: {{ .Values.dataiku.database | quote }}}
+            - {name: RCA_VIEWS, value: {{ .Values.dataiku.allowedViews | quote }}}
+            {{- if .Values.caConfigMap }}
+            - {name: RCA_CA_FILE, value: "/etc/qym-ca/ca.crt"}
+            {{- end }}
+            {{- with .Values.extraEnv }}
+{{ toYaml . | indent 12 }}
+            {{- end }}
+          volumeMounts:
+            - {name: scratch, mountPath: /tmp}
+            {{- if .Values.caConfigMap }}
+            - {name: ca, mountPath: /etc/qym-ca, readOnly: true}
+            {{- end }}
+      volumes:
+        - name: scratch
+          emptyDir: {sizeLimit: 3Gi}
+        {{- if .Values.caConfigMap }}
+        - name: ca
+          configMap: {name: {{ .Values.caConfigMap }}}
+        {{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}-agent
+  namespace: {{ $ns }}
+spec:
+  podSelector:
+    matchLabels: {qym-rca: {{ $name }}}
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: {{ .Release.Namespace }}}
+          podSelector:
+            matchLabels: {qym-rca-worker: {{ $name }}}
+      ports: [{port: 9443, protocol: TCP}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}-worker
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels: {qym-rca-worker: {{ $name }}}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: {{ $ns }}}
+          podSelector:
+            matchLabels: {qym-rca: {{ $name }}}
+      ports: [{port: 9443, protocol: TCP}]
