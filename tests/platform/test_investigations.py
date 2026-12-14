@@ -249,3 +249,27 @@ def test_retry_attribution_requires_retry_or_error_on_each_affected_pass(
     obs["level"] = "DEFAULT"
     issue["sub_category"] = "Reasoning / rule-following"
     check_recovery_evidence(issue, case, traces)
+
+
+def test_worker_rechecks_viewer_demotion_on_owned_run(db_session, analysis_run):
+    from fastapi import HTTPException
+    from qym_platform.auth import Principal
+    from qym_platform.db.models import ProjectMembership, ProjectRole
+    from qym_platform.investigations.store import jobs
+    from sqlalchemy import select
+
+    api, req, original, _, _ = analysis_run
+    actor = Principal(user=original.user, auth_type="proxy_headers")
+    run = db_session.get(api.Run, req.run_id)
+    membership = ProjectMembership(
+        user_id=actor.user.id, project_id=run.project_id, role=ProjectRole.MEMBER
+    )
+    db_session.add(membership)
+    db_session.commit()
+    api.start(req, db_session, actor)
+    job = db_session.execute(select(jobs)).mappings().one()
+    membership.role = ProjectRole.VIEWER
+    db_session.commit()
+    with pytest.raises(HTTPException) as error:
+        api.access(db_session, api.requester(db_session, job), run.id, True)
+    assert error.value.status_code == 403

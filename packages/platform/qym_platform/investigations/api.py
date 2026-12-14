@@ -9,7 +9,9 @@ from collections import defaultdict
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 from qym_platform.api import runs
-from qym_platform.auth import Principal, require_ui_principal
+from qym_platform.api.analysis import _can_operate_analyzer
+from qym_platform.permissions import is_project_viewer, VIEWER_DETAIL
+from qym_platform.auth import PRINCIPAL_INFO_KEY, Principal, require_ui_principal
 from qym_platform.db.models import (
     Project,
     ReviewCorrection,
@@ -51,9 +53,11 @@ def access(db, p, run_id, write=False):
         not project()
         or run.project_id != project()
         or not runs.can_view_run_items(db, p, run)
-        or not runs.can_modify_run(db, p, run)
+        or not _can_operate_analyzer(db, p, run)
     ):
         raise HTTPException(403, "Investigations unavailable for this project or user")
+    if is_project_viewer(db, p, run.project_id):
+        raise HTTPException(403, VIEWER_DETAIL)
     if write:
         runs.require_project_writable(db, run.project_id)
         if run.status in (
@@ -412,6 +416,13 @@ def cancel(
     db: Session = Depends(get_db),
     p: Principal = Depends(require_ui_principal),
 ):
+    # Apply the same role check as admission. Keep each job private to its requester.
+    run_id = db.scalar(
+        select(jobs.c.run_id).where(jobs.c.id == jid, jobs.c.project == project())
+    )
+    if not run_id:
+        raise HTTPException(404, "Investigation not found")
+    access(db, p, run_id, True)
     get(db, p, jid, True)
     db.execute(
         update(jobs)
@@ -459,6 +470,7 @@ def requester(db, job):
     principal = Principal(user=user, auth_type=params["auth_type"])
     if owner(principal) != job["owner"]:
         raise HTTPException(403, "The requester changed")
+    db.info[PRINCIPAL_INFO_KEY] = principal
     return principal
 
 

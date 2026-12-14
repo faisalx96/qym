@@ -1,6 +1,6 @@
 # Qym root cause analysis for Harbor and Argo CD
 
-This is an opt-in release for **one Qym project per installation**. It replaces the run analyzer entry points for that project with item and batch analysis. Other projects retain their existing analyzer. The existing review workflow, manual editor and run report remain authoritative.
+This is an opt-in release for **one Qym project per installation**. It replaces the run analyzer entry points for that project with item and batch analysis. Other projects retain their existing analyzer. The existing review workflow, manual editor and run report remain authoritative. Starting analysis uses Qym's existing run owner or project manager permission. Viewers cannot run it. Only the requester can open a private investigation or cancel it.
 
 ## What to deploy
 
