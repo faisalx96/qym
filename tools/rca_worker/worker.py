@@ -9,17 +9,26 @@ import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from pathlib import Path
 
 from qym_platform.db.models import Project, Run
 from qym_platform.db.session import SessionLocal
-from qym_platform.investigations.api import finish, requester, access
-from qym_platform.investigations.store import ACTIVE, jobs, limit, project
+from qym_platform.investigations.api import access, finish, requester
+from qym_platform.investigations.store import (
+    ACTIVE,
+    AgentSettings,
+    jobs,
+    limit,
+    project,
+)
 from qym_platform.services.repeat_passes import pass_revision
 from sqlalchemy import delete, or_, select, update
 
-from .broker import origin, read_traces
-from .workflow import PROFILE, Failure, investigate, kit, report, review
+from . import checks
+from .broker import read_traces
+from .scope import bound, resolve, setting
+from .workflow import PROFILE, Failure, investigate, report, review
 
 log = logging.getLogger("rca")
 
@@ -29,7 +38,11 @@ def claim(single):
     with SessionLocal.begin() as db:
         scope = jobs.c.scope != "" if single else jobs.c.scope == ""
         condition = (
-            (jobs.c.project == project())
+            (
+                (jobs.c.project == project())
+                if project()
+                else jobs.c.project.is_not(None)
+            )
             & scope
             & or_(
                 jobs.c.status == "Queued",
@@ -74,6 +87,43 @@ def claim(single):
 
 
 def execute(j):
+    try:
+        with SessionLocal() as db:
+            row = db.get(AgentSettings, j["project"])
+            if (row.version if row else 0) != j["params"].get("settings_version", 0):
+                raise Failure("Settings changed. Start a new investigation.")
+            if row:
+                if not row.config["enabled"]:
+                    raise Failure("Project disabled")
+                ctx = resolve(db, row)
+            elif j["project"] == project() and os.getenv("RCA_MODEL"):
+                ctx = None
+            else:
+                raise Failure("Configure project settings")
+        with bound(ctx):
+            work_job(j, ctx)
+    except Exception as exc:
+        with SessionLocal.begin() as db:
+            db.execute(
+                update(jobs)
+                .where(jobs.c.id == j["id"], jobs.c.lease == j["lease"])
+                .values(
+                    status="Failed",
+                    lease=None,
+                    inputs=[],
+                    progress={
+                        "items": {},
+                        "error": (
+                            str(exc)
+                            if isinstance(exc, Failure)
+                            else "Check project models and worker encryption."
+                        ),
+                    },
+                )
+            )
+
+
+def work_job(j, ctx):
     lock = threading.RLock()
     stop = threading.Event()
     directory = tempfile.TemporaryDirectory()
@@ -85,11 +135,29 @@ def execute(j):
             c["item_id"]: dict(failed=c["failed"], status="Queued", events=[])
             for c in j["inputs"]
         },
-        "model": os.environ["RCA_MODEL"],
-        "profile": (PROFILE / "version").read_text()[:12],
+        "model": setting("RCA_MODEL"),
+        "reviewer_model": ctx.models["reviewer"][0] if ctx else setting("RCA_MODEL"),
+        "profile": (
+            ("Project v" + str(ctx.version))
+            if ctx
+            else (PROFILE / "version").read_text()[:12]
+        ),
         "started": time.time(),
         "review": [],
-        "sources": os.getenv("RCA_SOURCE_LABEL", "Internal evidence"),
+        "sources": (
+            ", ".join(
+                name
+                for name, enabled in (
+                    ("Qym", ctx.config.native),
+                    ("Langfuse", ctx.config.langfuse.enabled),
+                    ("Datadog", ctx.config.datadog.enabled),
+                    ("Dataiku", ctx.config.dataiku.enabled),
+                )
+                if enabled
+            )
+            if ctx
+            else os.getenv("RCA_SOURCE_LABEL", "Internal evidence")
+        ),
     }
 
     def save(**kw):
@@ -105,12 +173,26 @@ def execute(j):
 
     def valid():
         with SessionLocal() as db:
-            run = Run.active(db).filter_by(id=j["run_id"], project_id=project()).first()
+            if (
+                ctx
+                and db.scalar(
+                    select(AgentSettings.version).where(
+                        AgentSettings.project_id == j["project"]
+                    )
+                )
+                != ctx.version
+            ):
+                return False
+            run = (
+                Run.active(db)
+                .filter_by(id=j["run_id"], project_id=j["project"])
+                .first()
+            )
             return (
                 run
                 and pass_revision(run) == j["params"]["revision"]
                 and db.query(Project)
-                .filter_by(id=project(), is_active=True, archived_at=None)
+                .filter_by(id=j["project"], is_active=True, archived_at=None)
                 .first()
                 is not None
             )
@@ -175,8 +257,10 @@ def execute(j):
             access(db, requester(db, j), j["run_id"], True)
         save()
         threading.Thread(target=heartbeat, daemon=True).start()
-        with ThreadPoolExecutor(min(limit(), j["params"]["parallel"])) as pool:
-            work = [pool.submit(one, c) for c in j["inputs"]]
+        with ThreadPoolExecutor(
+            min(ctx.config.parallel if ctx else limit(), j["params"]["parallel"])
+        ) as pool:
+            work = [pool.submit(copy_context().run, one, c) for c in j["inputs"]]
             for f in work:
                 try:
                     f.result()
@@ -187,7 +271,7 @@ def execute(j):
                     raise
         save(status="Reviewing")
         # Review only after every draft passes. Keep the context bounded and batch coverage exact.
-        size = max(1, min(5, int(os.getenv("RCA_REVIEW_GROUP", "3"))))
+        size = max(1, min(5, int(setting("RCA_REVIEW_GROUP", "3"))))
         for start in range(0, len(j["inputs"]), size):
             group = j["inputs"][start : start + size]
             for turn in range(2):
@@ -204,7 +288,10 @@ def execute(j):
                             ),
                         )
                     )
-                decisions = review(packets, lambda e: event(state["review"], e), stop)
+                with bound(ctx, "reviewer"):
+                    decisions = review(
+                        packets, lambda e: event(state["review"], e), stop
+                    )
                 pending = []
                 for c in group:
                     key = c["item_id"]
@@ -263,15 +350,26 @@ def loop(single):
                 ).touch()
             if single and time.time() - last > 3600:
                 with SessionLocal.begin() as db:
-                    db.execute(
-                        delete(jobs).where(
-                            jobs.c.project == project(),
-                            ~jobs.c.status.in_(ACTIVE),
-                            jobs.c.created
-                            < time.time()
-                            - 86400 * max(1, int(os.getenv("RCA_RETAIN_DAYS", "14"))),
-                        )
+                    rows = db.query(
+                        AgentSettings.project_id,
+                        AgentSettings.config["retention"].as_integer(),
                     )
+                    if project():
+                        rows = rows.filter(AgentSettings.project_id == project())
+                    days = dict(rows.all())
+                    if project():
+                        days.setdefault(
+                            project(), int(os.getenv("RCA_RETAIN_DAYS", "14"))
+                        )
+                    for pid, retention in days.items():
+                        db.execute(
+                            delete(jobs).where(
+                                jobs.c.project == pid,
+                                ~jobs.c.status.in_(ACTIVE),
+                                jobs.c.created
+                                < time.time() - 86400 * max(1, retention),
+                            )
+                        )
                 last = time.time()
             job = claim(single)
             if job:
@@ -284,15 +382,12 @@ def loop(single):
 
 
 def main():
-    if not project() or not os.getenv("RCA_MODEL"):
-        raise RuntimeError("Configure worker project and model")
-    origin("RCA_BASE_URL")
-    kit()
     if os.getenv("RCA_TRANSPORT") == "kubernetes":
         from .cluster import serve
 
         serve()
     log.warning("Qym investigation worker started")
+    threading.Thread(target=checks.loop, daemon=True).start()
     threading.Thread(target=loop, args=(True,), daemon=True).start()
     loop(False)
 

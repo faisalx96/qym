@@ -9,6 +9,7 @@ import time
 import uuid
 
 from .broker import dump, model
+from .scope import setting
 
 
 class Failure(Exception):
@@ -28,7 +29,7 @@ def parse(text):
 
 def run(files, prompt, evidence, notify, stopped, code=False):
     name = "qym-rca-" + uuid.uuid4().hex
-    timeout = int(os.getenv("RCA_TIMEOUT", "300"))
+    timeout = int(setting("RCA_TIMEOUT", "300"))
     cmd = [
         "docker",
         "run",
@@ -98,8 +99,8 @@ def run(files, prompt, evidence, notify, stopped, code=False):
                     tools=evidence.tools,
                     code=code,
                     prompt=prompt,
-                    context=int(os.getenv("RCA_CONTEXT", "65536")),
-                    output=int(os.getenv("RCA_OUTPUT", "4096")),
+                    context=int(setting("RCA_CONTEXT", "65536")),
+                    output=int(setting("RCA_OUTPUT", "4096")),
                 )
             )
             while True:
@@ -113,16 +114,16 @@ def run(files, prompt, evidence, notify, stopped, code=False):
                     raise Failure("Cancelled")
                 if ev.get("rpc") == "model":
                     calls += 1
-                    if calls > int(os.getenv("RCA_TURNS", "22")):
+                    if calls > int(setting("RCA_TURNS", "22")):
                         raise Failure("Agent exhausted its model turn budget")
                     notify({"event": "model", "text": "Model call " + str(calls)})
                     try:
                         payload = ev["body"]
                         if (
                             max(repeated.values(), default=0) >= 3
-                            or calls >= int(os.getenv("RCA_TURNS", "22")) - 1
+                            or calls >= int(setting("RCA_TURNS", "22")) - 1
                             or (
-                                os.getenv("RCA_SHORT") == "1"
+                                setting("RCA_SHORT") == "1"
                                 and "cases/0/draft.json" in files
                                 and calls > 2
                             )

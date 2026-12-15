@@ -23,7 +23,15 @@ def verify():
     from .broker import model, probe, remote, restrict, secret
     from .workflow import PROFILE, kit
 
-    if not project() or not os.getenv("RCA_MODEL"):
+    if not project():
+        with SessionLocal() as db:
+            db.execute(text("select id from rca_investigations where false"))
+            db.execute(text("select project_id from rca_agent_settings where false"))
+        print(
+            "PASS RCA queue and settings. Test project connections from Project settings in Qym."
+        )
+        return
+    if not os.getenv("RCA_MODEL"):
         raise ValueError("Missing project or model")
     with SessionLocal() as db:
         db.execute(text("select id from rca_investigations where false"))

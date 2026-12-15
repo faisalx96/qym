@@ -46,3 +46,17 @@ def project():
 
 def limit():
     return min(10, max(1, int(os.getenv("QYM_RCA_PARALLEL", "2"))))
+
+
+class AgentSettings(Base):
+    """One versioned configuration per project. Credentials never enter job JSON."""
+
+    __tablename__ = "rca_agent_settings"
+    project_id = Column(
+        String(36), ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True
+    )
+    version = Column(Integer, nullable=False)
+    config = Column(JSON, nullable=False)
+    credentials = Column(JSON, nullable=False)
+    check = Column(JSON, nullable=False)
+    check_due = Column(Float, index=True)

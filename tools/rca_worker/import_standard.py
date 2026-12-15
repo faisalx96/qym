@@ -71,5 +71,38 @@ def build(source, out):
         )
 
 
+def export_settings(out, destination):
+    """Export data only. Never run uploaded Python or include it in project settings."""
+    tree = ast.parse((out / "standard.py").read_text(encoding="utf8"))
+    vocab = next(
+        ast.literal_eval(n.value)
+        for n in tree.body
+        if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", None) == "VOCAB"
+    )
+
+    def read(name):
+        return (out / name).read_text(encoding="utf8")
+
+    doc = dict(
+        investigator=read("worker.md"),
+        reviewer=read("review.md"),
+        method=read("AGENTS.md") + "\n" + read("method_standard.md"),
+        examples=read("case_verification_ds_657.md")
+        + "\n"
+        + read("issues_classified_prepared.csv"),
+        taxonomy="\n".join(
+            cat + " > " + sub
+            for cat, subs in vocab.items()
+            if cat != "Unclassified"
+            for sub in sorted(subs)
+        ),
+    )
+    destination.write_text(
+        json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf8"
+    )
+
+
 if __name__ == "__main__":
     build(Path(sys.argv[1]), Path(sys.argv[2]))
+    if len(sys.argv) == 4:
+        export_settings(Path(sys.argv[2]), Path(sys.argv[3]))

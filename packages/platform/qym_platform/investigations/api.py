@@ -10,7 +10,6 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 from qym_platform.api import runs
 from qym_platform.api.analysis import _can_operate_analyzer
-from qym_platform.permissions import is_project_viewer, VIEWER_DETAIL
 from qym_platform.auth import PRINCIPAL_INFO_KEY, Principal, require_ui_principal
 from qym_platform.db.models import (
     Project,
@@ -25,11 +24,12 @@ from qym_platform.db.models import (
     User,
 )
 from qym_platform.deps import get_db
+from qym_platform.permissions import VIEWER_DETAIL, is_project_viewer
 from qym_platform.services.repeat_passes import has_repeat_pass_context, pass_revision
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from .store import ACTIVE, jobs, limit, project
+from .store import ACTIVE, AgentSettings, jobs, limit, project
 
 router = APIRouter(prefix="/api/investigations")
 
@@ -47,11 +47,25 @@ def owner(p):
     return str(p.user.id) if p.auth_type != "none" else "local"
 
 
+def option(db, pid, key, fallback):
+    # Polling endpoints should never load credentials or large prompts.
+    value = db.scalar(
+        select(AgentSettings.config[key].as_json()).where(
+            AgentSettings.project_id == pid
+        )
+    )
+    return fallback if value is None else value
+
+
 def access(db, p, run_id, write=False):
     run = runs._detail_run(db, p, run_id)
     if (
-        not project()
-        or run.project_id != project()
+        not option(
+            db,
+            run.project_id,
+            "enabled",
+            bool(project()) and run.project_id == project(),
+        )
         or not runs.can_view_run_items(db, p, run)
         or not _can_operate_analyzer(db, p, run)
     ):
@@ -80,7 +94,12 @@ def metrics(db, run):
     if (
         "accuracy" in (run.metrics or [])
         and "accuracy" not in found
-        and os.getenv("QYM_RCA_LEGACY_BINARY") == "1"
+        and option(
+            db,
+            run.project_id,
+            "legacy_binary",
+            os.getenv("QYM_RCA_LEGACY_BINARY") == "1",
+        )
     ):
         found["accuracy"] = (1.0, "maximize")
     return found
@@ -113,7 +132,9 @@ def snapshot(db, run, req):
     ]
     if not selected:
         raise HTTPException(422, "No judged failures match this scope")
-    if len(selected) > int(os.getenv("QYM_RCA_MAX_ITEMS", "100")):
+    if len(selected) > option(
+        db, run.project_id, "max_items", int(os.getenv("QYM_RCA_MAX_ITEMS", "100"))
+    ):
         raise HTTPException(
             422, "Scope exceeds worker limit. Increase the minimum or select one item."
         )
@@ -209,7 +230,7 @@ def view(row, db):
             .select_from(jobs)
             .where(
                 lane,
-                jobs.c.project == project(),
+                jobs.c.project == row["project"],
                 jobs.c.status == "Queued",
                 jobs.c.created < row["created"],
             )
@@ -241,8 +262,6 @@ def current(
     db: Session = Depends(get_db),
     p: Principal = Depends(require_ui_principal),
 ):
-    if not project():
-        return {"enabled": False}
     try:
         run = access(db, p, run_id)
     except HTTPException:
@@ -253,7 +272,7 @@ def current(
                 jobs.c.run_id == run_id,
                 jobs.c.scope == item_id,
                 jobs.c.owner == owner(p),
-                jobs.c.project == project(),
+                jobs.c.project == run.project_id,
             )
             .order_by(jobs.c.created.desc())
             .limit(1)
@@ -279,7 +298,7 @@ def current(
                     jobs.c.run_id == run_id,
                     jobs.c.scope == "",
                     jobs.c.owner == owner(p),
-                    jobs.c.project == project(),
+                    jobs.c.project == run.project_id,
                     jobs.c.progress["items"][item_id].as_string().is_not(None),
                     jobs.c.created > (row["created"] if row else 0),
                 )
@@ -301,7 +320,7 @@ def current(
         enabled=True,
         failed={k: sorted(v) for k, v in failed.items()},
         metrics=list(failed if item_id else options),
-        parallel=limit(),
+        parallel=option(db, run.project_id, "parallel", limit()),
         samples=run.samples or 1,
         job=view(row, db) if row else None,
     )
@@ -314,11 +333,14 @@ def start(
     p: Principal = Depends(require_ui_principal),
 ):
     run = access(db, p, req.run_id, True)
-    if req.parallel > limit():
-        raise HTTPException(422, "Worker concurrency exceeded")
     # Short project lock serializes admission and enforces a total queue cap.
     db.query(Project).filter_by(id=run.project_id).with_for_update().one()
-    active = public.where(jobs.c.project == project(), jobs.c.status.in_(ACTIVE))
+    cfg = db.get(AgentSettings, run.project_id)
+    if cfg and not cfg.config["enabled"]:
+        raise HTTPException(403, "Investigations disabled")
+    if req.parallel > (cfg.config["parallel"] if cfg else limit()):
+        raise HTTPException(422, "Worker concurrency exceeded")
+    active = public.where(jobs.c.project == run.project_id, jobs.c.status.in_(ACTIVE))
     prior = (
         db.execute(
             active.where(
@@ -353,6 +375,7 @@ def start(
             params=dict(
                 req.model_dump(),
                 revision=pass_revision(run),
+                settings_version=cfg.version if cfg else 0,
                 requester=p.user.id,
                 threshold=inputs[0]["threshold"],
                 direction=inputs[0]["direction"],
@@ -378,14 +401,12 @@ def feed(
     p: Principal = Depends(require_ui_principal),
 ):
     """A cheap completion signal survives closing a drawer while its job runs."""
-    if not project():
-        return {"enabled": False}
     try:
-        access(db, p, run_id)
+        run = access(db, p, run_id)
     except HTTPException:
         return {"enabled": False}
     scoped = (
-        (jobs.c.project == project())
+        (jobs.c.project == run.project_id)
         & (jobs.c.owner == owner(p))
         & (jobs.c.run_id == run_id)
     )
@@ -417,9 +438,7 @@ def cancel(
     p: Principal = Depends(require_ui_principal),
 ):
     # Apply the same role check as admission. Keep each job private to its requester.
-    run_id = db.scalar(
-        select(jobs.c.run_id).where(jobs.c.id == jid, jobs.c.project == project())
-    )
+    run_id = db.scalar(select(jobs.c.run_id).where(jobs.c.id == jid))
     if not run_id:
         raise HTTPException(404, "Investigation not found")
     access(db, p, run_id, True)
@@ -491,6 +510,9 @@ def finish(db: Session, job: dict, progress: dict, report: bytes):
     metric = params["metric"]
     if not lease or lease != job["lease"] or job["project"] != run.project_id:
         raise HTTPException(409, "Investigation cancelled")
+    cfg = db.get(AgentSettings, run.project_id, with_for_update=True)
+    if (cfg.version if cfg else 0) != params.get("settings_version", 0):
+        raise HTTPException(409, "RCA settings changed")
     if pass_revision(run) != params["revision"]:
         raise HTTPException(409, "Run passes changed")
     repeat = has_repeat_pass_context(run)

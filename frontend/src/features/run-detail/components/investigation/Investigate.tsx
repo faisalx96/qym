@@ -62,7 +62,7 @@ function Evidence({ entry, job }: { entry: Case; job: Job }) {
   const probes = entry.probes ?? [];
   const count = [
     traces + ' traces',
-    probes.length ? probes.length + (probes.length === 1 ? ' SQL check' : ' SQL checks') : '',
+    probes.length ? probes.length + (probes.length === 1 ? ' tool result' : ' tool results') : '',
     job.progress.seconds ? job.progress.seconds + 's' : '',
   ]
     .filter(Boolean)
@@ -83,25 +83,34 @@ function Evidence({ entry, job }: { entry: Case; job: Job }) {
             ) : null}
           </div>
         ))}
-        {probes.map((p) => (
-          <div className={s.facts} key={p.evidence_id}>
-            <strong>{p.evidence_id} · Database check</strong>
-            <pre>{p.sql}</pre>
-            <div className={s.scroll}>
-              <DataTable<{ cells: unknown[]; index: number }>
-                aria-label={p.evidence_id + ' result'}
-                density="compact"
-                rowKey={(row) => row.index}
-                rows={p.rows.map((cells, index) => ({ cells, index }))}
-                columns={p.columns.map((name, n) => ({
-                  id: String(n),
-                  header: name,
-                  cell: (row: { cells: unknown[]; index: number }) => String(row.cells[n] ?? '—'),
-                }))}
-              />
+        {probes.map((p) =>
+          'tool' in p ? (
+            <div className={s.facts} key={p.evidence_id}>
+              <strong>
+                {p.evidence_id} · {p.tool}
+              </strong>
+              <pre>{JSON.stringify(p.result, null, 2)}</pre>
             </div>
-          </div>
-        ))}
+          ) : (
+            <div className={s.facts} key={p.evidence_id}>
+              <strong>{p.evidence_id} · Database check</strong>
+              <pre>{p.sql}</pre>
+              <div className={s.scroll}>
+                <DataTable<{ cells: unknown[]; index: number }>
+                  aria-label={p.evidence_id + ' result'}
+                  density="compact"
+                  rowKey={(row) => row.index}
+                  rows={p.rows.map((cells, index) => ({ cells, index }))}
+                  columns={p.columns.map((name, n) => ({
+                    id: String(n),
+                    header: name,
+                    cell: (row: { cells: unknown[]; index: number }) => String(row.cells[n] ?? '—'),
+                  }))}
+                />
+              </div>
+            </div>
+          ),
+        )}
         {entry.decision && (
           <div className={s.facts}>
             <strong>Independent review</strong>
@@ -109,7 +118,17 @@ function Evidence({ entry, job }: { entry: Case; job: Job }) {
           </div>
         )}
         <span className={s.muted}>
-          {[job.progress.model, job.progress.sources, job.params.focus].filter(Boolean).join(' · ')}
+          {[
+            job.progress.model,
+            job.progress.reviewer_model && job.progress.reviewer_model !== job.progress.model
+              ? 'Reviewed by ' + job.progress.reviewer_model
+              : '',
+            job.progress.profile,
+            job.progress.sources,
+            job.params.focus,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
         </span>
         {entry.brief ? (
           <Disclosure title="Case brief">

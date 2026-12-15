@@ -7,12 +7,16 @@ import re
 import sqlite3
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import requests
 import sqlglot
 from sqlglot import exp
+
+from . import connectors
+from .scope import active, role, secure, setting
 
 
 def dump(x):
@@ -35,12 +39,14 @@ def decoded(x):
 
 
 def secret(name):
+    if active.get():
+        return setting(name)
     path = os.getenv(name + "_FILE")
     return Path(path).read_text().strip() if path else os.getenv(name, "")
 
 
 def origin(name):
-    base = os.environ[name].strip().rstrip("/")
+    base = setting(name).strip().rstrip("/")
     u = urlsplit(base)
     if (
         not u.hostname
@@ -59,7 +65,7 @@ def origin(name):
 
 def request(url, method="GET", **kw):
     with requests.Session() as s:
-        s.trust_env = False
+        secure(s, url)
         with s.request(
             method,
             url,
@@ -82,14 +88,14 @@ def request(url, method="GET", **kw):
 def model(body):
     data = {k: body[k] for k in ("messages", "tools", "tool_choice") if body.get(k)}
     data.update(
-        model=os.environ["RCA_MODEL"],
+        model=setting("RCA_MODEL"),
         stream=False,
-        max_tokens=int(os.getenv("RCA_OUTPUT", "4096")),
+        max_tokens=int(setting("RCA_OUTPUT", "4096")),
         temperature=0.1,
     )
-    if os.getenv("RCA_REASONING"):
-        data["reasoning_effort"] = os.environ["RCA_REASONING"]
-    if os.getenv("RCA_NO_THINK") == "1":
+    if setting("RCA_REASONING"):
+        data["reasoning_effort"] = setting("RCA_REASONING")
+    if setting("RCA_NO_THINK") == "1":
         data["chat_template_kwargs"] = {"enable_thinking": False}
     key = secret("RCA_MODEL_KEY")
     return request(
@@ -100,7 +106,29 @@ def model(body):
     )
 
 
+def mapped(c, p, field):
+    if not field:
+        return None
+    for base in (
+        decoded(p["output"]),
+        c.get("metadata") if len(c["passes"]) == 1 else None,
+    ):
+        value = base
+        for part in field.split("."):
+            value = value.get(part) if isinstance(value, dict) else None
+        if value is not None and re.fullmatch(r"[a-zA-Z0-9_-]{1,160}", str(value)):
+            return str(value)
+    return None
+
+
 def trace_id(c, p):
+    ctx = active.get()
+    if ctx:
+        if not ctx.config.langfuse.enabled:
+            return None
+        tid = mapped(c, p, ctx.config.langfuse.field)
+        if tid:
+            return tid
     output = decoded(p["output"])
     raw = output.get("langfuse_url") if isinstance(output, dict) else None
     if not raw and len(c["passes"]) == 1:
@@ -110,13 +138,13 @@ def trace_id(c, p):
     if not isinstance(raw, str) or not raw:
         return None
     u = urlsplit(raw)
-    host = urlsplit(os.getenv("LANGFUSE_LINK_HOST") or os.getenv("LANGFUSE_HOST", ""))
+    host = urlsplit(setting("LANGFUSE_LINK_HOST") or setting("LANGFUSE_HOST", ""))
     if (u.scheme, u.netloc) != (host.scheme, host.netloc) or not host.hostname:
         return None
     match = re.search(
         r"/project/([^/]+)/(?:traces|trace)(?:/([A-Za-z0-9_-]{1,160}))?/?$", u.path
     )
-    if not match or match[1] != os.getenv("LANGFUSE_PROJECT_ID"):
+    if not match or match[1] != setting("LANGFUSE_PROJECT_ID"):
         return None
     ids = set(parse_qs(u.query).get("peek", []))
     if match[2]:
@@ -134,8 +162,8 @@ def remote(tid):
         raise ValueError("Trace keys unavailable")
     trace = request(base + "traces/" + tid, auth=auth)
     if trace.get("id") != tid or trace.get(
-        "projectId", os.getenv("LANGFUSE_PROJECT_ID")
-    ) != os.getenv("LANGFUSE_PROJECT_ID"):
+        "projectId", setting("LANGFUSE_PROJECT_ID")
+    ) != setting("LANGFUSE_PROJECT_ID"):
         raise ValueError("Wrong trace")
     observations = []
     for page in range(1, 21):
@@ -188,29 +216,35 @@ def native(c):
 
 
 def read_traces(c):
-    by_pass = {p["n"]: trace_id(c, p) for p in c["passes"]}
+    ctx = active.get()
+    sources = {}
+    for p in c["passes"]:
+        n = str(p["n"])
+        tid = trace_id(c, p)
+        if tid:
+            sources["P" + n] = ("P", tid)
+        if ctx and ctx.config.datadog.enabled:
+            dd = mapped(c, p, ctx.config.datadog.field)
+            if dd:
+                sources["D" + n] = ("D", dd)
 
-    def load(tid):
+    def load(key):
+        kind, tid = key
         try:
-            return remote(tid)
+            return remote(tid) if kind == "P" else connectors.spans(tid, request)
         except Exception as err:
-            return {
-                "error": (
-                    str(err)[:60] if type(err) is ValueError else type(err).__name__
-                )
-            }
+            return {"error": type(err).__name__}
 
     with ThreadPoolExecutor(4) as pool:
-        jobs = {t: pool.submit(load, t) for t in set(by_pass.values()) if t}
-        spans = native(c)
-    out = {}
+        jobs = {
+            key: pool.submit(copy_context().run, load, key)
+            for key in set(sources.values())
+        }
+        spans = native(c) if not ctx or ctx.config.native else {}
+    out = {h: jobs[key].result() for h, key in sources.items()}
     for p in c["passes"]:
-        n = p["n"]
-        tid = by_pass[n]
-        if tid:
-            out[f"P{n}"] = jobs[tid].result()
         if p["native_id"] in spans:
-            out[f"N{n}"] = spans[p["native_id"]]
+            out[f"N{p['n']}"] = spans[p["native_id"]]
     if len(dump(out).encode()) > 48000000:
         raise ValueError("Case evidence exceeds 48 MB")
     return out
@@ -257,7 +291,7 @@ def restrict(sql, tables):
 
 
 def probe(sql):
-    if os.getenv("RCA_SQLITE"):
+    if setting("RCA_SQLITE"):
         with sqlite3.connect(
             Path(os.environ["RCA_SQLITE"]).resolve().as_uri() + "?mode=ro", uri=True
         ) as db:
@@ -268,7 +302,7 @@ def probe(sql):
     import dataikuapi
 
     client = dataikuapi.DSSClient(origin("DATAIKU_HOST"), secret("DATAIKU_API_KEY"))
-    client._session.trust_env = False
+    secure(client._session, origin("DATAIKU_HOST"))
     client._session.verify = os.getenv("RCA_CA_FILE") or True
     send = client._session.request
 
@@ -280,22 +314,47 @@ def probe(sql):
     result = client.sql_query(
         pre_queries=["set exec_time_limit_s=30"],
         query=sql,
-        database=os.environ.get("DATAIKU_DATABASE", "dataiku"),
+        database=setting("DATAIKU_DATABASE", "dataiku"),
         type="impala",
     )
     return [v["name"] for v in result.get_schema()], list(result.iter_rows())[:51]
 
 
 class Evidence:
-    def __init__(self, files):
+    def __init__(self, files, *, local_only=False):
         self.files = files
         self.cache = {}
         self.tables = (
-            os.getenv("RCA_VIEWS", "")
-            if os.getenv("DATAIKU_HOST") or os.getenv("RCA_SQLITE")
+            setting("RCA_VIEWS", "")
+            if setting("DATAIKU_HOST") or setting("RCA_SQLITE")
             else ""
         )
         self.tools = []
+        if local_only:
+            self.tables = ""
+        self.external = {}
+        ctx = active.get() if not local_only else None
+        if ctx:
+            for server in ctx.config.mcp:
+                if (
+                    not server.enabled
+                    or not server.tools
+                    or server.audience not in ("both", role.get())
+                ):
+                    continue
+                available = connectors.discover(server)
+                for key in server.tools:
+                    if key not in available:
+                        raise ValueError("Approved tool unavailable")
+                    alias = server.name + "__" + re.sub(r"[^A-Za-z0-9_-]", "_", key)
+                    if alias in self.external:
+                        raise ValueError("Conflicting tool aliases")
+                    self.external[alias] = (server, key)
+                    tool = dict(available[key])
+                    tool["description"] = (
+                        server.name + " / " + key + " — " + tool["description"]
+                    )
+                    self.tools.append(dict(name=alias, **tool))
         self.add(
             "inspect",
             "Read a case file by exact relative name. Offset is a character index.",
@@ -332,6 +391,19 @@ class Evidence:
             start = max(0, int(args.get("offset", 0)))
             content = self.files[args["path"]]
             return dict(data=content[start : start + 14000], length=len(content))
+        if name in self.external:
+            server, key = self.external[name]
+            sig = dump([name, args])
+            if sig not in self.cache:
+                if len(self.cache) >= 8 or len(sig) > 8192:
+                    raise ValueError("Tool budget exceeded")
+                result = connectors.invoke(server, key, args)
+                self.cache[sig] = dict(
+                    evidence_id=f"M{len(self.cache)+1}",
+                    tool=server.name + " / " + key,
+                    result=result,
+                )
+            return self.cache[sig]
         if name != "probe" or not self.tables or set(args) != {"sql"}:
             return {"error": "Not available"}
         query = restrict(args["sql"], self.tables)

@@ -1,32 +1,12 @@
-workerImage: harbor.example.invalid/evaluation/qym-rca-worker:rca-0109
-agentImage: harbor.example.invalid/evaluation/qym-rca-agent:rca-0109
+workerImage: harbor.example.invalid/evaluation/qym-rca-worker:rca-0110
+agentImage: harbor.example.invalid/evaluation/qym-rca-agent:rca-0110
 imagePullSecret: ""
 existingSecret: qym-rca
-projectId: ""
 # Optionally isolate the untrusted Jobs in a dedicated, pre-created namespace.
 jobNamespace: ""
-# Use the model ID from your GLM gateway.
-model: ""
-baseURL: ""
-parallel: 2
-maxSeconds: 300
-contextTokens: 65536
-outputTokens: 4096
-reviewGroup: 3
-retentionDays: 14
-allowHTTP: false
-enableCode: false
-requireProductTrace: true
-requireProbe: false
-langfuse:
-  host: ""
-  linkHost: ""
-  projectId: ""
-dataiku:
-  host: ""
-  database: dataiku
-  allowedViews: ""
 caConfigMap: ""
+# Only for trusted internal networks with worker egress restricted to approved endpoints.
+allowPrivateEndpoints: false
 extraEnv: []
 resources:
   requests: {cpu: 300m, memory: 768Mi}

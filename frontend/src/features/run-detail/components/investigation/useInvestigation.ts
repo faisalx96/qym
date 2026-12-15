@@ -14,7 +14,10 @@ export type Case = {
   protected?: number[];
   unresolved?: number[];
   traces?: Record<string, string | number>;
-  probes?: { sql: string; columns: string[]; rows: unknown[][]; evidence_id: string }[];
+  probes?: (
+    | { sql: string; columns: string[]; rows: unknown[][]; evidence_id: string }
+    | { tool: string; result: unknown; evidence_id: string }
+  )[];
   result?: {
     issues: {
       category: string;
@@ -42,6 +45,8 @@ export type Job = {
     items: Record<string, Case>;
     review?: Event[];
     model?: string;
+    reviewer_model?: string;
+    profile?: string;
     sources?: string;
     error?: string;
     seconds?: number;

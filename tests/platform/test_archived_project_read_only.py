@@ -315,6 +315,8 @@ REFUSED = [
     ("DELETE", "/api/runs/{run_id}/passes", "/api/runs/r1/passes", {"json": {"pass_numbers": [1]}}, MGR),
     # Analysis and diagnosis writes addressed by run id.
     ("POST", "/api/investigations", "/api/investigations", {"json": {"run_id": "r1", "metric": "m"}}, MGR),
+    ("POST", "/v1/projects/{project_id}/rca/test", "/v1/projects/pa/rca/test", {"json": {}}, MGR),
+    ("PUT", "/v1/projects/{project_id}/rca", "/v1/projects/pa/rca", {"json": {}}, MGR),
     ("POST", "/api/investigations/{jid}/cancel", "/api/investigations/job1/cancel", {}, MGR),
     ("POST", "/api/runs/{run_id:path}/aggregate-analysis", "/api/runs/r1/aggregate-analysis", {"json": {}}, MGR),
     ("POST", "/api/runs/{run_id:path}/analysis-jobs", "/api/runs/r1/analysis-jobs", {"json": {}}, MGR),

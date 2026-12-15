@@ -1,4 +1,4 @@
-ARG PLATFORM_IMAGE=qym-platform:rca-0109
+ARG PLATFORM_IMAGE=qym-platform:rca-0110
 FROM ${PLATFORM_IMAGE}
 COPY profile/ /opt/rca-profile/
 COPY worker/ /app/tools/rca_worker/
