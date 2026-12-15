@@ -308,3 +308,43 @@ def test_rule_transfer_needs_consistent_traces():
         assert not workflow.handoffs({"D1": lost})[1]["received"]
     with bound(profile()):
         assert not workflow.handoffs({"D1": one})
+
+
+def test_sql_import_preserves_reviewed_source_across_python_versions(
+    tmp_path, monkeypatch
+):
+    import hashlib
+    from zipfile import ZipFile
+
+    from tools.rca_worker import import_standard
+
+    source = b"""def included(flag):
+    return f"hello {'world' if flag else ''}"
+
+def unrelated():
+    return 0
+"""
+    monkeypatch.setattr(
+        import_standard,
+        "SOURCES",
+        {
+            "example": (hashlib.sha256(source).hexdigest(), "included"),
+        },
+    )
+    archive = tmp_path / "test.zip"
+    with ZipFile(archive, "w") as z:
+        z.writestr("kit/scripts/example.py", source)
+        for file in (
+            "AGENTS.md",
+            "prompts/method_standard.md",
+            "prompts/worker.md",
+            "prompts/review.md",
+            "references/case_verification_ds_657.md",
+            "references/issues_classified_prepared.csv",
+        ):
+            z.writestr("kit/" + file, "")
+    import_standard.build(archive, tmp_path / "kit")
+    generated = (tmp_path / "kit" / "standard.py").read_text(encoding="utf8")
+    assert source.decode().split("\n\n")[0] in generated
+    assert "unrelated" not in generated
+    compile(generated, "standard.py", "exec")

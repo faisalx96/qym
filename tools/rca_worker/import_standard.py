@@ -43,7 +43,10 @@ def build(source, out):
             raw = read("scripts/" + script + ".py")
             if hashlib.sha256(raw).hexdigest() != digest:
                 raise ValueError("Unreviewed kit revision " + script)
-            for n in ast.parse(raw).body:
+            # Keep reviewed spelling. Newer Python versions can emit f-strings
+            # from ast.unparse that older worker interpreters cannot parse.
+            text = raw.decode("utf-8-sig")
+            for n in ast.parse(text).body:
                 name = (
                     n.name
                     if isinstance(n, ast.FunctionDef)
@@ -54,7 +57,10 @@ def build(source, out):
                     )
                 )
                 if name in allow.split():
-                    code.append(ast.unparse(n))
+                    segment = ast.get_source_segment(text, n)
+                    if not segment:
+                        raise ValueError("Missing source for " + name)
+                    code.append(segment)
         code.append("TAXONOMY_VOCABS={2:VOCAB}")
         (out / "standard.py").write_text("\n\n".join(code), encoding="utf8")
         for name in [
