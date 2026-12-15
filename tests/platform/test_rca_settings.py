@@ -348,3 +348,74 @@ def unrelated():
     assert source.decode().split("\n\n")[0] in generated
     assert "unrelated" not in generated
     compile(generated, "standard.py", "exec")
+
+
+def test_sql_definition_claim_checked_against_passing_control():
+    def trace(tid, rule, rules):
+        return {
+            "trace_id": tid,
+            "observations": [
+                {"name": "retrieve-definition", "output": rule},
+                {"name": "generate-response", "input": {"definitions": rules}},
+            ],
+        }
+
+    traces = {"P1": trace("a", "paid", []), "P2": trace("b", "paid", ["paid"])}
+    case = dict(
+        item_id="case",
+        input="query",
+        failed=[1],
+        passes=[dict(n=1, status="failed"), dict(n=2, status="passed")],
+    )
+    issue = dict(
+        category="Content",
+        sub_category="Definition",
+        affected_passes=[1],
+        summary="Wrong definition",
+        where="retrieve-definition",
+        why="incorrect",
+        fix="revise",
+        findings="disabled",
+        reasoning="trace",
+        evidence=["P1"],
+    )
+    ctx = profile(
+        sql_method=True, taxonomy="Content > Definition\nHarness > Context assembly"
+    )
+    with bound(ctx):
+        assert workflow.lost_rule_controls(case, workflow.handoffs(traces)) == {1: 2}
+        with pytest.raises(workflow.Failure, match="passing control 2"):
+            workflow.validate(case, {"issues": [issue]}, traces, broker.Evidence({}))
+        traces["P2"] = trace("b", "different", ["different"])
+        assert not workflow.lost_rule_controls(case, workflow.handoffs(traces))
+        traces["P2"] = trace("b", "paid", ["paid"])
+        case["passes"][1]["status"] = "unjudged"
+        assert not workflow.lost_rule_controls(case, workflow.handoffs(traces))
+    assert "Harness" not in workflow.handoff_hint({"Custom": ["Lost"]})
+
+
+def test_sql_knowledge_import_leaves_job_control_to_qym(tmp_path):
+    import json
+
+    from tools.rca_worker.import_standard import export_settings
+
+    files = {
+        "standard.py": "VOCAB = {'A': {'B'}}",
+        "AGENTS.md": "## Writing style\nStyle\n## Worked examples\n## Verification discipline\nChecks\n## Output mechanics\nPublish",
+        "method_standard.md": "## Method: compare\n- scripts/fetch.py\n- scripts/query.py\n## Output format\nPublish",
+        "worker.md": "Launch\n## Mandatory re-check\nVerify\nThen run the validator\nPublish",
+        "review.md": "Launch\n**Per-issue quality**\nReview\n6. **Recurring themes**\nPublish",
+        "case_verification_ds_657.md": "Reference",
+        "issues_classified_prepared.csv": "Example",
+    }
+    for name, text in files.items():
+        (tmp_path / name).write_text(text, encoding="utf-8")
+    dest = tmp_path / "import.json"
+    export_settings(tmp_path, dest)
+    contents = dest.read_text(encoding="utf-8")
+    assert not any(x in contents for x in ("Publish", "Launch", "scripts/"))
+    data = json.loads(contents)
+    assert data["taxonomy"] == "A > B"
+    assert all(k in data["method"] for k in ["qym_probe", "traces/", "Checks", "Style"])
+    assert "Verify" in data["investigator"] and "Review" in data["reviewer"]
+    assert data["examples"] == "Reference\nExample"

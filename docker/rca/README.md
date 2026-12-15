@@ -46,4 +46,4 @@ The generic image includes a built-in workbook renderer. For an existing reviewe
 python3 tools/rca_worker/import_standard.py /secure/standard-profile.zip /secure/reviewed /secure/profile.json
 ```
 
-Review the imported instructions before saving. Settings replace the old deployment profile for that project. Only the optional build step loads reviewed Python. The UI accepts text data only.
+The importer keeps the investigation method, verification checklist, taxonomy and example data. It drops terminal commands for orchestration, file validation and publishing, which Qym now performs. Review both roles before saving. Settings replace the old deployment profile for that project. Only the optional build step loads reviewed Python. The UI accepts text data only.

@@ -89,10 +89,41 @@ def export_settings(out, destination):
     def read(name):
         return (out / name).read_text(encoding="utf8")
 
+    # The CLI bundle also describes launching sessions, fetching files and
+    # publishing reports. Qym owns those steps. Only import the analysis guidance.
+    def section(name, start, end):
+        text = read(name)
+        if start not in text or end not in text.split(start, 1)[1]:
+            raise ValueError(f"Unrecognized {name} section {start!r}")
+        return (start + text.split(start, 1)[1].split(end, 1)[0]).strip()
+
+    method = section("method_standard.md", "## Method:", "## Output format")
+    lines = []
+    for line in method.splitlines():
+        if "scripts/fetch" in line:
+            line = "- Read the full product observations under traces/ or the matching reviewer case directory. Check the actual input and output of each relevant span."
+        if "scripts/" in line:
+            line = "- Use qym_probe when available to test the suspected mechanism against an approved view. Cite the returned evidence ID."
+        lines.append(line)
+    worker = section("worker.md", "## Mandatory re-check", "Then run the validator")
+    reviewer = section("review.md", "**Per-issue quality**", "6. **Recurring themes**")
+    reviewer = reviewer.replace(
+        "with `trace_view.py`", "using the matching trace JSON"
+    ).replace("`prompts/method_standard.md`", "`references/method.md`")
     doc = dict(
-        investigator=read("worker.md"),
-        reviewer=read("review.md"),
-        method=read("AGENTS.md") + "\n" + read("method_standard.md"),
+        investigator="Compare the failing and passing SQL, then verify the earliest cause against the original trace. Cite one trace handle per affected pass.\n\n"
+        + worker,
+        reviewer="Review the supplied cases independently. Request rework for unsupported attributions.\n\n"
+        + reviewer,
+        method="\n\n".join(
+            [
+                "\n".join(lines),
+                section(
+                    "AGENTS.md", "## Verification discipline", "## Output mechanics"
+                ),
+                section("AGENTS.md", "## Writing style", "## Worked examples"),
+            ]
+        ),
         examples=read("case_verification_ds_657.md")
         + "\n"
         + read("issues_classified_prepared.csv"),
