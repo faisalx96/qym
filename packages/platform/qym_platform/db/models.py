@@ -3205,3 +3205,171 @@ class PerformanceEvent(Base):
         Index("ix_performance_events_runner_at", "runner_id", "at"),
         Index("ix_performance_events_run", "run_id", "id"),
     )
+
+
+# --------------------------------------------------------------------------- RCA runner (0109)
+
+# An investigation still owes work while it has one of these statuses.
+RCA_ACTIVE_STATUSES: tuple[str, ...] = ("queued", "preparing", "running", "reviewing")
+RCA_FINAL_STATUSES: tuple[str, ...] = ("done", "failed", "canceled")
+RCA_TASK_KINDS: tuple[str, ...] = ("prepare", "item", "review")
+RCA_TASK_STATUSES: tuple[str, ...] = ("queued", "running", "done", "failed", "canceled")
+
+
+class RcaSettings(Base):
+    """A project's root cause analysis settings: one row per project, made on first save.
+
+    ``runner_key_id`` is the ``rca_runner`` API key the project's runner uses; only
+    that key may call the runner routes. Secrets for the model, Langfuse and Dataiku
+    are not here: they live in the runner's own deployment.
+    """
+
+    __tablename__ = "rca_settings"
+
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True
+    )
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    max_sessions: Mapped[int] = mapped_column(Integer, default=5)
+    session_minutes: Mapped[int] = mapped_column(Integer, default=45)
+    max_items: Mapped[int] = mapped_column(Integer, default=100)
+    threshold: Mapped[float] = mapped_column(Float, default=0.0)
+    score_metric: Mapped[str] = mapped_column(String(200), default="accuracy")
+    instructions: Mapped[str] = mapped_column(Text, default="")
+    runner_key_id: Mapped[Optional[str]] = mapped_column(
+        ForeignKey("api_keys.id", ondelete="SET NULL"), nullable=True
+    )
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_by_user_id: Mapped[Optional[str]] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+
+class RcaRunner(Base):
+    """The RCA runner process of a project, as it registered itself (one per project).
+
+    ``instance_id`` is new at every process start; a new registration takes over
+    and the tasks the old instance held go back to the queue.
+    """
+
+    __tablename__ = "rca_runners"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), unique=True
+    )
+    key: Mapped[str] = mapped_column(String(100))
+    name: Mapped[str] = mapped_column(String(200))
+    info: Mapped[dict[str, Any]] = mapped_column(BIG_JSON, default=dict)
+    instance_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    registered_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    last_heartbeat_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class RcaInvestigation(Base):
+    """One root cause analysis of a run: a whole run, or a few chosen items.
+
+    Its tasks do the work; this row keeps the counts, the status and the frozen
+    settings the tasks run with.
+    """
+
+    __tablename__ = "rca_investigations"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    run_id: Mapped[str] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"), index=True)
+    created_by_user_id: Mapped[Optional[str]] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    # run: every item at or under the threshold; items: the chosen items only.
+    scope: Mapped[str] = mapped_column(String(10), default="run")
+    requested_items: Mapped[list[Any]] = mapped_column(BIG_JSON, default=list)
+    interactive: Mapped[bool] = mapped_column(Boolean, default=False)
+    metric_name: Mapped[str] = mapped_column(String(200))
+    threshold: Mapped[float] = mapped_column(Float, default=0.0)
+    status: Mapped[str] = mapped_column(String(20), default="queued")
+    status_message: Mapped[str] = mapped_column(Text, default="")
+    settings: Mapped[dict[str, Any]] = mapped_column(BIG_JSON, default=dict)
+    run_name: Mapped[str] = mapped_column(String(400), default="")
+    items_total: Mapped[int] = mapped_column(Integer, default=0)
+    items_done: Mapped[int] = mapped_column(Integer, default=0)
+    items_failed: Mapped[int] = mapped_column(Integer, default=0)
+    items_skipped: Mapped[int] = mapped_column(Integer, default=0)
+    review_round: Mapped[int] = mapped_column(Integer, default=0)
+    published_items: Mapped[int] = mapped_column(Integer, default=0)
+    protected_items: Mapped[int] = mapped_column(Integer, default=0)
+    started_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    canceled_by_user_id: Mapped[Optional[str]] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+    __table_args__ = (Index("ix_rca_investigations_project_status", "project_id", "status"),)
+
+
+class RcaTask(Base):
+    """One unit of runner work: prepare the run, analyze one item, or review all findings.
+
+    A runner holds a task with a lease (``lease_instance`` and ``heartbeat_at``);
+    a task whose runner went silent goes back to the queue until ``attempt``
+    reaches the limit.
+    """
+
+    __tablename__ = "rca_tasks"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    investigation_id: Mapped[str] = mapped_column(
+        ForeignKey("rca_investigations.id", ondelete="CASCADE"), index=True
+    )
+    project_id: Mapped[str] = mapped_column(String(36))
+    kind: Mapped[str] = mapped_column(String(10))
+    item_id: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    status: Mapped[str] = mapped_column(String(10), default="queued")
+    attempt: Mapped[int] = mapped_column(Integer, default=0)
+    lease_instance: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    claimed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    heartbeat_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    message: Mapped[str] = mapped_column(Text, default="")
+    error: Mapped[str] = mapped_column(Text, default="")
+    result: Mapped[Optional[dict[str, Any]]] = mapped_column(BIG_JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    __table_args__ = (
+        Index("ix_rca_tasks_project_status", "project_id", "status"),
+        UniqueConstraint("investigation_id", "kind", "item_id", name="uq_rca_task_item"),
+    )
+
+
+class RcaArtifact(Base):
+    """A file of an investigation: the prepared run report, the review's report files."""
+
+    __tablename__ = "rca_artifacts"
+
+    investigation_id: Mapped[str] = mapped_column(
+        ForeignKey("rca_investigations.id", ondelete="CASCADE"), primary_key=True
+    )
+    name: Mapped[str] = mapped_column(String(100), primary_key=True)
+    content_type: Mapped[str] = mapped_column(String(100))
+    # zlib-compressed bytes.
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    size: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class PlatformControl(Base):
+    """A switch an admin flips at run time, such as ``drain`` (finish running work, start none)."""
+
+    __tablename__ = "platform_controls"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[Any] = mapped_column(BIG_JSON)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_by_user_id: Mapped[Optional[str]] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )

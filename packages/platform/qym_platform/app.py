@@ -29,6 +29,7 @@ from qym_platform.api.live_ingest import install_live_ingest_openapi, live_inges
 from qym_platform.api.performance_ingest import performance_ingest_router, performance_platform_ingest_router
 from qym_platform.api.live import live_router
 from qym_platform.api.performance import performance_router
+from qym_platform.api.rca import rca_router, rca_runner_router
 from qym_platform.api.analysis import router as analysis_router
 from qym_platform.api.root_cause_dashboard import router as root_cause_dashboard_router
 from qym_platform.api.product_evals import router as product_evals_router
@@ -292,6 +293,7 @@ def create_app(settings: PlatformSettings | None = None) -> FastAPI:
     app.include_router(run_datasets_router)
     app.include_router(live_router)
     app.include_router(performance_router)
+    app.include_router(rca_router)
     app.include_router(factory_router)
     app.include_router(bookmarks_router)  # before runs_router (its {run_id:path} is a catch-all)
     app.include_router(runs_router)
@@ -301,6 +303,7 @@ def create_app(settings: PlatformSettings | None = None) -> FastAPI:
         app.include_router(live_ingest_router)
         app.include_router(performance_ingest_router)
         app.include_router(performance_platform_ingest_router)
+        app.include_router(rca_runner_router)
         install_live_ingest_openapi(app)
         if layout.ingestion_prefix:
             # The ingestion service's paths, so a client or ingress configured
@@ -311,6 +314,7 @@ def create_app(settings: PlatformSettings | None = None) -> FastAPI:
             app.include_router(live_ingest_router, prefix=layout.ingestion_prefix, include_in_schema=False)
             app.include_router(performance_ingest_router, prefix=layout.ingestion_prefix, include_in_schema=False)
             app.include_router(performance_platform_ingest_router, prefix=layout.ingestion_prefix, include_in_schema=False)
+            app.include_router(rca_runner_router, prefix=layout.ingestion_prefix, include_in_schema=False)
             app.include_router(
                 healthz_router(
                     service=layout.service, environment=settings.environment, prefix=layout.ingestion_prefix
@@ -406,11 +410,13 @@ def create_ingestion_app(settings: PlatformSettings | None = None) -> FastAPI:
         app.include_router(live_ingest_router, prefix=layout.ingestion_prefix)
         app.include_router(performance_ingest_router, prefix=layout.ingestion_prefix)
         app.include_router(performance_platform_ingest_router, prefix=layout.ingestion_prefix)
+        app.include_router(rca_runner_router, prefix=layout.ingestion_prefix)
     if layout.ingestion_legacy_paths or not layout.ingestion_prefix:
         app.include_router(ingest_router)
         app.include_router(live_ingest_router)
         app.include_router(performance_ingest_router)
         app.include_router(performance_platform_ingest_router)
+        app.include_router(rca_runner_router)
     install_live_ingest_openapi(app)
     install_request_context(app)
     logger.info("ingestion app created (prefix=%s)", layout.ingestion_prefix or "-")

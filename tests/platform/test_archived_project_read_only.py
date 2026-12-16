@@ -249,6 +249,11 @@ REFUSED = [
     ("PUT", "/api/projects/{project_slug}/performance/targets/{target_id}/tokens/{name}", "/api/projects/pa/performance/targets/missing/tokens/refresh_token", {"json": {"token": "example-token"}}, MEMBER),
     ("DELETE", "/api/projects/{project_slug}/performance/targets/{target_id}/tokens/{name}", "/api/projects/pa/performance/targets/missing/tokens/refresh_token", None, MEMBER),
     ("PUT", "/api/projects/{project_slug}/performance/runner/key", "/api/projects/pa/performance/runner/key", {"json": {"api_key_id": None}}, MGR),
+    # Root cause analysis: settings, the runner key, starting an investigation.
+    ("PUT", "/api/projects/{project_slug}/rca/settings", "/api/projects/pa/rca/settings", {"json": {"enabled": True}}, MGR),
+    ("POST", "/api/projects/{project_slug}/rca/runner-key", "/api/projects/pa/rca/runner-key", None, MGR),
+    ("DELETE", "/api/projects/{project_slug}/rca/runner-key", "/api/projects/pa/rca/runner-key", None, MGR),
+    ("POST", "/api/projects/{project_slug}/rca/investigations", "/api/projects/pa/rca/investigations", {"json": {"run_id": "r1"}}, MEMBER),
     # Runs: review workflow, score and diagnosis edits, delete/restore.
     ("POST", "/v1/runs/{run_id}/submit", "/v1/runs/r1/submit", None, MGR),
     ("POST", "/v1/runs/submit", "/v1/runs/submit", {"json": {"run_ids": ["r1"]}}, MGR),
@@ -735,6 +740,19 @@ KEY_ONLY = [
     ("PUT", "/ingestion/v1/projects/{project_id}/live/sources/{key:path}/days/{day}", "/ingestion/v1/projects/pa/live/sources/w1/days/2026-11-01", {"json": {}}),
     ("POST", "/ingestion/v1/projects/{project_id}/live/sources/{key:path}/turns", "/ingestion/v1/projects/pa/live/sources/w1/turns", {"json": {"turns": [{"turn_id": "t", "turn_at": "2026-11-01T00:00:00Z", "status": "completed", "question": "q"}]}}),
     ("POST", "/ingestion/v1/projects/{project_id}/live/sources/{key:path}/canaries", "/ingestion/v1/projects/pa/live/sources/w1/canaries", {"json": {"results": []}}),
+    # RCA runner routes (the runner key; the key resolution refuses an archived project).
+    ("PUT", "/v1/projects/{project_id}/rca/runner/register", "/v1/projects/pa/rca/runner/register", {"json": {"key": "r1", "name": "r"}}),
+    ("POST", "/v1/projects/{project_id}/rca/runner/heartbeat", "/v1/projects/pa/rca/runner/heartbeat", {"json": {}}),
+    ("POST", "/v1/projects/{project_id}/rca/runner/claim", "/v1/projects/pa/rca/runner/claim", {"json": {"slots": 1}}),
+    ("PUT", "/v1/projects/{project_id}/rca/runner/tasks/{task_id}/artifacts/{name}", "/v1/projects/pa/rca/runner/tasks/t1/artifacts/report.json", {"content": b"{}"}),
+    ("POST", "/v1/projects/{project_id}/rca/runner/tasks/{task_id}/complete", "/v1/projects/pa/rca/runner/tasks/t1/complete", {"json": {"result": {}}}),
+    ("POST", "/v1/projects/{project_id}/rca/runner/tasks/{task_id}/fail", "/v1/projects/pa/rca/runner/tasks/t1/fail", {"json": {"error": "e"}}),
+    ("PUT", "/ingestion/v1/projects/{project_id}/rca/runner/register", "/ingestion/v1/projects/pa/rca/runner/register", {"json": {"key": "r1", "name": "r"}}),
+    ("POST", "/ingestion/v1/projects/{project_id}/rca/runner/heartbeat", "/ingestion/v1/projects/pa/rca/runner/heartbeat", {"json": {}}),
+    ("POST", "/ingestion/v1/projects/{project_id}/rca/runner/claim", "/ingestion/v1/projects/pa/rca/runner/claim", {"json": {"slots": 1}}),
+    ("PUT", "/ingestion/v1/projects/{project_id}/rca/runner/tasks/{task_id}/artifacts/{name}", "/ingestion/v1/projects/pa/rca/runner/tasks/t1/artifacts/report.json", {"content": b"{}"}),
+    ("POST", "/ingestion/v1/projects/{project_id}/rca/runner/tasks/{task_id}/complete", "/ingestion/v1/projects/pa/rca/runner/tasks/t1/complete", {"json": {"result": {}}}),
+    ("POST", "/ingestion/v1/projects/{project_id}/rca/runner/tasks/{task_id}/fail", "/ingestion/v1/projects/pa/rca/runner/tasks/t1/fail", {"json": {"error": "e"}}),
     # Performance runner routes (project API key; the key resolution refuses an archived project).
     ("PUT", "/v1/projects/{project_id}/performance/runners/{key}", "/v1/projects/pa/performance/runners/r1", {"json": {"name": "r"}}),
     ("POST", "/v1/projects/{project_id}/performance/runners/{key}/heartbeat", "/v1/projects/pa/performance/runners/r1/heartbeat", {"json": {"at": "2026-11-01T00:00:00Z", "state": "idle"}}),
@@ -842,6 +860,7 @@ ALLOWED = {
     ("POST", "/api/runs/{run_id:path}/analysis-rule-jobs/{job_id}/cancel"): "stops a running job",
     ("POST", "/api/projects/{project_slug}/analysis-rule-jobs/{job_id}/cancel"): "stops a running job",
     ("POST", "/api/projects/{project_slug}/performance/runs/{run_id}/stop"): "stops a running job",
+    ("POST", "/api/projects/{project_slug}/rca/investigations/{investigation_id}/cancel"): "stops a running job",
 }
 
 

@@ -174,8 +174,19 @@ def _require_api_key_project_access(db: Session, row: ApiKey, user: User) -> Non
         )
 
 
-def resolve_api_key_principal(db: Session, token: str) -> Principal:
-    """Authenticate a bearer API key and return the principal it acts as."""
+# Keys of these kinds work only on their own routes: an RCA runner key reads the
+# runs its project's runner analyzes and writes its findings, nothing else.
+RUNNER_KEY_KINDS = ("rca_runner",)
+
+
+def resolve_api_key_principal(
+    db: Session, token: str, *, runner_kind: Optional[str] = None
+) -> Principal:
+    """Authenticate a bearer API key and return the principal it acts as.
+
+    A runner key (``RUNNER_KEY_KINDS``) is refused unless ``runner_kind`` names
+    its kind, and a ``runner_kind`` route refuses every other key.
+    """
     prefix = api_key_prefix(token)
     row = (
         db.query(ApiKey)
@@ -207,6 +218,17 @@ def resolve_api_key_principal(db: Session, token: str) -> Principal:
             headers={"X-Qym-Key-State": "owner_disabled"},
         )
     _require_api_key_project_access(db, row, user)
+    if (row.kind in RUNNER_KEY_KINDS or runner_kind is not None) and row.kind != runner_kind:
+        logger.info("API key rejected: kind %s on the wrong routes (key=%s)", row.kind, row.id)
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                "This key works only for its runner"
+                if row.kind in RUNNER_KEY_KINDS
+                else "This route needs the project's runner key"
+            ),
+            headers={"X-Qym-Key-State": "scope_denied"},
+        )
     scopes = tuple(str(scope).strip() for scope in (row.scopes or []) if str(scope).strip())
     return Principal(
         user=user,
@@ -226,6 +248,19 @@ def require_api_key_principal(
     if not token:
         raise HTTPException(status_code=401, detail="Missing Bearer API key")
     principal = resolve_api_key_principal(db, token)
+    db.info[PRINCIPAL_INFO_KEY] = principal
+    return principal
+
+
+def require_rca_runner_principal(
+    db: Session = Depends(get_db),
+    authorization: Optional[str] = Header(default=None),
+) -> Principal:
+    """A project's RCA runner key (kind ``rca_runner``), and no other key."""
+    token = _bearer_token(authorization)
+    if not token:
+        raise HTTPException(status_code=401, detail="Missing Bearer API key")
+    principal = resolve_api_key_principal(db, token, runner_kind="rca_runner")
     db.info[PRINCIPAL_INFO_KEY] = principal
     return principal
 

@@ -7,6 +7,7 @@ import { analyzerHref } from '../../lib/runActions';
 import { useRunPage } from '../../RunContext';
 import { messageFor } from '../items/ScoreEditor';
 import styles from './Panels.module.css';
+import { RcaPanel } from './RcaPanel';
 import { RootCauseCards, rootCausesOf } from './RootCauseCards';
 
 export function RootCauseTab() {
@@ -24,6 +25,7 @@ export function RootCauseTab() {
   const active = api.view.filters.rootCause ?? [];
   return (
     <div className={styles.stack}>
+      <RcaPanel />
       <div className={styles.controls}>
         <Select
           label="Metric"

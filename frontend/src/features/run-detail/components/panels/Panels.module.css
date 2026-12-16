@@ -904,3 +904,9 @@
   font-family: var(--font-mono);
   font-size: var(--font-sm);
 }
+
+/* An item id in the RCA steps table: data, so mono (§1). */
+.mono {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}

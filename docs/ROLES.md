@@ -73,6 +73,11 @@ Roles:
 | PUT | `/api/projects/{project_slug}/performance/targets/{target_id}/tokens/{name}` | member |
 | DELETE | `/api/projects/{project_slug}/performance/targets/{target_id}/tokens/{name}` | member |
 | PUT | `/api/projects/{project_slug}/performance/runner/key` | manager |
+| PUT | `/api/projects/{project_slug}/rca/settings` | manager |
+| POST | `/api/projects/{project_slug}/rca/runner-key` | manager |
+| DELETE | `/api/projects/{project_slug}/rca/runner-key` | manager |
+| POST | `/api/projects/{project_slug}/rca/investigations` | member |
+| POST | `/api/projects/{project_slug}/rca/investigations/{investigation_id}/cancel` | owner_or_manager |
 | POST | `/api/runs/delete` | owner_or_manager |
 | POST | `/api/runs/purge` | admin |
 | POST | `/api/runs/restore` | admin |
@@ -143,6 +148,12 @@ Roles:
 | PUT | `/ingestion/v1/projects/{project_id}/live/sources/{key}/turns/{turn_id:path}/charts/{ref}/snapshot` | api_key |
 | PUT | `/ingestion/v1/projects/{project_id}/live/sources/{key}/chart-styles/{sha256}` | api_key |
 | PUT | `/ingestion/v1/projects/{project_id}/performance/runners/{key}` | api_key |
+| PUT | `/ingestion/v1/projects/{project_id}/rca/runner/register` | api_key |
+| POST | `/ingestion/v1/projects/{project_id}/rca/runner/heartbeat` | api_key |
+| POST | `/ingestion/v1/projects/{project_id}/rca/runner/claim` | api_key |
+| PUT | `/ingestion/v1/projects/{project_id}/rca/runner/tasks/{task_id}/artifacts/{name}` | api_key |
+| POST | `/ingestion/v1/projects/{project_id}/rca/runner/tasks/{task_id}/complete` | api_key |
+| POST | `/ingestion/v1/projects/{project_id}/rca/runner/tasks/{task_id}/fail` | api_key |
 | POST | `/ingestion/v1/projects/{project_id}/performance/runners/{key}/heartbeat` | api_key |
 | POST | `/ingestion/v1/projects/{project_id}/performance/runners/{key}/events` | api_key |
 | POST | `/ingestion/v1/projects/{project_id}/performance/runners/{key}/runs/{run_id}/claim` | api_key |
@@ -244,6 +255,12 @@ Roles:
 | PUT | `/v1/projects/{project_id}/live/sources/{key}/turns/{turn_id:path}/charts/{ref}/snapshot` | api_key |
 | PUT | `/v1/projects/{project_id}/live/sources/{key}/chart-styles/{sha256}` | api_key |
 | PUT | `/v1/projects/{project_id}/performance/runners/{key}` | api_key |
+| PUT | `/v1/projects/{project_id}/rca/runner/register` | api_key |
+| POST | `/v1/projects/{project_id}/rca/runner/heartbeat` | api_key |
+| POST | `/v1/projects/{project_id}/rca/runner/claim` | api_key |
+| PUT | `/v1/projects/{project_id}/rca/runner/tasks/{task_id}/artifacts/{name}` | api_key |
+| POST | `/v1/projects/{project_id}/rca/runner/tasks/{task_id}/complete` | api_key |
+| POST | `/v1/projects/{project_id}/rca/runner/tasks/{task_id}/fail` | api_key |
 | POST | `/v1/projects/{project_id}/performance/runners/{key}/heartbeat` | api_key |
 | POST | `/v1/projects/{project_id}/performance/runners/{key}/events` | api_key |
 | POST | `/v1/projects/{project_id}/performance/runners/{key}/runs/{run_id}/claim` | api_key |

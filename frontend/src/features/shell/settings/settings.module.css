@@ -293,3 +293,8 @@
 .tokenLink {
   text-decoration: none;
 }
+
+/* A key prefix in running text: data, so mono (§1). */
+.mono {
+  font-family: var(--font-mono);
+}
