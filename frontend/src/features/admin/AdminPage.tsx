@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useAdminUsers, useAllProjects, useMaintenance } from '@/api/admin';
+import { useAdminWork } from '@/api/adminWork';
 import { ADMIN_TABS, type AdminTab } from '@/app/routes';
 import { useDocumentTitle } from '@/features/shell/hooks';
 import { constrained } from '@/features/shell/layout';
@@ -11,6 +12,7 @@ import { MaintenanceTab } from './maintenance/MaintenanceTab';
 import { ProjectsTab } from './projects/ProjectsTab';
 import { RunsTab } from './runs/RunsTab';
 import { UsersTab } from './users/UsersTab';
+import { WorkTab } from './work/WorkTab';
 import styles from './AdminPage.module.css';
 import { APP_LOCALE } from '@/lib/dates';
 
@@ -23,6 +25,7 @@ export function AdminPage() {
   const users = useAdminUsers();
   const projects = useAllProjects();
   const maint = useMaintenance(selected === 'maintenance');
+  const work = useAdminWork(selected === 'work');
   const [status, setStatus] = useState('');
   useEffect(() => {
     if (!status) return;
@@ -40,7 +43,7 @@ export function AdminPage() {
     <div className={constrained} data-admin-page>
       <PageHeader
         title="Admin"
-        description="Platform-wide runs, projects, users, maintenance and the feedback assistant."
+        description="Platform-wide runs, running work, projects, users, maintenance and the feedback assistant."
       />
       <p className={styles.srOnly} role="status" aria-live="polite" data-status-line>
         {status}
@@ -82,6 +85,7 @@ export function AdminPage() {
         label="Admin sections"
         items={[
           { id: 'runs', label: 'Runs' },
+          { id: 'work', label: 'Work', count: work.data?.work.length || undefined },
           { id: 'projects', label: 'Projects', count: projects.data?.length },
           { id: 'users', label: 'Users', count: users.data?.length },
           { id: 'maintenance', label: 'Maintenance', count: activeJobs || undefined },
@@ -91,6 +95,7 @@ export function AdminPage() {
         onSelect={(id) => navigate(`/admin/${id as AdminTab}`)}
       >
         <TabPanel id="runs">{selected === 'runs' ? <RunsTab announce={setStatus} /> : null}</TabPanel>
+        <TabPanel id="work">{selected === 'work' ? <WorkTab /> : null}</TabPanel>
         <TabPanel id="projects">{selected === 'projects' ? <ProjectsTab /> : null}</TabPanel>
         <TabPanel id="users">{selected === 'users' ? <UsersTab /> : null}</TabPanel>
         <TabPanel id="maintenance">{selected === 'maintenance' ? <MaintenanceTab /> : null}</TabPanel>

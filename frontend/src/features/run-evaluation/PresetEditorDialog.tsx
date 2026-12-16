@@ -222,6 +222,7 @@ export function PresetEditorDialog({ projectId, preset, open, onOpenChange }: Pr
               />
               <Select
                 label="Type"
+                help="The service’s own type wins when its schema declares the setting."
                 items={TYPE_ITEMS}
                 value={field.type}
                 onChange={(key) => setField(index, { type: (key as LaunchFieldType) ?? 'text' })}

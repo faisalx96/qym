@@ -1819,3 +1819,28 @@ def test_recompute_status_does_not_load_job_json(sessions):
     for statement in statements:
         for column in ("request_body", "remote_result", "params"):
             assert f"eval_experiment_jobs.{column}" not in statement
+
+
+def test_drain_holds_queued_jobs_and_still_follows_submitted_ones(sessions, service, clock):
+    from qym_platform.services.platform_controls import set_drain
+
+    seed = _seed(sessions, jobs=2)
+    first, second = seed["job_ids"]
+    _update_job(sessions, second, status=EvalJobStatus.QUEUED, next_attempt_at=clock() + timedelta(hours=1))
+    d = _dispatcher(sessions, service, clock)
+    assert d.tick() == 1  # the first job goes out
+    with sessions() as db:
+        set_drain(db, True, user_id=None, now=clock())
+        db.commit()
+    _update_job(sessions, second, next_attempt_at=None)
+    clock.advance(11)
+    d.tick()
+    # The submitted job is still polled; the queued one waits for the deploy.
+    assert service.submitted_job_ids == [first]
+    assert _job(sessions, second).status == EvalJobStatus.QUEUED
+    assert _job(sessions, first).submit_attempts == 1
+    with sessions() as db:
+        set_drain(db, False, user_id=None, now=clock())
+        db.commit()
+    d.tick()
+    assert sorted(service.submitted_job_ids) == sorted([first, second])

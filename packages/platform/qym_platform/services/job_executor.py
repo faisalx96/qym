@@ -19,6 +19,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from sqlalchemy.orm import sessionmaker
 
 from qym_platform.services.job_registry import job_registry
+from qym_platform.services.platform_controls import is_draining_safe
 from qym_platform.log import get_logger
 
 logger = get_logger(__name__)
@@ -89,6 +90,7 @@ class JobExecutor:
         self.last_poll_at: Optional[float] = None
         self.claimed_total = 0
         self.last_error: Optional[str] = None
+        self._session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
     def _resolve_kinds(
         self,
@@ -107,6 +109,10 @@ class JobExecutor:
     def poll_once(self) -> int:
         """Claim and start what fits now; returns how many jobs were started."""
         started = 0
+        # An admin drains the platform before a deploy: running jobs finish, none starts.
+        if is_draining_safe(self._session_factory):
+            self.last_poll_at = time.time()
+            return 0
         for kind, manager, adopt, failed_status in self._resolve_kinds():
             slots = manager.free_slots()
             if slots <= 0:

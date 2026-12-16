@@ -1,0 +1,14 @@
+/* Admin -> Work: the running work table and the RCA runners table. */
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+/* Title on the first line, kind and progress under it. */
+.what {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-width: 0;
+}

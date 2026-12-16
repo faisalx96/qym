@@ -3,7 +3,7 @@
  * (relative to the router basename = the platform root path). Area agents replace the placeholder
  * elements in router.tsx; the paths here are the contract.
  */
-export const ADMIN_TABS = ['runs', 'projects', 'users', 'maintenance', 'feedback'] as const;
+export const ADMIN_TABS = ['runs', 'work', 'projects', 'users', 'maintenance', 'feedback'] as const;
 export type AdminTab = (typeof ADMIN_TABS)[number];
 
 export const ROUTES = {

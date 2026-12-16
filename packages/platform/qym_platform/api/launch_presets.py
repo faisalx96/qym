@@ -136,7 +136,7 @@ def _apply(
     env, config_preset, version = svc.resolve_source(
         db, project_id, body.environment_id, body.config_preset_id, body.config_preset_version
     )
-    fields = svc.normalize_fields(body.fields)
+    fields = svc.apply_schema_types(db, env, svc.normalize_fields(body.fields))
     if body.dataset and any(f["pointer"] == svc.DATASET_POINTER for f in fields):
         # Both would set the dataset; the field's default plays the fixed dataset's role.
         raise LaunchPresetError(

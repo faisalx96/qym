@@ -18,8 +18,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision = "0110"
-# TODO(parent): rebase onto 0109 (the RCA runner migration) at merge.
-down_revision = "0108"
+down_revision = "0109"
 branch_labels = None
 depends_on = None
 

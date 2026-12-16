@@ -27,10 +27,14 @@
 }
 
 .choice {
+  block-size: 100%;
+}
+
+/* Name on its own line, the description under it. */
+.choiceBody {
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
-  block-size: 100%;
 }
 
 .choiceName {
@@ -215,7 +219,8 @@
 .editorRow {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  align-items: end;
+  /* Labels on one line: a field's help text grows downwards, never pushes its neighbours. */
+  align-items: start;
   gap: var(--space-md);
 }
 
@@ -243,6 +248,7 @@
 }
 
 .rowRemove {
+  align-self: end;
   justify-self: start;
 }
 

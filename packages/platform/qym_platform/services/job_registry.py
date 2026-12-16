@@ -661,6 +661,25 @@ class JobRegistry:
             rows = [_row_dict(row) for row in conn.execute(stmt)]
         return [row for row in rows if not row["lost"]]
 
+    def active_all(self, db: Any, *, limit: int = 200) -> List[Dict[str, Any]]:
+        """Unfinished jobs of every kind whose process is alive, oldest first (Admin -> Work)."""
+        engine = _engine_of_session(db)
+        if engine is None:
+            return []
+        stmt = (
+            select(_TABLE)
+            .where(_TABLE.c.active.is_(True))
+            .order_by(_TABLE.c.created_at)
+            .limit(limit)
+        )
+        with _read_connection(db, engine) as conn:
+            if _uses_db_clock(conn):
+                stmt = stmt.add_columns(
+                    func.timezone("utc", func.now(), type_=DateTime).label("_db_now")
+                )
+            rows = [_row_dict(row) for row in conn.execute(stmt)]
+        return [row for row in rows if not row["lost"]]
+
     def request_cancel(
         self,
         db: Any,

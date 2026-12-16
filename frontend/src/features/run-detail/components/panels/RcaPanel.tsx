@@ -99,14 +99,14 @@ export function RcaPanel() {
   return (
     <Card
       as="section"
-      aria-label="Root cause analysis"
+      aria-label="Agent investigation"
       data-testid="rca-panel"
       header={
         <CardTitle
-          title="Root cause analysis"
-          description={`An agent investigates each item whose ${metric || 'score'} pass rate is at or under ${
+          title="Agent investigation"
+          description={`The project’s RCA runner investigates each item whose ${metric || 'score'} pass rate is at or under ${
             settings.data ? settings.data.settings.threshold : '…'
-          }, then one review checks all findings together. The findings become issues to review.`}
+          }, reading its traces with your RCA kit, then one review checks all findings together. The findings become issues to review.`}
           aside={
             <Button
               size="sm"
@@ -116,12 +116,13 @@ export function RcaPanel() {
               disabledReason={active ? 'An investigation of this run is in progress' : (why ?? undefined)}
               onPress={analyze}
             >
-              Analyze failures
+              Start investigation
             </Button>
           }
         />
       }
     >
+      {error || settings.data?.drain || shown ? (
       <div className={styles.stack}>
         {error ? (
           <InlineNotice tone="danger" lead="Not started." data-testid="rca-start-error">
@@ -135,6 +136,7 @@ export function RcaPanel() {
         ) : null}
         {shown ? <InvestigationView slug={slug} runId={runId} investigation={shown} /> : null}
       </div>
+      ) : null}
     </Card>
   );
 }

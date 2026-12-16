@@ -93,7 +93,9 @@ export const Card = forwardRef<HTMLElement, CardProps>(function Card(
   const inner = (
     <>
       {header ? <div className={styles.header}>{header}</div> : null}
-      <div className={styles.body}>{children}</div>
+      {children === null || children === undefined || children === false ? null : (
+        <div className={styles.body}>{children}</div>
+      )}
       {footer ? <div className={styles.footer}>{footer}</div> : null}
     </>
   );

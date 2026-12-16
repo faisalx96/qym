@@ -238,6 +238,118 @@ def normalize_summary_metrics(raw: Any) -> List[Dict[str, Any]]:
     return out
 
 
+_JSON_TYPE_TO_FIELD = {"integer": "integer", "number": "number", "boolean": "boolean", "string": "text"}
+
+
+def _resolve_node(node: Any, defs: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    """A schema node with ``$ref`` followed and a nullable union narrowed to its non-null branch."""
+    for _ in range(10):
+        if not isinstance(node, Mapping):
+            return None
+        ref = node.get("$ref")
+        if isinstance(ref, str):
+            node = defs.get(ref.rsplit("/", 1)[-1])
+            continue
+        branches = node.get("anyOf") or node.get("oneOf")
+        if isinstance(branches, list):
+            real = [b for b in branches if not (isinstance(b, Mapping) and b.get("type") == "null")]
+            if len(real) == 1:
+                node = real[0]
+                continue
+        return dict(node)
+    return None
+
+
+def _schema_node(schema: Optional[Mapping[str, Any]], parts: Sequence[str]) -> Optional[Dict[str, Any]]:
+    if not isinstance(schema, Mapping):
+        return None
+    defs = schema.get("$defs") or schema.get("definitions") or {}
+    node: Optional[Dict[str, Any]] = _resolve_node(schema, defs)
+    for part in parts:
+        props = node.get("properties") if node else None
+        if not isinstance(props, Mapping) or part not in props:
+            return None
+        node = _resolve_node(props[part], defs)
+    return node
+
+
+def schema_field_type(
+    db: Session, env: EvalEnvironment, pointer: str
+) -> Optional[Tuple[str, Optional[List[Any]]]]:
+    """``(type, choices)`` the Evaluation Service declares for ``pointer``, or ``None`` when it does not say.
+
+    The eval team picks a type for each exposed setting; when the service's schema
+    declares one, the schema wins, so a member's value is sent as the service expects
+    (``"3"`` for an integer setting would be refused at launch).
+    """
+    parts = split_pointer(pointer)
+    if not parts:
+        return None
+    if parts[0] == "evaluator":
+        from qym_platform.services.eval_config import EvaluatorInputs
+        from qym_platform.services.eval_evaluator_schema import environment_evaluator_schema
+
+        schema = environment_evaluator_schema(db, env) or EvaluatorInputs.model_json_schema()
+        node = _schema_node(schema, parts[1:])
+    elif parts[0] == "env_overrides":
+        row = db.get(EvalEnvironmentSchema, env.current_schema_id) if env.current_schema_id else None
+        node = _schema_node(row.schema_json if row is not None else None, parts[1:])
+    else:
+        return None
+    if not node:
+        return None
+    enum = node.get("enum")
+    if isinstance(enum, list) and enum and all(
+        isinstance(o, (str, int, float)) and not isinstance(o, bool) for o in enum
+    ):
+        return "choice", list(enum)
+    kind = _JSON_TYPE_TO_FIELD.get(str(node.get("type") or ""))
+    return (kind, None) if kind else None
+
+
+def apply_schema_types(
+    db: Session, env: EvalEnvironment, fields: List[Dict[str, Any]]
+) -> List[Dict[str, Any]]:
+    """The fields with each type taken from the service's schema where it declares one."""
+    out = []
+    for field in fields:
+        declared = schema_field_type(db, env, field["pointer"]) if field["type"] != "dataset" else None
+        if declared is not None:
+            kind, choices = declared
+            if kind != field["type"] or (kind == "choice" and not field.get("options")):
+                field = {**field, "type": kind}
+                if kind == "choice":
+                    field["options"] = field.get("options") or choices
+                else:
+                    field.pop("options", None)
+                if "default" in field:
+                    field["default"] = coerce_value(field, field["default"])
+        out.append(field)
+    return out
+
+
+_SCHEMA_TYPE_WORDS = {
+    "integer": "must be a whole number",
+    "number": "must be a number",
+    "boolean": "must be yes or no",
+    "string": "must be text",
+}
+
+
+def _plain_message(message: str) -> str:
+    """A JSON-schema message in plain words (``'3' is not of type 'integer'`` → must be a whole number)."""
+    match = re.search(r"is not of type '(\w+)'", message)
+    if match and match.group(1) in _SCHEMA_TYPE_WORDS:
+        return f"This value {_SCHEMA_TYPE_WORDS[match.group(1)]}."
+    if " is less than the minimum of " in message:
+        return "This value is too small (the lowest allowed is " + message.rsplit(" ", 1)[-1] + ")."
+    if " is greater than the maximum of " in message:
+        return "This value is too large (the highest allowed is " + message.rsplit(" ", 1)[-1] + ")."
+    if " is not one of " in message:
+        return "This value is not one of the allowed choices."
+    return message
+
+
 def coerce_value(field: Mapping[str, Any], value: Any) -> Any:
     """A member's value in the field's type, or a plain 422 naming the field."""
     label = field.get("label") or field.get("pointer")
@@ -490,7 +602,7 @@ def plain_launch_errors(
                 {
                     "pointer": field["pointer"] if field else None,
                     "label": field["label"] if field else None,
-                    "message": str(error.get("message") or "This value is not valid."),
+                    "message": _plain_message(str(error.get("message") or "This value is not valid.")),
                 }
             )
         if any(e["pointer"] for e in out):

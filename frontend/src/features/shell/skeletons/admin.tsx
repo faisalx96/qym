@@ -179,6 +179,16 @@ const JOB_COLUMNS: Column<unknown>[] = [
   { id: 'finished', header: 'Finished', type: 'date', width: 160, priority: 3 },
 ];
 
+/** WorkTab's columns (features/admin/work/WorkTab.tsx), without cells. */
+const WORK_COLUMNS: Column<unknown>[] = [
+  { id: 'what', header: 'Work', flex: true, minWidth: 280 },
+  { id: 'project', header: 'Project', width: 180 },
+  { id: 'state', header: 'State', type: 'status', width: 110 },
+  { id: 'by', header: 'Started by', width: 170 },
+  { id: 'time', header: 'For', type: 'number', width: 90 },
+  { id: 'stop', header: '', width: 80 },
+];
+
 /** DbStatsTables' columns (features/admin/maintenance/MaintenanceTab.tsx), without cells. */
 const EVENT_COLUMNS: Column<unknown>[] = [
   { id: 'type', header: 'Event type', flex: true, minWidth: 120, type: 'id' },
@@ -361,6 +371,12 @@ function AdminTabBody({ tab }: { tab: string }) {
       );
     case 'maintenance':
       return <AdminMaintenanceSkeleton />;
+    case 'work':
+      return (
+        <Section title="Running work" description={<Bone w="22ch" />}>
+          <BoneTable label="Running work" columns={WORK_COLUMNS} rows={3} />
+        </Section>
+      );
     case 'feedback':
       return <FeedbackAgentSkeleton />;
     default:
@@ -395,7 +411,7 @@ export function AdminSkeleton() {
     <div className={constrained}>
       <SkeletonHeader
         title="Admin"
-        description="Platform-wide runs, projects, users, maintenance and the feedback assistant."
+        description="Platform-wide runs, running work, projects, users, maintenance and the feedback assistant."
       />
       <div className={adminStyles.totals}>
         <StatStrip
@@ -432,6 +448,7 @@ export function AdminSkeleton() {
         label="Admin sections"
         items={[
           { id: 'runs', label: 'Runs' },
+          { id: 'work', label: 'Work' },
           { id: 'projects', label: 'Projects', count: projects?.length },
           { id: 'users', label: 'Users', count: users?.length },
           { id: 'maintenance', label: 'Maintenance', count: activeJobs || undefined },

@@ -558,3 +558,33 @@ def test_findings_are_published_when_the_report_files_could_not_be_made(client, 
         item = db.scalars(select(RunItem).where(RunItem.run_id == "r1", RunItem.item_id == "i1")).one()
         (issue,) = item.item_metadata["metric_analyses"]["accuracy"]["root_cause_issues"]
         assert "- The span returned no rows.\n- The filter used the wrong year." in issue["finding"]
+
+
+def test_admin_work_lists_investigations_and_the_drain_switch_pauses_runners(client, factory):
+    with factory() as db:
+        db.add(User(id="adm", email="adm@x.com", role=UserRole.ADMIN))
+        db.commit()
+    admin = {"X-User-Email": "adm@x.com", "Origin": ORIGIN}
+    token = _enable(client)
+    _register(client, token)
+    inv = _start(client).json()["investigation"]
+
+    assert client.get("/api/admin/work", headers=MGR).status_code == 403
+    page = client.get("/api/admin/work", headers=admin).json()
+    (row,) = [w for w in page["work"] if w["kind"] == "rca"]
+    assert row["id"] == inv["id"] and row["project"]["slug"] == "pa"
+    assert row["path"] == "runs/r1#root-cause" and row["can_cancel"] is True
+    assert row["started_by"] == "member@x.com"
+    assert [r["project"]["slug"] for r in page["runners"]] == ["pa"]
+    assert page["drain"]["on"] is False
+
+    assert client.put("/api/admin/drain", headers=MGR, json={"on": True}).status_code == 403
+    page = client.put("/api/admin/drain", headers=admin, json={"on": True}).json()
+    assert page["drain"]["on"] is True and page["drain"]["by"] == "adm"
+    assert _claim(client, token) == []
+    client.put("/api/admin/drain", headers=admin, json={"on": False})
+    assert len(_claim(client, token)) == 1
+
+    stopped = client.post(f"/api/admin/work/rca/{inv['id']}/cancel", headers=admin).json()["investigation"]
+    assert stopped["status"] == "canceled"
+    assert [w for w in client.get("/api/admin/work", headers=admin).json()["work"] if w["kind"] == "rca"] == []

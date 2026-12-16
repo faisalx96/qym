@@ -14,6 +14,8 @@ export const loadDeepTab = once(() => import('./components/panels/DeepTab'));
 export const loadCategoriesTab = once(() => import('./components/panels/CategoriesTab'));
 export const loadErrorsTab = once(() => import('./components/panels/ErrorsTab'));
 export const loadRootCauseTab = once(() => import('./components/panels/RootCauseTab'));
+// The RCA runner block alone, for the empty Root cause section (a run with no analysis can still start one).
+export const loadRcaPanel = once(() => import('./components/panels/RcaPanel'));
 
 /**
  * The panel chunks other than the Overview and the Items table (those two go first and have their own calls), all at

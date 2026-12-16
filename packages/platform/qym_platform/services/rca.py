@@ -39,11 +39,12 @@ from sqlalchemy.orm import Session
 
 from qym_platform.auth import Principal
 from qym_platform.datetime_utils import to_api_timestamp, utc_now_naive
+# The drain switch is platform-wide; re-exported for the RCA routes.
+from qym_platform.services.platform_controls import drain_state, is_draining, set_drain  # noqa: F401
 from qym_platform.db.models import (
     RCA_ACTIVE_STATUSES,
     RCA_FINAL_STATUSES,
     ApiKey,
-    PlatformControl,
     Project,
     RcaArtifact,
     RcaInvestigation,
@@ -100,7 +101,6 @@ ARTIFACTS: dict[str, dict[str, str]] = {
     },
 }
 ARTIFACT_MAX_BYTES = 64 * 1024 * 1024
-DRAIN_KEY = "drain"
 
 
 class RcaError(Exception):
@@ -230,35 +230,6 @@ def runner_key_payload(db: Session, settings: RcaSettings) -> Optional[dict[str,
         "created_at": to_api_timestamp(key.created_at),
         "owner": owner.display_name or owner.email if owner else None,
     }
-
-
-# --------------------------------------------------------------------------- drain
-
-
-def drain_state(db: Session) -> dict[str, Any]:
-    """``{"on": bool, "since": iso or None, "by": user id or None}``."""
-    row = db.get(PlatformControl, DRAIN_KEY)
-    on = bool(row is not None and isinstance(row.value, dict) and row.value.get("on"))
-    return {
-        "on": on,
-        "since": to_api_timestamp(row.updated_at) if row is not None and on else None,
-        "by": row.updated_by_user_id if row is not None and on else None,
-    }
-
-
-def is_draining(db: Session) -> bool:
-    return drain_state(db)["on"]
-
-
-def set_drain(db: Session, on: bool, *, user_id: Optional[str], now: datetime) -> None:
-    row = db.get(PlatformControl, DRAIN_KEY)
-    if row is None:
-        row = PlatformControl(key=DRAIN_KEY, value={"on": on}, updated_at=now, updated_by_user_id=user_id)
-        db.add(row)
-    else:
-        row.value = {"on": on}
-        row.updated_at = now
-        row.updated_by_user_id = user_id
 
 
 # --------------------------------------------------------------------------- investigations

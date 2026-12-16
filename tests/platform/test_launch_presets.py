@@ -200,6 +200,7 @@ def test_invalid_value_names_the_field_in_plain_words(client, session_factory, p
     detail = res.json()["detail"]
     assert detail["message"] == "Some values are not valid. Fix them and run again."
     assert any(e["label"] == "Passes" for e in detail["errors"])
+    assert all("of type" not in e["message"] and "minimum of" not in e["message"] for e in detail["errors"])
 
 
 def test_second_click_returns_the_first_launch(client, session_factory, preset):
@@ -356,3 +357,23 @@ def test_pointer_rules():
     doc: dict = {}
     svc.set_pointer(doc, "/a/b~1c", 1)
     assert doc == {"a": {"b/c": 1}} and svc.get_pointer(doc, "/a/b~1c") == 1
+
+
+def test_a_setting_takes_its_type_from_the_service_schema(client, session_factory, env, conn):
+    """A manager who leaves an integer setting as Text still gets a launch the service accepts."""
+    version = _add_preset_version(session_factory, env, _spec(conn.id))
+    body = _body(env, version)
+    body["fields"] = [
+        {"pointer": "/evaluator/config/samples", "label": "Passes", "type": "text", "default": "2"},
+        {"pointer": THRESHOLD, "label": "Search threshold", "type": "text"},
+    ]
+    res = client.post(_url(), headers=_headers(MANAGER), json=body)
+    assert res.status_code == 200, res.text
+    fields = {f["pointer"]: f for f in res.json()["fields"]}
+    assert fields["/evaluator/config/samples"]["type"] == "integer"
+    assert fields["/evaluator/config/samples"]["default"] == 2
+    assert fields[THRESHOLD]["type"] == "number"
+    res = _run(client, res.json()["id"], {"/evaluator/config/samples": "3"})
+    assert res.status_code == 200, res.text
+    (job,) = _jobs(session_factory, res.json()["launch"]["experiment_id"])
+    assert job.request_body["evaluator"]["config"]["samples"] == 3

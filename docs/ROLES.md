@@ -19,9 +19,11 @@ Roles:
 
 | Method | Route | Least role |
 |---|---|---|
+| PUT | `/api/admin/drain` | admin |
 | POST | `/api/admin/maintenance/jobs` | admin |
 | POST | `/api/admin/maintenance/jobs/{job_id}/cancel` | admin |
 | POST | `/api/admin/maintenance/jobs/{job_id}/start` | admin |
+| POST | `/api/admin/work/rca/{investigation_id}/cancel` | admin |
 | POST | `/api/analysis-jobs/active-runs` | reader |
 | POST | `/api/corrections/approve-metric-analysis` | review_rule |
 | POST | `/api/corrections/bulk` | member |

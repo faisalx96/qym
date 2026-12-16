@@ -39,6 +39,7 @@ from qym_platform.api.insights import router as insights_router
 from qym_platform.api.dashboard import router as dashboard_router
 from qym_platform.api.dashboard_stats import router as dashboard_stats_router
 from qym_platform.api.admin import router as admin_router
+from qym_platform.api.admin_work import router as admin_work_router
 from qym_platform.api.feedback import router as feedback_router
 from qym_platform.api.bookmarks import router as bookmarks_router
 from qym_platform.api.factory import router as factory_router
@@ -290,6 +291,7 @@ def create_app(settings: PlatformSettings | None = None) -> FastAPI:
     app.include_router(dashboard_router)
     app.include_router(dashboard_stats_router)
     app.include_router(admin_router)
+    app.include_router(admin_work_router)
     app.include_router(feedback_router)
     app.include_router(step_latency_router)
     app.include_router(run_datasets_router)

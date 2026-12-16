@@ -94,10 +94,12 @@ export function RunEvaluationPage() {
                     className={styles.choice}
                     aria-label={preset.name}
                   >
-                    <span className={styles.choiceName}>{preset.name}</span>
-                    {preset.description ? (
-                      <span className={styles.choiceText}>{preset.description}</span>
-                    ) : null}
+                    <span className={styles.choiceBody}>
+                      <span className={styles.choiceName}>{preset.name}</span>
+                      {preset.description ? (
+                        <span className={styles.choiceText}>{preset.description}</span>
+                      ) : null}
+                    </span>
                   </Card>
                 </li>
               ))}

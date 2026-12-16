@@ -848,6 +848,8 @@ ALLOWED = {
     ("POST", "/api/admin/maintenance/jobs"): "platform maintenance",
     ("POST", "/api/admin/maintenance/jobs/{job_id}/start"): "platform maintenance",
     ("POST", "/api/admin/maintenance/jobs/{job_id}/cancel"): "platform maintenance",
+    ("PUT", "/api/admin/drain"): "platform maintenance (pauses new work before a deploy)",
+    ("POST", "/api/admin/work/rca/{investigation_id}/cancel"): "stops a running job",
     # The admin project lifecycle: archive, unarchive, rename, delete.
     ("PATCH", "/v1/admin/projects/{project_id}"): "admin lifecycle",
     ("POST", "/v1/admin/projects/{project_id}/archive"): "admin lifecycle",

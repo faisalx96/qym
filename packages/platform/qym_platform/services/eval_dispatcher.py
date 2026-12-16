@@ -162,6 +162,7 @@ from .eval_dataset_tokens import (
     has_dataset_token,
     resolve_dataset_token,
 )
+from .platform_controls import is_draining_safe
 from .eval_experiments import (
     ACTIVE_JOB_STATUSES,
     CANCELLING_WAIT_REASON,
@@ -298,6 +299,8 @@ CLAIMABLE_JOB_STATUSES = (
     EvalJobStatus.RUNNING,
     EvalJobStatus.CANCELLING,
 )
+
+DRAIN_CLAIMABLE_JOB_STATUSES = tuple(s for s in CLAIMABLE_JOB_STATUSES if s != EvalJobStatus.QUEUED)
 
 REMOTE_TERMINAL = {"SUCCEEDED", "FAILED", "CANCELLED"}
 # Remote statuses that still hold a service worker or queue slot.
@@ -724,10 +727,13 @@ class EvalDispatcher:
         job = EvalExperimentJob
         lease_free = or_(job.lease_until.is_(None), job.lease_until < now)
         due = or_(job.next_attempt_at.is_(None), job.next_attempt_at <= now)
+        # While an admin drains the platform, no new job goes to the Evaluation
+        # Service; jobs already submitted are still followed to their end.
+        statuses = DRAIN_CLAIMABLE_JOB_STATUSES if is_draining_safe(self.session_factory) else CLAIMABLE_JOB_STATUSES
         with self.session_factory() as db:
             stmt = (
                 select(job.id)
-                .where(job.status.in_(CLAIMABLE_JOB_STATUSES), due, lease_free)
+                .where(job.status.in_(statuses), due, lease_free)
                 .order_by(
                     func.coalesce(job.next_attempt_at, job.created_at),
                     job.created_at,

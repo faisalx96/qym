@@ -7,6 +7,7 @@ import {
   loadLatencyTab,
   loadOverviewTab,
   loadRepeatTab,
+  loadRcaPanel,
   loadRootCauseTab,
 } from '../chunks';
 import { AnalysisSpark } from '@/features/runs-list/AnalyzeAction';
@@ -32,6 +33,7 @@ const DeepTab = panel(loadDeepTab, 'DeepTab');
 const CategoriesTab = panel(loadCategoriesTab, 'CategoriesTab');
 const ErrorsTab = panel(loadErrorsTab, 'ErrorsTab');
 const RootCauseTab = panel(loadRootCauseTab, 'RootCauseTab');
+const RcaPanel = panel(loadRcaPanel, 'RcaPanel');
 
 /** A panel's body: its skeleton while the rows (or the panel's chunk) are on the way; a render error stays inside it. */
 function Staged({
@@ -125,21 +127,28 @@ export function useHasRootCause(): boolean {
 /** RF3 (C113): with no analyses the Root cause section is one line and the purple 'Analyze failures'. */
 function RootCauseEmpty() {
   const { model, api, basePath, readOnly } = useRunPage();
+  // The RCA runner block (null when the project does not use it) sits above the line, so a run with no
+  // analysis yet can start an investigation.
   return (
-    <Stack direction="row" gap="md" align="center" data-testid="root-cause-empty">
-      <Text variant="md" tone="muted" weight={400} as="span">
-        No analysis yet.
-      </Text>
-      {readOnly ? null : (
-        <LinkButton
-          size="sm"
-          variant="meta"
-          to={analyzerHref(basePath, model.viewPass, api.selectedMetric)}
-          icon={<AnalysisSpark filled={false} />}
-        >
-          Analyze failures
-        </LinkButton>
-      )}
+    <Stack direction="column" gap="md">
+      <Suspense fallback={null}>
+        <RcaPanel />
+      </Suspense>
+      <Stack direction="row" gap="md" align="center" data-testid="root-cause-empty">
+        <Text variant="md" tone="muted" weight={400} as="span">
+          No analysis yet.
+        </Text>
+        {readOnly ? null : (
+          <LinkButton
+            size="sm"
+            variant="meta"
+            to={analyzerHref(basePath, model.viewPass, api.selectedMetric)}
+            icon={<AnalysisSpark filled={false} />}
+          >
+            Analyze failures
+          </LinkButton>
+        )}
+      </Stack>
     </Stack>
   );
 }
