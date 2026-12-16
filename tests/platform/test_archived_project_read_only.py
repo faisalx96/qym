@@ -521,6 +521,35 @@ REFUSED = [
         None,
         MGR,
     ),
+    # Launch presets: the eval team's ready-made evaluations and their launches.
+    (
+        "POST",
+        "/v1/projects/{project_id}/launch-presets",
+        "/v1/projects/pa/launch-presets",
+        {"json": {"name": "x", "environment_id": "e1", "config_preset_id": "c1"}},
+        MGR,
+    ),
+    (
+        "PUT",
+        "/v1/projects/{project_id}/launch-presets/{preset_id}",
+        "/v1/projects/pa/launch-presets/lp1",
+        {"json": {"name": "x", "environment_id": "e1", "config_preset_id": "c1"}},
+        MGR,
+    ),
+    (
+        "DELETE",
+        "/v1/projects/{project_id}/launch-presets/{preset_id}",
+        "/v1/projects/pa/launch-presets/lp1",
+        None,
+        MGR,
+    ),
+    (
+        "POST",
+        "/v1/projects/{project_id}/launch-presets/{preset_id}/run",
+        "/v1/projects/pa/launch-presets/lp1/run",
+        {"json": {"values": {}}},
+        MEMBER,
+    ),
 ]
 
 _P ="/api/projects/{project_slug}"

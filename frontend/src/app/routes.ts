@@ -46,6 +46,8 @@ export const ROUTES = {
     charts: 'charts',
     models: 'models',
     experiments: 'experiments',
+    runEvaluation: 'run-evaluation',
+    runEvaluationManage: 'run-evaluation/manage',
     experimentsQueue: 'experiments/queue',
     experimentsSplat: 'experiments/*',
     environments: 'environments/*',

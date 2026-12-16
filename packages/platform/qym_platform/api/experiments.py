@@ -92,7 +92,7 @@ from __future__ import annotations
 import copy
 from dataclasses import dataclass
 from datetime import timedelta
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -1583,6 +1583,24 @@ def create_experiment(
     principal: Principal = Depends(require_ui_principal),
     client_factory: EvalClientFactory = Depends(get_eval_client_factory),
 ) -> Dict[str, Any]:
+    return launch_experiment(project_id, req, db, principal, client_factory)
+
+
+def launch_experiment(
+    project_id: str,
+    req: ExperimentCreateRequest,
+    db: Session,
+    principal: Principal,
+    client_factory: EvalClientFactory,
+    *,
+    on_created: Optional[Callable[[EvalExperiment], None]] = None,
+) -> Dict[str, Any]:
+    """Validate and create an experiment (or preview it with ``dry_run``).
+
+    ``on_created`` runs after the experiment and its jobs are added and before the
+    commit, so a caller's own rows (a launch preset's run link) land in the same
+    transaction (``services/launch_presets``).
+    """
     _require_project_access(db, principal, project_id)
     require_project_writable(db, project_id)
     if not req.dry_run:
@@ -1948,6 +1966,8 @@ def create_experiment(
             "saved_connection_ids": saved_connection_ids,
         },
     )
+    if on_created is not None:
+        on_created(experiment)
     db.commit()
     db.refresh(experiment)
     logger.info(
