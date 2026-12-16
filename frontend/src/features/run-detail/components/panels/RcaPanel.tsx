@@ -3,7 +3,8 @@
  * runner, follow it item by item, stop it, and download the report it made. The findings themselves land on the
  * items as issues pending review, so the cards below this block show them once it is done.
  */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   RCA_ACTIVE,
   rcaFileUrl,
@@ -78,13 +79,29 @@ export function RcaPanel() {
   // The open investigation with its tasks, read on its own every 5 s while it runs.
   const detail = useInvestigation(slug, latest?.id ?? null);
   const shown = detail.data?.investigation ?? latest;
+  const qc = useQueryClient();
+  const seenActive = useRef(false);
+  const status = shown?.status;
+  // The findings land on the run's items as issues: once an investigation this page watched ends, read the
+  // run again so the Root cause section shows them without a reload.
+  useEffect(() => {
+    if (!status) return;
+    if (RCA_ACTIVE.includes(status)) {
+      seenActive.current = true;
+    } else if (seenActive.current) {
+      seenActive.current = false;
+      if (status === 'done') void qc.invalidateQueries({ queryKey: ['run', runId] });
+    }
+  }, [status, qc, runId]);
 
   // An archived project: nothing to start, and old investigations are in Project settings' history only.
   if (readOnly) return null;
+  // Nothing until the settings are read, so the block does not appear and then vanish or change size.
+  if (!settings.data) return null;
   // The project does not use RCA and has never run one: the block stays out of the way.
-  if (settings.data && !settings.data.settings.enabled && !latest) return null;
+  if (!settings.data.settings.enabled && !latest) return null;
 
-  const metric = settings.data?.settings.score_metric ?? '';
+  const metric = settings.data.settings.score_metric;
   const why = blocker(settings.data, model.metricNames.includes(metric));
   const active = shown ? RCA_ACTIVE.includes(shown.status) : false;
 
@@ -105,7 +122,7 @@ export function RcaPanel() {
         <CardTitle
           title="Agent investigation"
           description={`The project’s RCA runner investigates each item whose ${metric || 'score'} pass rate is at or under ${
-            settings.data ? settings.data.settings.threshold : '…'
+            settings.data.settings.threshold
           }, reading its traces with your RCA kit, then one review checks all findings together. The findings become issues to review.`}
           aside={
             <Button
@@ -122,14 +139,14 @@ export function RcaPanel() {
         />
       }
     >
-      {error || settings.data?.drain || shown ? (
+      {error || settings.data.drain || shown ? (
       <div className={styles.stack}>
         {error ? (
           <InlineNotice tone="danger" lead="Not started." data-testid="rca-start-error">
             {error}
           </InlineNotice>
         ) : null}
-        {settings.data?.drain && !error ? (
+        {settings.data.drain && !error ? (
           <InlineNotice tone="warning" lead="Work is paused.">
             An admin paused new work for a deploy. Investigations wait in the queue and start when it ends.
           </InlineNotice>

@@ -307,16 +307,44 @@ def schema_field_type(
     return (kind, None) if kind else None
 
 
+def _is_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _fits_schema(field: Mapping[str, Any], kind: str, choices: Optional[List[Any]]) -> bool:
+    """Whether the eval team's own type is a narrower form of what the service declares.
+
+    A choice of numbers for a number setting, or a whole number for a number setting,
+    sends values the service accepts, so the team's choice is kept.
+    """
+    mine = field.get("type")
+    options = field.get("options") or []
+    if mine == kind and kind != "choice":
+        return True
+    if mine == "choice" and options:
+        if kind == "choice":
+            return all(o in (choices or []) for o in options)
+        if kind == "text":
+            return all(isinstance(o, str) for o in options)
+        if kind == "number":
+            return all(_is_number(o) for o in options)
+        if kind == "integer":
+            return all(_is_number(o) and int(o) == o for o in options)
+        return False
+    return mine == "integer" and kind == "number"
+
+
 def apply_schema_types(
     db: Session, env: EvalEnvironment, fields: List[Dict[str, Any]]
 ) -> List[Dict[str, Any]]:
-    """The fields with each type taken from the service's schema where it declares one."""
+    """The fields with a type the service accepts: the team's own when it fits the
+    service's schema, otherwise the type the schema declares."""
     out = []
     for field in fields:
         declared = schema_field_type(db, env, field["pointer"]) if field["type"] != "dataset" else None
         if declared is not None:
             kind, choices = declared
-            if kind != field["type"] or (kind == "choice" and not field.get("options")):
+            if not _fits_schema(field, kind, choices):
                 field = {**field, "type": kind}
                 if kind == "choice":
                     field["options"] = field.get("options") or choices

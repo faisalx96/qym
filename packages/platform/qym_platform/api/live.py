@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from qym_platform.auth import Principal, require_ui_principal
+from qym_platform.auth import RUNNER_KEY_KINDS, Principal, require_ui_principal
 from qym_platform.datetime_utils import to_api_timestamp
 from qym_platform.db.models import (
     ApiKey,
@@ -542,6 +542,8 @@ def project_live_worker(
     keys = (
         db.query(ApiKey)
         .filter_by(project_id=selected.project_id, revoked_at=None)
+        # A runner key works only on its runner's routes, so the live worker cannot use it.
+        .filter(ApiKey.kind.notin_(RUNNER_KEY_KINDS))
         .order_by(ApiKey.name, ApiKey.id)
         .all()
     )
@@ -671,6 +673,7 @@ def project_live_worker_key(
             .filter_by(
                 id=body.api_key_id, project_id=selected.project_id, revoked_at=None
             )
+            .filter(ApiKey.kind.notin_(RUNNER_KEY_KINDS))
             .first()
         )
         if key is None:

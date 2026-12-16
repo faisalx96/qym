@@ -347,6 +347,9 @@ def test_the_review_can_send_items_back_once(client):
     for task in _claim(client, token):
         _complete(client, token, task["id"], {"item": _item_json(task["item_id"])})
     (review,) = _claim(client, token)
+    # A redo that names no analyzed item says so, instead of asking for a report it never made.
+    unknown = _complete(client, token, review["id"], {"rework": {"item-9": "?"}})
+    assert unknown.status_code == 422 and "item-9" in unknown.text
     assert _complete(client, token, review["id"], {"rework": {"i1": "Check the join"}}).status_code == 200
     (redo,) = _claim(client, token)
     assert redo["item_id"] == "i1" and redo["rework_note"] == "Check the join"

@@ -377,3 +377,9 @@ def test_a_setting_takes_its_type_from_the_service_schema(client, session_factor
     assert res.status_code == 200, res.text
     (job,) = _jobs(session_factory, res.json()["launch"]["experiment_id"])
     assert job.request_body["evaluator"]["config"]["samples"] == 3
+    # A narrower type that the service accepts is kept: a list of numbers for a number setting.
+    body["fields"] = [{"pointer": THRESHOLD, "label": "Search threshold", "type": "choice", "options": [0.5, 0.7]}]
+    res = client.post(_url(), headers=_headers(MANAGER), json=body | {"name": "Narrow"})
+    assert res.status_code == 200, res.text
+    assert res.json()["fields"][0]["type"] == "choice"
+    assert res.json()["fields"][0]["options"] == [0.5, 0.7]

@@ -378,8 +378,9 @@ def rework_requests(notes: str) -> dict[str, str]:
         rest = text.split("REWORK:", 1)[1].strip()
         if not rest:
             continue
-        item_id = rest.split()[0].strip(",;")
-        found[item_id] = rest
+        item_id = rest.split()[0].strip(",;:.")
+        if item_id:
+            found[item_id] = rest
     return found
 
 
@@ -428,7 +429,10 @@ def review(ctx: Context, workspace: str) -> dict[str, Any]:
     if os.path.isfile(notes_path):
         with open(notes_path, encoding="utf-8") as fh:
             notes = fh.read()
-    rework = rework_requests(notes)
+    # Only items this review saw can be redone; a misspelled id would otherwise
+    # send back a redo that names nothing and stall the investigation.
+    known = set(item_ids)
+    rework = {key: why for key, why in rework_requests(notes).items() if key in known}
     if rework and int(investigation.get("review_round") or 0) < 1:
         return {"rework": rework}
 

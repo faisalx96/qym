@@ -163,9 +163,9 @@ def test_workspace_is_a_clean_copy_of_the_kit(tmp_path):
 
 
 def test_rework_lines_are_read_by_item():
-    notes = "## Changes\n\nno changes\n\nREWORK: item-4 — the trace contradicts the finding\nREWORK:\n  REWORK: q_7, evidence missing\n"
+    notes = "## Changes\n\nno changes\n\nREWORK: item-4 — the trace contradicts the finding\nREWORK:\n  REWORK: q_7, evidence missing\nREWORK: q_9: wrong pass\nREWORK: :\n"
     found = tasks.rework_requests(notes)
-    assert sorted(found) == ["item-4", "q_7"]
+    assert sorted(found) == ["item-4", "q_7", "q_9"]
     assert "contradicts" in found["item-4"]
 
 
@@ -204,6 +204,20 @@ def test_project_metric_is_copied_under_the_name_the_kit_reads():
     assert row["pass_scores"]["accuracy"] == [0.0, 1.0]
     assert row["metric_meta"]["accuracy"] == {"verdict": "wrong"}
     assert passes["passes"][0]["metric_means"]["accuracy"] == 0.5
+
+
+def test_a_run_with_its_own_accuracy_reads_the_project_metric_everywhere():
+    run = {
+        "snapshot": {
+            "metric_names": ["accuracy", "answer_correctness"],
+            "rows": [{"metric_values": [1.0, 0.0], "pass_scores": {"accuracy": [1.0], "answer_correctness": [0.0]}}],
+        }
+    }
+    export_report.alias_metric(run, {}, "answer_correctness")
+    row = run["snapshot"]["rows"][0]
+    assert run["snapshot"]["metric_names"] == ["accuracy", "answer_correctness"]
+    assert row["metric_values"] == [0.0, 0.0]
+    assert row["pass_scores"]["accuracy"] == [0.0]
 
 
 def test_review_keeps_only_analyzed_items_in_the_report(tmp_path):
@@ -273,6 +287,22 @@ def test_a_failed_task_is_reported_with_its_reason(tmp_path, monkeypatch):
     rn, client, holder = _runner_with(tmp_path, monkeypatch, broken)
     rn._work(holder)
     assert client.failed == [("t1", "The item file breaks the kit's rules", False, False)]
+
+
+def test_a_finished_result_waits_out_a_qym_outage(tmp_path, monkeypatch):
+    rn, client, holder = _runner_with(tmp_path, monkeypatch, lambda _ctx, _ws: {"item": {}})
+    calls = {"n": 0}
+
+    def flaky(task_id: str, result: dict[str, Any]) -> None:
+        calls["n"] += 1
+        if calls["n"] < 3:
+            raise ConnectionError("qym is restarting")
+        client.completed.append(task_id)
+
+    monkeypatch.setattr(client, "complete", flaky)
+    monkeypatch.setattr(rn.shutdown, "wait", lambda _seconds: False)
+    rn._work(holder)
+    assert client.completed == ["t1"] and client.failed == []
 
 
 def test_free_slots_follow_qym_and_the_local_cap(tmp_path):

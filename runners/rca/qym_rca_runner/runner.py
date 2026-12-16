@@ -180,7 +180,7 @@ class Runner:
             workspace = tasks.make_workspace(self.config, task["id"])
             ctx = tasks.Context(self.config, self.client, task, holder.stop, progress)
             result = tasks.HANDLERS[task["kind"]](ctx, workspace)
-            self.client.complete(task["id"], result)
+            self._complete(task, result)
             log.info("task %s: done", task["id"])
         except tasks.TaskFailed as exc:
             if holder.stopped_by_qym:
@@ -204,6 +204,22 @@ class Runner:
                 self.running.pop(task["id"], None)
             if workspace and not self.config.keep_workspaces:
                 shutil.rmtree(workspace, ignore_errors=True)
+
+    # How long a finished task keeps trying to hand in its result while qym cannot be
+    # reached (a deploy, a restart). The task stays in the heartbeat, so its lease holds.
+    COMPLETE_PATIENCE_SECONDS = 600
+
+    def _complete(self, task: dict[str, Any], result: dict[str, Any]) -> None:
+        deadline = time.monotonic() + self.COMPLETE_PATIENCE_SECONDS
+        while True:
+            try:
+                self.client.complete(task["id"], result)
+                return
+            except ConnectionError as exc:
+                if time.monotonic() >= deadline or self.shutdown.is_set():
+                    raise
+                log.warning("task %s: could not hand in the result yet (%s); trying again", task["id"], exc)
+                self.shutdown.wait(15)
 
     def _report_failure(self, task: dict[str, Any], error: str, *, retry: bool) -> None:
         log.warning("task %s failed: %s", task["id"], error.splitlines()[0] if error else "")

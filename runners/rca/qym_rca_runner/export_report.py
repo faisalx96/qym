@@ -39,10 +39,17 @@ def alias_metric(run: dict[str, Any], passes: dict[str, Any], metric: str) -> No
             if isinstance(block, dict) and metric in block:
                 block[KIT_METRIC] = block[metric]
         values = row.get("metric_values")
-        if isinstance(values, list) and metric in names and KIT_METRIC not in names:
+        if isinstance(values, list) and metric in names:
             index = names.index(metric)
             if index < len(values):
-                values.append(values[index])
+                if KIT_METRIC in names:
+                    # The run has its own "accuracy" too: the project's metric replaces it in every
+                    # field, so the item list and the pass scores tell the same story.
+                    own = names.index(KIT_METRIC)
+                    if own < len(values):
+                        values[own] = values[index]
+                else:
+                    values.append(values[index])
     if metric in names and KIT_METRIC not in names:
         snapshot["metric_names"] = names + [KIT_METRIC]
     for row in passes.get("passes") or []:

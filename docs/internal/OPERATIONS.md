@@ -867,6 +867,7 @@ route sets are disjoint). Paths are passed through unchanged (no rewrite).
 | `~ ^/v1/runs/[^/]+/events$` | ingestion |
 | `~ ^/v1/projects/[^/]+/live/` | ingestion |
 | `~ ^/v1/projects/[^/]+/performance/` | ingestion |
+| `~ ^/v1/projects/[^/]+/rca/runner/` | ingestion |
 | `/ingestion/` | ingestion |
 | `/workers/` | workers |
 | `/` | main |
@@ -896,6 +897,7 @@ spec:
           - { path: "/v1/runs/[^/]+/events$", pathType: ImplementationSpecific, backend: { service: { name: qym-ingestion, port: { number: 8000 } } } }
           - { path: "/v1/projects/[^/]+/live/", pathType: ImplementationSpecific, backend: { service: { name: qym-ingestion, port: { number: 8000 } } } }
           - { path: "/v1/projects/[^/]+/performance/", pathType: ImplementationSpecific, backend: { service: { name: qym-ingestion, port: { number: 8000 } } } }
+          - { path: "/v1/projects/[^/]+/rca/runner/", pathType: ImplementationSpecific, backend: { service: { name: qym-ingestion, port: { number: 8000 } } } }
           - { path: "/ingestion/",            pathType: ImplementationSpecific, backend: { service: { name: qym-ingestion, port: { number: 8000 } } } }
           - { path: "/workers/",              pathType: ImplementationSpecific, backend: { service: { name: qym-workers,   port: { number: 8000 } } } }
           - { path: "/",                      pathType: ImplementationSpecific, backend: { service: { name: qym-main,      port: { number: 8000 } } } }

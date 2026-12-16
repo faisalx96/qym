@@ -17,6 +17,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from qym_platform.api.ingest import _read_ingest_body, require_ingest_open
 from qym_platform.auth import Principal, require_rca_runner_principal, require_ui_principal
@@ -476,12 +477,18 @@ async def put_artifact(
     task_id: str, name: str, request: Request, project: RunnerProject, instance: Instance, db: Session = Depends(get_db)
 ) -> Response:
     data = await _read_ingest_body(request, rca.ARTIFACT_MAX_BYTES)
-    task = _held(db, project, task_id, instance)
-    try:
-        rca.put_artifact(db, task, name, data, now=rca.utcnow())
-    except RcaError as exc:
-        _refuse(exc)
-    db.commit()
+
+    def store() -> None:
+        task = _held(db, project, task_id, instance)
+        try:
+            rca.put_artifact(db, task, name, data, now=rca.utcnow())
+        except RcaError as exc:
+            db.rollback()
+            _refuse(exc)
+        db.commit()
+
+    # The body is read on the event loop; the database work runs on the thread pool, as ingest does.
+    await run_in_threadpool(store)
     return Response(status_code=204)
 
 
@@ -512,16 +519,20 @@ async def complete(
         raise HTTPException(status_code=422, detail="result must be a JSON object")
     from qym_platform.db.models import RcaTask
 
-    existing = db.get(RcaTask, task_id)
-    if existing is not None and existing.project_id == project.id and existing.status == "done":
-        return JSONResponse({"status": "done"})
-    task = _held(db, project, task_id, instance)
-    try:
-        rca.complete_task(db, task, result, principal=principal, now=rca.utcnow())
-    except RcaError as exc:
-        db.rollback()
-        _refuse(exc)
-    db.commit()
+    def finish() -> None:
+        existing = db.get(RcaTask, task_id)
+        if existing is not None and existing.project_id == project.id and existing.status == "done":
+            return
+        task = _held(db, project, task_id, instance)
+        try:
+            rca.complete_task(db, task, result, principal=principal, now=rca.utcnow())
+        except RcaError as exc:
+            db.rollback()
+            _refuse(exc)
+        db.commit()
+
+    # Completing a review publishes issues; keep that database work off the event loop.
+    await run_in_threadpool(finish)
     return JSONResponse({"status": "done"})
 
 

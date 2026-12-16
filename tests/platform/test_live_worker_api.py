@@ -454,6 +454,7 @@ def test_key_set_clear_foreign_and_revoked(client, session_factory):
             ("b", "p", "Alpha", None),
             ("foreign", "other", "Foreign", None),
             ("revoked", "p", "Revoked", NOW),
+            ("runner", "p", "RCA runner", None),
         ]:
             db.add(
                 ApiKey(
@@ -464,6 +465,8 @@ def test_key_set_clear_foreign_and_revoked(client, session_factory):
                     prefix=f"prefix-{key}",
                     key_hash=b"hash",
                     revoked_at=revoked,
+                    # An RCA runner key works only on the runner's routes.
+                    kind="rca_runner" if key == "runner" else "user",
                 )
             )
         db.commit()
@@ -485,7 +488,7 @@ def test_key_set_clear_foreign_and_revoked(client, session_factory):
     response = client.put(BASE + "/key", headers=ADMIN, json={"api_key_id": None})
     assert response.status_code == 200
     assert response.json() == {"worker_key": None}
-    for key in ("foreign", "revoked", "missing"):
+    for key in ("foreign", "revoked", "missing", "runner"):
         response = client.put(BASE + "/key", headers=ADMIN, json={"api_key_id": key})
         assert response.status_code == 422
         assert response.json()["detail"] == "api key not found"

@@ -62,9 +62,14 @@ logger = get_logger(__name__)
 
 STALE_SECONDS = 120
 MAX_ATTEMPTS = 2
-# A task may run this long past the session limit before qym gives up on it
-# (the runner kills the session at the limit; this covers a runner that hangs).
-OVERRUN_GRACE_MINUTES = 10
+# A task may run this long past the session limit before qym gives up on it.
+# The runner kills the session at the limit, but a task also runs the kit's
+# scripts around it (trace fetch, brief, validation: up to 10 minutes each, 3 at
+# most) and may spend up to 10 minutes handing in its result while qym restarts.
+# This covers all of that plus a margin, so only a hung runner is cut off.
+SCRIPT_ALLOWANCE_MINUTES = 30
+HAND_IN_ALLOWANCE_MINUTES = 10
+OVERRUN_GRACE_MINUTES = SCRIPT_ALLOWANCE_MINUTES + HAND_IN_ALLOWANCE_MINUTES + 10
 # Investigations of at most this many chosen items go ahead of batch work.
 INTERACTIVE_MAX_ITEMS = 3
 MAX_REQUESTED_ITEMS = 50
@@ -785,6 +790,14 @@ def _complete_review(
             investigation.status_message = f"The review sent {len(redo)} items back for another look"
             return
     if read_artifact(db, investigation.id, "report.json") is None:
+        if rework and investigation.review_round < REVIEW_ROUNDS_MAX:
+            names = ", ".join(sorted(rework)[:5])
+            raise RcaError(
+                "unknown_rework_items",
+                422,
+                f"The review asked to redo items this investigation has not analyzed ({names}); "
+                "name analyzed items, or upload report.json and finish without a redo",
+            )
         raise RcaError("missing_report", 422, "Upload report.json before you finish the review")
     _finish(task, now)
     render_error = str(result.get("render_error") or "").strip()[:2000]
