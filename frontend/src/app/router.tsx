@@ -55,6 +55,8 @@ const PerformanceNewRunRoute = lazyPage(CHUNKS.performance, 'PerformanceNewRunRo
 const PerformanceRunRoute = lazyPage(CHUNKS.performance, 'PerformanceRunRoute');
 const PerformanceRunnerRoute = lazyPage(CHUNKS.performance, 'PerformanceRunnerRoute');
 const PerformanceTargetsRoute = lazyPage(CHUNKS.performance, 'PerformanceTargetsRoute');
+const RunEvaluationRoute = lazyPage(CHUNKS.runEvaluation, 'RunEvaluationRoute');
+const ManageEvaluationsRoute = lazyPage(CHUNKS.runEvaluation, 'ManageEvaluationsRoute');
 
 const C = ROUTES.projectChildren;
 
@@ -68,6 +70,8 @@ const projectChildren: RouteObject[] = [
   { path: C.experimentsQueue, element: <QueuePage /> },
   { path: C.experiments, element: <ExperimentsIndexRoute /> },
   { path: C.experimentsSplat, element: <ExperimentsSplatRoute /> },
+  { path: C.runEvaluation, element: <RunEvaluationRoute /> },
+  { path: C.runEvaluationManage, element: <ManageEvaluationsRoute /> },
   { path: C.environments, element: <EnvironmentsRoute /> },
   { path: C.datasets, element: <DatasetsRoutes /> },
   { path: C.datasetsSplat, element: <DatasetsRoutes /> },

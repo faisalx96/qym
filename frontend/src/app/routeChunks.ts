@@ -34,6 +34,7 @@ export const CHUNKS = {
   feedback: loader(() => import('@/features/feedback/FeedbackRoutes')),
   live: loader(() => import('@/features/live/LiveRoutes')),
   performance: loader(() => import('@/features/performance/PerformanceRoutes')),
+  runEvaluation: loader(() => import('@/features/run-evaluation/RunEvaluationRoutes')),
 } satisfies Record<string, Loader<unknown>>;
 
 type ChunkId = keyof typeof CHUNKS;
@@ -69,6 +70,8 @@ const BY_PAGE: Record<string, ChunkId> = {
   'performance-run': 'performance',
   'performance-runner': 'performance',
   'performance-targets': 'performance',
+  'run-evaluation': 'runEvaluation',
+  'run-evaluation-manage': 'runEvaluation',
 };
 
 /** The loaders of the page at an app path (no root-path prefix): its route module, then a nested lazy page if any. */

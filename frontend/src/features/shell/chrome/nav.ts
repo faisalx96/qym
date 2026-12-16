@@ -62,6 +62,14 @@ export function projectNavGroups(slug: string): NavGroup[] {
           activeFor: ['experiments-queue', 'environments'],
         },
         {
+          id: 'run-evaluation',
+          label: 'Run an evaluation',
+          icon: 'play',
+          to: projectPath(slug, 'run-evaluation'),
+          hiddenWhenArchived: true,
+          activeFor: ['run-evaluation-manage'],
+        },
+        {
           id: 'analysis',
           label: 'Auto-analysis',
           icon: 'sparkles',
@@ -158,6 +166,8 @@ const PAGE_LABELS: Record<string, string> = {
   charts: 'Charts',
   experiments: 'Experiments',
   'experiments-queue': 'Queue',
+  'run-evaluation': 'Run an evaluation',
+  'run-evaluation-manage': 'Manage evaluations',
   environments: 'Environments',
   datasets: 'Datasets',
   analysis: 'Auto-analysis',
@@ -198,6 +208,7 @@ export function parseRoute(pathname: string): RouteContext {
     else if (rest === 'performance/runner') page = 'performance-runner';
     else if (rest === 'performance/targets') page = 'performance-targets';
     else if (rest.startsWith('performance/runs/')) page = 'performance-run';
+    else if (rest === 'run-evaluation/manage') page = 'run-evaluation-manage';
     else if (rest === 'experiments/queue') page = 'experiments-queue';
     else if (rest.startsWith('experiments')) page = 'experiments';
     else if (rest.startsWith('environments')) page = 'environments';

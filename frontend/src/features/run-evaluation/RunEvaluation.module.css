@@ -1,0 +1,263 @@
+/* Run an evaluation (recipes: page anatomy, Section, Card, Control). The pick list, the settings form and the launches. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  font-size: var(--font-base);
+}
+
+.layout {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+.choices,
+.manageList {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--space-md);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.manageList {
+  grid-template-columns: 1fr;
+}
+
+.choice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  block-size: 100%;
+}
+
+.choiceName {
+  color: var(--text-primary);
+  font-size: var(--font-lg);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.choiceText {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-base);
+  line-height: 1.5;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  max-inline-size: 560px;
+}
+
+.switchField {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.help {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-sm);
+  line-height: 1.5;
+}
+
+.error {
+  margin: 0;
+  color: var(--error);
+  font-size: var(--font-sm);
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-sm);
+}
+
+.launches {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.launch {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.launchHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.launchName {
+  color: var(--text-primary);
+  font-size: var(--font-md);
+  font-weight: 600;
+}
+
+.launchTime {
+  color: var(--text-muted);
+  font-size: var(--font-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.launchMessage {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--font-md);
+  font-variant-numeric: tabular-nums;
+}
+
+.launchDetail,
+.launchValues {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-sm);
+  overflow-wrap: anywhere;
+}
+
+.summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.summaryLead {
+  margin: 0;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.metrics {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.metric {
+  display: grid;
+  grid-template-columns: minmax(120px, 1.4fr) 56px minmax(110px, 1fr) minmax(80px, 1.2fr);
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.metricLabel {
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.metricMean {
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.metricPass {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.metricBar {
+  block-size: 6px;
+  border-radius: var(--radius-xs);
+  background: var(--chip-fill-strong);
+  overflow: hidden;
+}
+
+.metricBarFill {
+  display: block;
+  block-size: 100%;
+  background: var(--success-fill);
+}
+
+.manageHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.manageActions {
+  display: flex;
+  gap: var(--space-sm);
+  margin-inline-start: auto;
+}
+
+.recent {
+  margin-block-start: var(--space-md);
+}
+
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.editorHeading {
+  margin: var(--space-sm) 0 0;
+  color: var(--text-primary);
+  font-size: var(--font-md);
+  font-weight: 600;
+}
+
+.editorRow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  align-items: end;
+  gap: var(--space-md);
+}
+
+.editorItem {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: var(--space-md);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  min-inline-size: 0;
+}
+
+.editorLegend {
+  padding: 0 var(--space-xs);
+  color: var(--text-muted);
+  font-size: var(--font-sm);
+  font-weight: 600;
+}
+
+.editorItemActions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.rowRemove {
+  justify-self: start;
+}
+
+@container (max-width: 560px) {
+  .metric {
+    grid-template-columns: 1fr auto;
+  }
+}
+
+@media (max-width: 560px) {
+  .metric {
+    grid-template-columns: 1fr auto;
+  }
+
+  .metricBar {
+    grid-column: 1 / -1;
+  }
+}

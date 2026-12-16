@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { HELP_NAV, isNavActive, parseRoute, projectNav, projectNavGroups, projectSettingsNav } from '../chrome/nav';
+import {
+  HELP_NAV,
+  isNavActive,
+  parseRoute,
+  projectNav,
+  projectNavGroups,
+  projectSettingsNav,
+} from '../chrome/nav';
 import { slugify } from '../dialogs/CreateProjectDialog';
 import { wordDiff } from '../settings/PromptsTab';
 
@@ -64,7 +71,7 @@ describe('sidebar groups', () => {
     const groups = projectNavGroups('demo');
     expect(groups.map((g) => [g.label, g.items.map((i) => i.id)])).toEqual([
       ['Overview', ['overview', 'charts']],
-      ['Evaluate', ['runs', 'experiments', 'analysis', 'bookmarks']],
+      ['Evaluate', ['runs', 'experiments', 'run-evaluation', 'analysis', 'bookmarks']],
       ['Data', ['datasets', 'reviews', 'factory']],
       ['Production', ['live', 'performance']],
     ]);
