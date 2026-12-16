@@ -26,6 +26,7 @@ from sqlalchemy import (
     event,
     false,
     text,
+    true,
 )
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.dialects.postgresql import JSONB
@@ -1259,6 +1260,89 @@ def _refuse_preset_version_update(mapper, connection, target) -> None:
     """Published preset versions are immutable; publish ``version + 1`` instead."""
     raise ValueError(
         "Preset versions are immutable; publish a new version instead"
+    )
+
+
+class EvalLaunchPreset(Base):
+    """A ready-made evaluation that project members start in one click (0110).
+
+    The eval team (project managers) picks an environment and one of its config
+    presets (official or saved; ``config_preset_version`` pins a version, ``None``
+    follows the current one), optionally a dataset, a locked product call limit
+    (``max_concurrency``, written into ``evaluator.config`` at every launch and never
+    exposed), the ``fields`` a member may change (``[{pointer, label, help, type,
+    options, default}]``) and the ``summary_metrics`` the results summary shows
+    (``[{name, label, pass_threshold}]``). Launches go through the experiment create
+    path (``services/launch_presets``).
+    """
+
+    __tablename__ = "eval_launch_presets"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str] = mapped_column(
+        Text, default="", server_default="", nullable=False
+    )
+    environment_id: Mapped[str] = mapped_column(
+        ForeignKey("eval_environments.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    config_preset_id: Mapped[str] = mapped_column(
+        ForeignKey("eval_config_presets.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    config_preset_version: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    dataset: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    dataset_version: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    max_concurrency: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    fields: Mapped[list[dict[str, Any]]] = mapped_column(BIG_JSON, default=list, nullable=False)
+    summary_metrics: Mapped[list[dict[str, Any]]] = mapped_column(
+        BIG_JSON, default=list, nullable=False
+    )
+    enabled: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=true(), nullable=False
+    )
+    created_by_user_id: Mapped[Optional[str]] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    updated_by_user_id: Mapped[Optional[str]] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint("project_id", "name", name="uq_eval_launch_presets_project_name"),
+        CheckConstraint(
+            "max_concurrency IS NULL OR max_concurrency >= 1",
+            name="ck_eval_launch_presets_max_concurrency",
+        ),
+    )
+
+
+class EvalLaunchPresetRun(Base):
+    """One launch of an ``EvalLaunchPreset``: who started which experiment, with which values."""
+
+    __tablename__ = "eval_launch_preset_runs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    launch_preset_id: Mapped[str] = mapped_column(
+        ForeignKey("eval_launch_presets.id", ondelete="CASCADE"), nullable=False
+    )
+    experiment_id: Mapped[str] = mapped_column(
+        ForeignKey("eval_experiments.id", ondelete="CASCADE"), nullable=False, unique=True
+    )
+    user_id: Mapped[Optional[str]] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    values: Mapped[dict[str, Any]] = mapped_column(BIG_JSON, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+
+    __table_args__ = (
+        Index("ix_eval_launch_preset_runs_preset_user", "launch_preset_id", "user_id"),
     )
 
 
