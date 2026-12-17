@@ -20,6 +20,7 @@ from alembic.operations import Operations
 from qym_platform.db.models import (Base, BookmarkGroup, BookmarkVisibility,
                                     Run, RunBookmark)
 from test_archived_project_read_only import client  # noqa: F401 (fixtures)
+from test_archived_project_read_only import project_app  # noqa: F401 (fixtures)
 from test_archived_project_read_only import session_factory
 from test_migrations import _load_migration
 
@@ -375,7 +376,8 @@ def test_the_rows_go_with_their_run_and_their_group(session_factory):  # noqa: F
         )
         db.commit()
     with engine.begin() as connection:
-        connection.exec_driver_sql("PRAGMA foreign_keys=ON")
+        if connection.dialect.name == "sqlite":
+            connection.exec_driver_sql("PRAGMA foreign_keys=ON")
         connection.exec_driver_sql("DELETE FROM review_corrections WHERE run_id = 'r1'")
         connection.exec_driver_sql("DELETE FROM run_item_scores WHERE run_id = 'r1'")
         connection.exec_driver_sql("DELETE FROM run_items WHERE run_id = 'r1'")

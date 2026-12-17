@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 
 import test_archived_project_read_only as arch
-from test_archived_project_read_only import client, session_factory  # noqa: F401 (fixtures)
+from test_archived_project_read_only import client, project_app, session_factory  # noqa: F401 (fixtures)
 from test_route_roles import _denied
 from qym_platform.db.models import ProjectMembership, ProjectRole, User, UserRole
 from qym_platform.permissions import VIEWER_DETAIL

@@ -653,6 +653,8 @@ def test_project_descriptor_preserves_action_permissions(dataset, role, expected
         "name",
         "slug",
         "is_active",
+        # Whether the Viz agent is enabled for this deployment.
+        "viz_agent_enabled",
         "member_count",
         "run_count",
         "role",

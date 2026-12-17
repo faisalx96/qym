@@ -36,6 +36,7 @@ from qym_platform.db.models import (
 )
 from qym_platform.services import data_factory as svc
 from test_archived_project_read_only import client  # noqa: F401 (fixtures)
+from test_archived_project_read_only import project_app  # noqa: F401 (fixtures)
 from test_archived_project_read_only import session_factory  # noqa: F401 (fixtures)
 from test_migrations import _load_migration
 

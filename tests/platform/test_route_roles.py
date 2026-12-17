@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 import test_archived_project_read_only as arch
-from test_archived_project_read_only import client, session_factory  # noqa: F401 (fixtures)
+from test_archived_project_read_only import client, project_app, session_factory  # noqa: F401 (fixtures)
 from qym_platform.app import create_app
 from qym_platform.db.models import RunItem, RunItemScore
 from qym_platform.route_roles import PROBE_LIMITS, ROLES, ROUTE_ROLES
