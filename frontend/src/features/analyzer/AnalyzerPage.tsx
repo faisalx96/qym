@@ -1,5 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
-import { useNavigationType } from 'react-router-dom';
+import { runPath } from '@/app/routes';
+import { useAnalysisFeed } from '../run-detail/components/investigation/useInvestigation';
+import { Navigate, useNavigationType } from 'react-router-dom';
 import { useRunSummary } from '@/api/analysis';
 import { useDocumentTitle } from '@/features/shell/hooks';
 import { useProjectContext } from '@/features/shell/ProjectContext';
@@ -14,6 +16,7 @@ import { scrollShellToTop } from '@/lib/keepInPlace';
 export function AnalyzerPage() {
   const { slug, canManage, readOnly } = useProjectContext();
   const route = useAnalyzerRoute();
+  const feed = useAnalysisFeed(route.runId, route.scope === 'run' && !readOnly);
   const runName = useRunSummary(route.runId || undefined).data?.run;
   useDocumentTitle(runName ? `Auto-analysis · ${runName.run_name || runName.run_id}` : 'Auto-analysis');
   const manage = canManage && !readOnly;
@@ -32,6 +35,16 @@ export function AnalyzerPage() {
     scrollShellToTop();
   }, [route.runId, route.pass, navigationType]);
 
+  if (route.runId && route.scope === 'run' && !readOnly) {
+    if (feed.isLoading) return null;
+    if (feed.data?.enabled)
+      return (
+        <Navigate
+          replace
+          to={runPath(slug, route.runId) + '?' + new URLSearchParams({ rca: route.metric || 'all' })}
+        />
+      );
+  }
   if (route.runId)
     return (
       <RunShell

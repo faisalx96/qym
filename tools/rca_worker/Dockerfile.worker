@@ -1,0 +1,9 @@
+ARG PLATFORM_IMAGE=qym-platform:rca-0111
+FROM ${PLATFORM_IMAGE}
+COPY profile/ /opt/rca-profile/
+# Validate the optional SQL module with the runtime interpreter.
+RUN if [ -f /opt/rca-profile/standard.py ]; then python -B /opt/rca-profile/standard.py; fi
+COPY worker/ /app/tools/rca_worker/
+ENV RCA_PROFILE=/opt/rca-profile QYM_SERVICE=main PYTHONPATH=/app RCA_TRANSPORT=kubernetes
+USER 10001:10001
+ENTRYPOINT ["python","-u","-m","tools.rca_worker.worker"]

@@ -1,0 +1,10 @@
+FROM python:3.11-slim
+COPY --chmod=0555 rg /usr/local/bin/rg
+COPY --chmod=0444 rg.copyright /usr/share/doc/ripgrep/copyright
+RUN rg --version
+COPY --chmod=0555 opencode /opt/opencode
+COPY --chmod=0444 sandbox.py /opt/sandbox.py
+WORKDIR /tmp
+ENV HOME=/tmp PYTHONDONTWRITEBYTECODE=1
+USER 10001:10001
+ENTRYPOINT ["python3","-u","/opt/sandbox.py"]

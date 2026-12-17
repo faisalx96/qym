@@ -1,0 +1,26 @@
+workerImage: harbor.example.invalid/evaluation/qym-rca-worker:rca-0111
+agentImage: harbor.example.invalid/evaluation/qym-rca-agent:rca-0111
+imagePullSecret: ""
+existingSecret: qym-rca
+# How the OpenCode sandbox runs, always outside the worker pod:
+#   pod: standing agent pods that you deploy and size separately with
+#        docker/rca/agent-chart. The worker dials one with a free session; it
+#        needs no Kubernetes API access and no Job RBAC.
+#   job: one temporary Job per session, created by the worker (needs the Job Role).
+agentMode: pod
+# pod mode: where the agent pods are. A comma-separated list of host or
+# host:port. The headless Service of the agent chart resolves to every pod:
+# <agent release>-rca-agent.<agent namespace>.svc
+# The worker's existingSecret must carry RCA_AGENT_TOKEN, the same value as the
+# agent chart's tokenSecret.
+agentHost: ""
+agentPort: 9443
+# job mode: optionally isolate the untrusted Jobs in a dedicated, pre-created namespace.
+jobNamespace: ""
+caConfigMap: ""
+# Only for trusted internal networks with worker egress restricted to approved endpoints.
+allowPrivateEndpoints: false
+extraEnv: []
+resources:
+  requests: {cpu: 300m, memory: 768Mi}
+  limits: {cpu: "2", memory: 3Gi, ephemeral-storage: 4Gi}

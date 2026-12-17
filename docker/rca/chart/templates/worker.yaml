@@ -1,0 +1,166 @@
+{{- $name := printf "%s-rca" .Release.Name | trunc 53 | trimSuffix "-" -}}
+{{- $ns := default .Release.Namespace .Values.jobNamespace -}}
+{{- $pod := eq .Values.agentMode "pod" -}}
+{{- if not (has .Values.agentMode (list "pod" "job")) }}{{ fail "agentMode must be pod or job" }}{{ end -}}
+{{- if and $pod (not .Values.agentHost) }}{{ fail "agentMode pod needs agentHost, the address of the agent pods (see docker/rca/agent-chart)" }}{{ end -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+{{- if not $pod }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+rules:
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["create", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {qym-rca-worker: {{ $name }}}
+  template:
+    metadata:
+      labels: {qym-rca-worker: {{ $name }}}
+    spec:
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: {{ not $pod }}
+      terminationGracePeriodSeconds: 35
+      {{- if .Values.imagePullSecret }}
+      imagePullSecrets: [{name: {{ .Values.imagePullSecret | quote }}}]
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: worker
+          image: {{ .Values.workerImage | quote }}
+          imagePullPolicy: IfNotPresent
+          {{- if not $pod }}
+          ports: [{name: callback, containerPort: 9443}]
+          {{- end }}
+          readinessProbe:
+            exec: {command: ["python","-m","tools.rca_worker.preflight","ready"]}
+            timeoutSeconds: 10
+            periodSeconds: 20
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+{{ toYaml .Values.resources | indent 12 }}
+          envFrom:
+            - secretRef: {name: {{ .Values.existingSecret }}}
+          env:
+            - name: RCA_POD_IP
+              valueFrom:
+                fieldRef: {fieldPath: status.podIP}
+            - {name: QYM_ALLOW_PRIVATE_LLM_BASE_URLS, value: {{ ternary "true" "false" .Values.allowPrivateEndpoints | quote }}}
+            {{- if $pod }}
+            - {name: RCA_TRANSPORT, value: "pod"}
+            # RCA_AGENT_TOKEN comes from existingSecret.
+            - {name: RCA_AGENT_HOST, value: {{ .Values.agentHost | quote }}}
+            - {name: RCA_AGENT_PORT, value: {{ .Values.agentPort | quote }}}
+            {{- else }}
+            - {name: RCA_TRANSPORT, value: "kubernetes"}
+            - {name: RCA_AGENT_IMAGE, value: {{ .Values.agentImage | quote }}}
+            - {name: RCA_JOB_NAMESPACE, value: {{ $ns | quote }}}
+            - {name: RCA_INSTANCE, value: {{ $name | quote }}}
+            - {name: RCA_PULL_SECRET, value: {{ .Values.imagePullSecret | quote }}}
+            {{- end }}
+            {{- if .Values.caConfigMap }}
+            - {name: RCA_CA_FILE, value: "/etc/qym-ca/ca.crt"}
+            {{- end }}
+            {{- with .Values.extraEnv }}
+{{ toYaml . | indent 12 }}
+            {{- end }}
+          volumeMounts:
+            - {name: scratch, mountPath: /tmp}
+            {{- if .Values.caConfigMap }}
+            - {name: ca, mountPath: /etc/qym-ca, readOnly: true}
+            {{- end }}
+      volumes:
+        - name: scratch
+          emptyDir: {sizeLimit: 3Gi}
+        {{- if .Values.caConfigMap }}
+        - name: ca
+          configMap: {name: {{ .Values.caConfigMap }}}
+        {{- end }}
+{{- if $pod }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}-worker
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels: {qym-rca-worker: {{ $name }}}
+  policyTypes: [Ingress]
+  ingress: []
+{{- else }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}-agent
+  namespace: {{ $ns }}
+spec:
+  podSelector:
+    matchLabels: {qym-rca: {{ $name }}}
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: {{ .Release.Namespace }}}
+          podSelector:
+            matchLabels: {qym-rca-worker: {{ $name }}}
+      ports: [{port: 9443, protocol: TCP}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}-worker
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels: {qym-rca-worker: {{ $name }}}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: {{ $ns }}}
+          podSelector:
+            matchLabels: {qym-rca: {{ $name }}}
+      ports: [{port: 9443, protocol: TCP}]
+{{- end }}

@@ -1,0 +1,6 @@
+apiVersion: v2
+name: qym-rca
+description: Qym investigation worker and isolated agent pods
+type: application
+version: 0.3.0
+appVersion: "rca-0111"

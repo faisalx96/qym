@@ -58,7 +58,7 @@ mock_langfuse_pkg.__path__ = []
 sys.modules["langfuse"] = mock_langfuse_pkg
 
 # Mock other optional heavy deps that may not be installed in test env
-for _mod in ("arabic_reshaper", "bidi", "bidi.algorithm", "openpyxl"):
+for _mod in ("arabic_reshaper", "bidi", "bidi.algorithm"):
     if _mod not in sys.modules:
         _m = MagicMock()
         _m.__path__ = []

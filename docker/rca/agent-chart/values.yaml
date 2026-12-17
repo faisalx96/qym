@@ -1,0 +1,28 @@
+image: harbor.example.invalid/evaluation/qym-rca-agent:rca-0111
+imagePullSecret: ""
+# Agent pods. Capacity is replicas x sessions concurrent OpenCode sessions.
+replicas: 4
+# Sessions one pod runs at the same time, 1 to 16. Above 1 the container runs
+# as root with only SETUID, SETGID, CHOWN and KILL, to give every session its
+# own user and directory. With 1 it runs as an unprivileged user and clears
+# the whole pod after each session.
+sessions: 2
+# Secret in this namespace with the key RCA_AGENT_TOKEN (32+ random
+# characters). The worker's secret carries the same key and value.
+tokenSecret: qym-rca-agent
+port: 9443
+# The only peer allowed to connect: the namespace and pod labels of the worker.
+# The worker chart labels its pod qym-rca-worker: <release>-rca.
+workerNamespace: ""
+workerLabels: {}
+# Session users are sessionUser, sessionUser + 1, ... (sessions above 1 only).
+sessionUser: 20000
+# Session files live in memory and count against the memory limit.
+scratchSize: 1Gi
+# Sized for two sessions. Scale with sessions.
+resources:
+  requests: {cpu: 400m, memory: 768Mi}
+  limits: {cpu: "3", memory: 2600Mi, ephemeral-storage: 512Mi}
+# Writes OpenCode's own output to the pod log. It can quote case data.
+debug: false
+extraEnv: []

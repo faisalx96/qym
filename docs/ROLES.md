@@ -23,6 +23,12 @@ Roles:
 | POST | `/api/admin/maintenance/jobs/{job_id}/cancel` | admin |
 | POST | `/api/admin/maintenance/jobs/{job_id}/start` | admin |
 | POST | `/api/analysis-jobs/active-runs` | reader |
+| POST | `/api/investigations` | owner_or_manager |
+| POST | `/v1/projects/{project_id}/rca/test` | manager |
+| PUT | `/v1/projects/{project_id}/rca` | manager |
+| POST | `/api/investigations/{jid}/cancel` | owner_or_manager |
+| POST | `/api/investigations/{jid}/retry` | manager |
+| PUT | `/v1/admin/rca-tools` | admin |
 | POST | `/api/corrections/approve-metric-analysis` | review_rule |
 | POST | `/api/corrections/bulk` | member |
 | DELETE | `/api/corrections/{correction_id}` | member |

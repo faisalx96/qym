@@ -1,0 +1,109 @@
+{{- $name := printf "%s-rca-agent" .Release.Name | trunc 53 | trimSuffix "-" -}}
+{{- $sessions := int .Values.sessions -}}
+{{- if or (lt $sessions 1) (gt $sessions 16) }}{{ fail "sessions must be between 1 and 16" }}{{ end -}}
+{{- if or (not .Values.workerNamespace) (not .Values.workerLabels) }}{{ fail "Set workerNamespace and workerLabels to the worker pod that may connect" }}{{ end -}}
+# Headless: the worker resolves every ready agent pod and dials one directly.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  clusterIP: None
+  selector: {qym-rca-agent: {{ $name }}}
+  ports: [{name: session, port: {{ .Values.port }}, targetPort: session}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  replicas: {{ .Values.replicas }}
+  selector:
+    matchLabels: {qym-rca-agent: {{ $name }}}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: qym-rca-agent
+        qym-rca-agent: {{ $name }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 5
+      {{- if .Values.imagePullSecret }}
+      imagePullSecrets: [{name: {{ .Values.imagePullSecret | quote }}}]
+      {{- end }}
+      securityContext:
+        {{- if gt $sessions 1 }}
+        # Root only to switch each session to its own user. See the container.
+        runAsUser: 0
+        runAsGroup: 0
+        {{- else }}
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        {{- end }}
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: agent
+          image: {{ .Values.image | quote }}
+          imagePullPolicy: IfNotPresent
+          # The sandbox must be the container's first process: it clears every
+          # session's processes and files.
+          args: ["serve"]
+          ports: [{name: session, containerPort: {{ .Values.port }}}]
+          readinessProbe:
+            exec:
+              command: ["python3", "-c", "import socket; socket.create_connection(('127.0.0.1', {{ .Values.port }}), 3)"]
+            timeoutSeconds: 5
+            periodSeconds: 20
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+              {{- if gt $sessions 1 }}
+              add: ["SETUID", "SETGID", "CHOWN", "KILL"]
+              {{- end }}
+          resources:
+{{ toYaml .Values.resources | indent 12 }}
+          env:
+            - name: RCA_AGENT_TOKEN
+              valueFrom:
+                secretKeyRef: {name: {{ .Values.tokenSecret | quote }}, key: RCA_AGENT_TOKEN}
+            - {name: RCA_AGENT_PORT, value: {{ .Values.port | quote }}}
+            - {name: RCA_AGENT_SESSIONS, value: {{ $sessions | quote }}}
+            - {name: RCA_AGENT_UID, value: {{ .Values.sessionUser | quote }}}
+            {{- if .Values.debug }}
+            - {name: RCA_AGENT_DEBUG, value: "1"}
+            {{- end }}
+            {{- with .Values.extraEnv }}
+{{ toYaml . | indent 12 }}
+            {{- end }}
+          volumeMounts:
+            - {name: scratch, mountPath: /tmp}
+      volumes:
+        - name: scratch
+          emptyDir: {sizeLimit: {{ .Values.scratchSize }}, medium: Memory}
+---
+# Agent pods accept the worker and open no connection of their own.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels: {qym-rca-agent: {{ $name }}}
+  policyTypes: [Ingress, Egress]
+  egress: []
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: {{ .Values.workerNamespace }}}
+          podSelector:
+            matchLabels:
+{{ toYaml .Values.workerLabels | indent 14 }}
+      ports: [{port: {{ .Values.port }}, protocol: TCP}]

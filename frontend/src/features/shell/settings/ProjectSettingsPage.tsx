@@ -10,11 +10,20 @@ import { MembersTab } from './MembersTab';
 import { ApiKeysTab } from './ApiKeysTab';
 import { LlmConnectionsTab } from './LlmConnectionsTab';
 import { EnvironmentsTab } from './EnvironmentsTab';
+import { RcaTab } from './RcaTab';
 import { PromptsTab } from './PromptsTab';
 import { readOnlySettingsNote } from './copy';
 import { formatDay } from '@/lib/dates';
 
-export const SETTINGS_TABS = ['general', 'members', 'apikeys', 'llm', 'environments', 'prompts'] as const;
+export const SETTINGS_TABS = [
+  'general',
+  'members',
+  'apikeys',
+  'llm',
+  'environments',
+  'prompts',
+  'rca',
+] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 /** /projects/:slug/settings?tab=… — the tab is persistent URL state (brief 01 §9.6). */
@@ -31,7 +40,12 @@ export function ProjectSettingsPage() {
         { id: 'apikeys', label: 'API keys' },
         { id: 'llm', label: 'LLM connections' },
         { id: 'environments', label: 'Environments' },
-        ...(canManage ? [{ id: 'prompts', label: 'AI prompts' }] : []),
+        ...(canManage
+          ? [
+              { id: 'prompts', label: 'AI prompts' },
+              { id: 'rca', label: 'Root cause analysis' },
+            ]
+          : []),
       ] as { id: SettingsTab; label: string; count?: number }[],
     [project.member_count, canManage],
   );
@@ -101,6 +115,11 @@ export function ProjectSettingsPage() {
         {canManage ? (
           <TabPanel id="prompts">
             <PromptsTab />
+          </TabPanel>
+        ) : null}
+        {canManage ? (
+          <TabPanel id="rca">
+            <RcaTab key={project.id} />
           </TabPanel>
         ) : null}
       </Tabs>

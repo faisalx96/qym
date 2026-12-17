@@ -15,6 +15,8 @@ import {
 import { keepInPlace } from '@/lib/keepInPlace';
 import type { Row } from '../../../types';
 import { verdictTone } from '../../../lib/verdictMark';
+import { ItemAnalysis } from '../../investigation/Investigate';
+import { useInvestigation } from '../../investigation/useInvestigation';
 import { MetricAnalysisCards } from '../../analysis/MetricAnalysisCards';
 import { withFactIcons } from '../../traces/factIcons';
 import { Act, CopyAct } from './actions';
@@ -979,6 +981,30 @@ function rootCauseFrame({
 
 export function RootCause({ row, item, open }: { row: Row; item?: ItemData; open?: number[] }) {
   const warnings = analysisWarnings(row);
+  const analysis = useInvestigation(row.item_id);
+  if (
+    item &&
+    analysis.enabled &&
+    (!item.model.viewPass || analysis.state?.failed[analysis.target]?.includes(item.model.viewPass))
+  ) {
+    const count = analysis.state?.failed[analysis.target]?.length || 0;
+    return (
+      <div className={s.rootCause} id="item-root-causes" tabIndex={-1}>
+        <PaneSection
+          title="Root causes"
+          part="root-cause"
+          description={
+            item.multi
+              ? count + ' of ' + item.passes.length + ' passes failed · ' + analysis.target
+              : analysis.target
+          }
+        >
+          {warnings.length > 0 && <InlineNotice tone="warning">{warnings.join('; ')}</InlineNotice>}
+          <ItemAnalysis analysis={analysis} row={row} item={item} open={open} />
+        </PaneSection>
+      </div>
+    );
+  }
   const passes =
     item?.multi && open?.length
       ? open.map((n) => item.passes.find((p) => p.pass === n)).filter((p): p is ItemPass => !!p)
