@@ -43,6 +43,14 @@ export const ROUTES = {
     performanceRun: 'performance/runs/:runId',
     performanceRunner: 'performance/runner',
     performanceTargets: 'performance/targets',
+    vizAgent: 'viz-agent',
+    vizNew: 'viz-agent/new',
+    vizEnvironments: 'viz-agent/environments',
+    vizSettings: 'viz-agent/settings',
+    vizRun: 'viz-agent/runs/:runId',
+    vizQuestion: 'viz-agent/runs/:runId/questions/:key',
+    vizCompare: 'viz-agent/compare',
+    vizCompareQuestion: 'viz-agent/compare/questions/:key',
     charts: 'charts',
     models: 'models',
     experiments: 'experiments',
@@ -84,4 +92,12 @@ export function performancePath(slug: string, sub: '' | 'new' | 'runner' | 'targ
 /** One performance run's page. The id is the run's id, not its running number. */
 export function performanceRunPath(slug: string, runId: string): string {
   return projectPath(slug, `performance/runs/${encodeURIComponent(runId)}`);
+}
+
+export function vizAgentPath(slug: string, sub = ''): string {
+  return projectPath(slug, sub ? `viz-agent/${sub}` : 'viz-agent');
+}
+
+export function vizRunPath(slug: string, runId: string): string {
+  return vizAgentPath(slug, `runs/${encodeURIComponent(runId)}`);
 }

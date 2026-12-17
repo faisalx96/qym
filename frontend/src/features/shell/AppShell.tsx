@@ -129,7 +129,7 @@ function ShellView({ me, children }: { me: Me | null; children?: ReactNode }) {
   const navSlug = project?.slug ?? (projectPending ? contextSlug : null);
   // An archived project hides the pages that exist to change things; a group left empty goes too.
   const projectGroups: NavGroup[] = navSlug
-    ? projectNavGroups(navSlug)
+    ? projectNavGroups(navSlug, project?.viz_agent_enabled)
         .map((g) => ({
           ...g,
           items: g.items.filter((i) => !project || project.is_active || !i.hiddenWhenArchived),

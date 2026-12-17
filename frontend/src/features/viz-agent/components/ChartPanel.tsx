@@ -1,0 +1,315 @@
+import { useState } from 'react';
+import { vizPictureUrl } from '@/api/vizAgent';
+import { Card, CardTitle, EmptyState, InlineNotice, StateTag as Tag } from '@/ui';
+import { askSummary, scoreSummary, stateLabel, times, unanswered } from '../results';
+import type { Chart, JudgeItem, JudgeView, Mark, SideDetail } from '../types';
+import { Score, StateTag, ToolTag } from './shared';
+import s from '../viz.module.css';
+import c from './chart.module.css';
+
+const items: Record<JudgeItem, string> = {
+  answers: 'Does it answer the question?',
+  type: 'Is the chart type right?',
+  clear: 'Is it easy to read?',
+  title: 'Is the title right?',
+};
+const itemKeys = Object.keys(items) as JudgeItem[];
+const answer = (score: number | undefined) =>
+  score == null ? 'No answer' : score === 100 ? 'Yes' : score === 0 ? 'No' : 'Partly';
+
+function Readings({ judge }: { judge: JudgeView }) {
+  const final = [
+    stateLabel[judge.state],
+    ...itemKeys.map((key) => answer(judge.items.find((item) => item.key === key)?.score)),
+  ];
+  const rows = judge.readings.map((reading) => ({
+    n: String(reading.n),
+    values: [stateLabel[reading.overall], ...itemKeys.map((key) => answer(reading[key]))],
+  }));
+  const differs = rows.some((row) => row.values.some((value, i) => value !== final[i]));
+  return (
+    <div className={c.readings}>
+      <strong>The judge read it {times(rows.length)}</strong>
+      <div role="table" aria-label="Judge readings" className={c.matrix}>
+        <div role="row">
+          {['#', 'Overall', 'Answers', 'Type', 'Clear', 'Title'].map((label) => (
+            <span role="columnheader" key={label}>
+              {label}
+            </span>
+          ))}
+        </div>
+        {[...rows, { n: 'Final', values: final }].map(({ n, values }, i) => (
+          <div key={i} role="row">
+            <span role="rowheader">{n}</span>
+            {values.map((value, j) => (
+              <span key={j} role="cell" data-different={value !== final[j]}>
+                {value}
+                {value !== final[j] && ' ≠'}
+              </span>
+            ))}
+          </div>
+        ))}
+      </div>
+      {differs && <div>Cells marked ≠ differ from the judge’s final answer.</div>}
+    </div>
+  );
+}
+
+function ChartReport({ chart, judged }: { chart: Chart; judged: boolean }) {
+  const { judge } = chart;
+  return (
+    <div className={c.report}>
+      <CardTitle title={judged ? 'What the judge said' : 'What the checks found'} />
+      <div className={s.row}>
+        <strong>Ask {chart.ask}</strong>
+        <StateTag state={judge?.state ?? chart.state} />
+        {judge && (
+          <>
+            <bdi>{judge.model}</bdi>
+            {judge.agree.total > 1 && (
+              <span>
+                {judge.agree.same} of {judge.agree.total} readings agree
+              </span>
+            )}
+            {judge.unsure && <Tag tone="warning">Unsure</Tag>}
+          </>
+        )}
+      </div>
+      {chart.says && chart.says !== chart.failure && (
+        <div>
+          <strong>Main reason</strong>
+          <div dir="auto">{chart.says}</div>
+        </div>
+      )}
+      {judge?.error && <InlineNotice tone="warning">{judge.error}</InlineNotice>}
+      {judge && (
+        <>
+          {judge.asked && (
+            <div>
+              <strong>What was asked</strong>
+              <div dir="auto">{judge.asked}</div>
+            </div>
+          )}
+          {judge.shows && (
+            <div>
+              <strong>What the chart shows</strong>
+              <div dir="auto">{judge.shows}</div>
+            </div>
+          )}
+          {judge.items.length > 0 && (
+            <div className={c.judgements}>
+              {judge.items.map((item) => (
+                <div key={item.key}>
+                  <div className={s.between}>
+                    <strong>{items[item.key]}</strong>
+                    <Tag tone={item.score === 100 ? 'success' : item.score === 0 ? 'danger' : 'warning'}>
+                      {answer(item.score)}
+                    </Tag>
+                  </div>
+                  <div dir="auto">{item.reason}</div>
+                </div>
+              ))}
+            </div>
+          )}
+          {judge.readings.length > 0 && <Readings judge={judge} />}
+          {judge.faults.length > 0 && (
+            <div>
+              <strong>Faults the judge saw</strong>
+              <ul className={c.faultList}>
+                {judge.faults.map((fault, i) => (
+                  <li key={i} dir="auto">
+                    {fault}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </>
+      )}
+      {chart.checks.length > 0 && (
+        <div className={c.checks}>
+          <strong>Checked by code</strong>
+          {chart.checks.map((check) => (
+            <div key={check.key} className={s.row}>
+              <Tag tone={check.ok ? 'success' : 'warning'}>{check.ok ? 'Pass' : 'Check'}</Tag>
+              <span dir="auto">{check.text || check.key}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MarkBox({ mark }: { mark: Mark }) {
+  if (!mark.box) return null;
+  const { x, y, w, h } = mark.box;
+  const left = Math.max(0, Math.min(1, x));
+  const top = Math.max(0, Math.min(1, y));
+  const percent = (n: number) => `${n * 100}%`;
+  const tone = mark.severity === 'error' ? 'danger' : 'warning';
+  return (
+    <>
+      <span
+        aria-hidden="true"
+        className={c.box}
+        data-tone={tone}
+        style={{
+          left: percent(left),
+          top: percent(top),
+          width: percent(Math.min(w, 1 - left)),
+          height: percent(Math.min(h, 1 - top)),
+        }}
+      />
+      <span
+        aria-hidden="true"
+        className={c.number}
+        data-tone={tone}
+        style={{ left: percent(left), top: percent(top) }}
+      >
+        {mark.n}
+      </span>
+    </>
+  );
+}
+
+function Picture({ chart, showMarks }: { chart: Chart; showMarks: boolean }) {
+  const [failed, setFailed] = useState(false);
+  const { picture } = chart;
+  const missing = !picture || failed;
+  return (
+    <div className={c.pictureBlock}>
+      {missing ? (
+        <EmptyState
+          compact
+          title={
+            !chart.delivered
+              ? chart.no_chart_expected
+                ? 'No chart expected'
+                : 'No chart'
+              : 'No picture available'
+          }
+          body={chart.failure || (failed ? 'The picture could not be loaded.' : undefined)}
+        />
+      ) : (
+        <div className={c.picture}>
+          <img
+            src={vizPictureUrl(picture)}
+            alt={chart.title || `Chart for ask ${chart.ask}`}
+            width={picture.width}
+            height={picture.height}
+            onError={() => setFailed(true)}
+          />
+          {showMarks && chart.marks.map((mark, i) => <MarkBox key={i} mark={mark} />)}
+        </div>
+      )}
+      {chart.marks.length > 0 && (
+        <div className={c.findings}>
+          <strong>Found by measuring the picture</strong>
+          {chart.marks.map((mark, i) => (
+            <div key={i} className={c.finding}>
+              {mark.box && !missing && (
+                <span className={c.number} data-tone={mark.severity === 'error' ? 'danger' : 'warning'}>
+                  {mark.n}
+                </span>
+              )}
+              <span dir="auto">{mark.text}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function ChartPanel({
+  side,
+  showMarks,
+  judged,
+  prefix,
+  series,
+}: {
+  side: SideDetail;
+  showMarks: boolean;
+  judged: boolean;
+  prefix?: string;
+  series?: 1 | 2;
+}) {
+  const [selected, setSelected] = useState<number | null>(null);
+  const chart = side.charts.find((item) => item.ask === selected) ?? side.charts[0];
+  if (!chart)
+    return (
+      <Card>
+        <ToolTag tool={side.tool} series={series} />
+        <EmptyState compact title="No result yet" />
+      </Card>
+    );
+  const multiple = side.charts.length > 1;
+  const failed = unanswered(chart);
+  return (
+    <div className={c.panel}>
+      {multiple && (
+        <>
+          <div className={c.explanation}>
+            <strong>{askSummary(side)}</strong>
+            <div>{scoreSummary(side)}</div>
+            {side.steady && side.steady !== 'same' && (
+              <div className={s.muted}>A change in chart type does not lower the score.</div>
+            )}
+          </div>
+          <div className={c.asks} role="group" aria-label={`Asks for ${side.tool.label}`}>
+            {side.charts.map((item) => (
+              <Card
+                key={item.id}
+                flush
+                onPress={() => setSelected(item.ask)}
+                isSelected={chart.ask === item.ask}
+              >
+                <span className={c.ask}>
+                  {item.picture && <img alt="" src={vizPictureUrl(item.picture)} />}
+                  <span>
+                    <strong>Ask {item.ask}</strong>{' '}
+                    {unanswered(item) ? (
+                      <StateTag state={item.state} />
+                    ) : (
+                      <>
+                        {item.type?.label ?? 'No chart'} <Score score={item.score} />
+                      </>
+                    )}
+                  </span>
+                </span>
+              </Card>
+            ))}
+          </div>
+        </>
+      )}
+      <Card flush>
+        <div className={c.chartHeader}>
+          <div className={s.row}>
+            {prefix && <strong>{prefix}</strong>}
+            <ToolTag tool={side.tool} series={series} />
+            {multiple && <strong>Ask {chart.ask}</strong>}
+            {chart.type?.label}
+          </div>
+          {failed ? (
+            <StateTag state={chart.state} />
+          ) : (
+            <span>
+              Score <Score score={chart.score} />
+            </span>
+          )}
+        </div>
+        {failed ? (
+          <div className={c.pictureBlock} dir="auto">
+            {chart.failure}
+          </div>
+        ) : (
+          <>
+            <Picture key={chart.picture?.url ?? chart.id} chart={chart} showMarks={showMarks} />
+            <ChartReport chart={chart} judged={judged} />
+          </>
+        )}
+      </Card>
+    </div>
+  );
+}

@@ -4,6 +4,7 @@ export type ProjectRole = '' | 'VIEWER' | 'MEMBER' | 'MANAGER';
 export type AuthType = 'api_key' | 'proxy_headers' | 'oidc' | 'local_password' | 'none' | string;
 
 export interface Project {
+  viz_agent_enabled?: boolean;
   id: string;
   name: string;
   slug: string;

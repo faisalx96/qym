@@ -20,7 +20,7 @@ from datetime import datetime
 from typing import Any, Iterable, Mapping, Optional
 from urllib.parse import urlsplit
 
-from sqlalchemy import func, inspect as sa_inspect, select
+from sqlalchemy import func, inspect as sa_inspect, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, defer, selectinload
 from sqlalchemy.orm.attributes import flag_modified
@@ -39,6 +39,7 @@ from qym_platform.db.models import (
     PerformanceTargetToken,
     Project,
     User,
+    VizAgentRun,
 )
 from qym_platform.services import performance_state as state
 from qym_platform.services.performance_runs import PerformanceError
@@ -417,6 +418,31 @@ def list_targets(
     return list(db.scalars(query).all())
 
 
+def _sqlite_target_lock(db: Session, target_id: str) -> None:
+    # SQLite ignores FOR UPDATE. Take the writer lock before reading shared
+    # target state so starts and token removals cannot race a Viz agent start.
+    if db.get_bind().dialect.name == "sqlite":
+        db.execute(
+            update(PerformanceTarget).where(PerformanceTarget.id == target_id)
+            .values(updated_at=PerformanceTarget.updated_at)
+            .execution_options(synchronize_session=False)
+        )
+
+
+def require_no_viz_run(db: Session, target: PerformanceTarget) -> None:
+    """Call under the target lock. A silent Viz agent run can still resume."""
+    from qym_platform.services.viz_agent_workers import ACTIVE
+
+    if target.kind == "chat" and db.scalar(
+        select(VizAgentRun.id).where(
+            VizAgentRun.target_id == target.id, VizAgentRun.status.in_(ACTIVE)
+        ).limit(1)
+    ):
+        raise PerformanceError(
+            "target_busy", 409, "A Viz agent run is using this environment. Stop it or wait for it to end."
+        )
+
+
 def get_target(
     db: Session, project_id: str, target_id: str, *, lock: bool = False
 ) -> PerformanceTarget:
@@ -429,6 +455,7 @@ def get_target(
         PerformanceTarget.id == target_id, PerformanceTarget.project_id == project_id
     )
     if lock:
+        _sqlite_target_lock(db, target_id)
         query = query.with_for_update().execution_options(populate_existing=True)
     target = db.scalars(query).first()
     if target is None:
@@ -448,6 +475,7 @@ def hold_target(db: Session, target_id: str) -> Optional[PerformanceTarget]:
     and then sees its run, or commits first and the start sees the change.
     SQLite has no row locks and lets one writer at a time.
     """
+    _sqlite_target_lock(db, target_id)
     target = db.scalars(
         select(PerformanceTarget)
         .where(PerformanceTarget.id == target_id)
@@ -615,6 +643,12 @@ def update_target(
         run = active_run(db, now=now, target_id=target.id)
         if run is not None:
             raise _busy(run, "change the address or the sign-in settings")
+    if target.kind == "chat" and (
+        address_changed
+        or target.chat_path != clean["chat_path"]
+        or target.is_production != clean["is_production"]
+    ):
+        require_no_viz_run(db, target)
     before = _snapshot(target)
     project_id, target_id = target.project_id, target.id
     for name, value in clean.items():
@@ -647,6 +681,7 @@ def archive_target(
     run = active_run(db, now=now, target_id=target.id)
     if run is not None:
         raise _busy(run, "archive the target")
+    require_no_viz_run(db, target)
     before = _snapshot(target)
     target.archived_at = now
     touch(target, now)
@@ -688,6 +723,21 @@ def clean_token(value: Any) -> str:
     return text
 
 
+def hold_token(
+    db: Session, target_id: str, name: str
+) -> Optional[PerformanceTargetToken]:
+    """Read the current version after any in-flight rotation has committed."""
+    return db.scalar(
+        select(PerformanceTargetToken)
+        .where(
+            PerformanceTargetToken.target_id == target_id,
+            PerformanceTargetToken.name == name,
+        )
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+
+
 def save_token(
     db: Session,
     *,
@@ -726,14 +776,7 @@ def save_token(
     text = (
         platform.clean_cookie(value) if name == "session_cookie" else clean_token(value)
     )
-    token = db.scalars(
-        select(PerformanceTargetToken)
-        .where(
-            PerformanceTargetToken.target_id == target.id,
-            PerformanceTargetToken.name == name,
-        )
-        .with_for_update()
-    ).first()
+    token = hold_token(db, target.id, name)
     before = _token_snapshot(token)
     if token is None:
         token = PerformanceTargetToken(
@@ -780,6 +823,7 @@ def delete_token(
     run = active_run(db, now=now, target_id=target.id)
     if run is not None:
         raise _busy(run, "remove the token")
+    require_no_viz_run(db, target)
     before = _token_snapshot(token)
     if target.kind == "estishraf_platform":
         from qym_platform.services.performance_platform import clear_cookie

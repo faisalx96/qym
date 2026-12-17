@@ -1,0 +1,182 @@
+.panel,
+.report,
+.explanation,
+.readings,
+.findings,
+.checks {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+
+.panel {
+  font-size: var(--font-md);
+  line-height: 1.55;
+  color: var(--text-primary);
+}
+
+.explanation {
+  padding: var(--space-sm) var(--space-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  gap: var(--space-xs);
+}
+
+.asks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 162px), 1fr));
+  gap: var(--space-sm);
+}
+
+.ask,
+.chartHeader,
+.finding {
+  display: flex;
+  gap: var(--space-sm);
+  align-items: center;
+}
+
+.ask {
+  padding: var(--space-xs);
+}
+
+.ask img {
+  width: 60px;
+  height: 42px;
+  object-fit: contain;
+  border-radius: var(--control-radius);
+}
+
+.chartHeader {
+  padding: var(--space-sm) var(--space-md);
+  justify-content: space-between;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.pictureBlock {
+  padding: var(--space-md);
+}
+
+.picture {
+  position: relative;
+  width: 100%;
+  margin-inline: auto;
+  max-width: 960px;
+}
+
+.picture > img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--control-radius);
+}
+
+.box,
+.picture .number {
+  position: absolute;
+  pointer-events: none;
+}
+
+.box {
+  border: 2px solid var(--tone-fill);
+  box-shadow: 0 0 0 1px var(--accent-on-solid);
+  border-radius: var(--radius-xs);
+}
+
+.number {
+  display: inline-grid;
+  place-items: center;
+  border-radius: var(--control-radius);
+  font: 700 var(--font-base) var(--font-mono);
+  background: var(--tone-fill);
+  color: var(--accent-on-solid);
+  min-width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.picture .number {
+  transform: translate(-50%, -50%);
+  outline: 1px solid var(--accent-on-solid);
+}
+
+.findings {
+  margin-top: var(--space-sm);
+}
+
+.report {
+  padding: var(--space-md);
+  border-top: 1px solid var(--border-subtle);
+  gap: var(--space-md);
+}
+
+.judgements {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.judgements > div {
+  display: grid;
+  gap: var(--space-xs);
+  padding: var(--space-sm) var(--space-md);
+}
+
+.judgements > div + div {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.judgements strong,
+.findings strong,
+.readings strong,
+.report > strong {
+  color: var(--text-secondary);
+}
+
+.matrix > div {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.45fr) minmax(0, 1.4fr) repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.matrix span {
+  padding: var(--space-xs) 2px;
+  overflow-wrap: anywhere;
+}
+
+.matrix [role='columnheader'] {
+  background: var(--table-head-bg);
+  color: var(--text-muted);
+  font-size: var(--font-sm);
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.matrix > div:last-child {
+  border-top: 1px solid var(--border-strong);
+  font-weight: 600;
+}
+
+.matrix [data-different='true'] {
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning-fill) var(--tint-soft), transparent);
+}
+
+.faultList {
+  margin: var(--space-sm) 0 0;
+  padding-inline-start: var(--space-md);
+  list-style: square;
+}
+
+.faultList li::marker {
+  color: var(--warning-fill);
+}
+
+.checks {
+  border-top: 1px dashed var(--border-default);
+  padding-block-start: var(--space-md);
+}

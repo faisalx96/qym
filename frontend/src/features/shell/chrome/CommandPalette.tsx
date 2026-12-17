@@ -128,7 +128,11 @@ export function CommandPalette({ open, onOpenChange, project }: CommandPalettePr
       },
     }));
     const pages: Entry[] = [
-      ...(project ? projectNav(project.slug).filter((i) => project.is_active || !i.hiddenWhenArchived) : []),
+      ...(project
+        ? projectNav(project.slug, project.viz_agent_enabled).filter(
+            (i) => project.is_active || !i.hiddenWhenArchived,
+          )
+        : []),
       ...GLOBAL_NAV,
       ...(isAdmin ? PLATFORM_NAV : []),
       { id: 'profile', label: 'Profile', icon: 'user' as IconName, to: '/profile' },

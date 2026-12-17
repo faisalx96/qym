@@ -14,7 +14,7 @@ vi.mock('../ArchivedBanner', () => ({
 }));
 vi.mock('@/api/projects', () => ({
   useProject: (slug: string) => ({
-    data: { slug, name: 'QA - Archived', is_active: false, role: 'MANAGER' },
+    data: { slug, name: 'QA - Archived', is_active: false, role: 'MANAGER', viz_agent_enabled: false },
     isPending: false,
     isError: false,
   }),
@@ -147,14 +147,8 @@ describe('Performance breadcrumbs', () => {
   });
 });
 
-describe('Performance in an archived project', () => {
-  it.each([
-    'performance',
-    'performance/new',
-    'performance/runs/7d3b6c1e',
-    'performance/runner',
-    'performance/targets',
-  ])('shows the archived notice on %s', (sub) => {
+describe('Project layout in an archived project', () => {
+  function openPage(sub: string) {
     render(
       createElement(
         MemoryRouter,
@@ -170,7 +164,23 @@ describe('Performance in an archived project', () => {
         ),
       ),
     );
+  }
+
+  it.each([
+    'performance',
+    'performance/new',
+    'performance/runs/7d3b6c1e',
+    'performance/runner',
+    'performance/targets',
+  ])('shows the archived notice on %s', (sub) => {
+    openPage(sub);
     expect(screen.getByRole('status')).toHaveTextContent('archived notice');
     expect(screen.getByText('page body')).toBeInTheDocument();
+  });
+
+  it('shows the switched-off message for a direct Viz agent link', () => {
+    openPage('viz-agent/runs/7d3b6c1e');
+    expect(screen.getByText('Viz agent is switched off')).toBeVisible();
+    expect(screen.queryByText('page body')).toBeNull();
   });
 });

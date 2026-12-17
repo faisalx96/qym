@@ -1,5 +1,5 @@
 import type { IconName } from '@/ui';
-import { performancePath, projectPath } from '@/app/routes';
+import { performancePath, projectPath, vizAgentPath } from '@/app/routes';
 import { FIRST_PAGE, docsPath } from '@/features/docs/content';
 
 export interface NavItem {
@@ -33,7 +33,7 @@ export interface NavGroup {
 }
 
 /** The project pages, in the sidebar's groups (Project settings sits apart, at the bottom). */
-export function projectNavGroups(slug: string): NavGroup[] {
+export function projectNavGroups(slug: string, vizEnabled = true): NavGroup[] {
   return [
     {
       id: 'overview',
@@ -105,6 +105,25 @@ export function projectNavGroups(slug: string): NavGroup[] {
           to: performancePath(slug),
           activeFor: ['performance-new', 'performance-run', 'performance-runner', 'performance-targets'],
         },
+        ...(vizEnabled
+          ? [
+              {
+                id: 'viz-agent',
+                label: 'Viz agent',
+                icon: 'split' as const,
+                to: vizAgentPath(slug),
+                activeFor: [
+                  'viz-new',
+                  'viz-environments',
+                  'viz-settings',
+                  'viz-run',
+                  'viz-question',
+                  'viz-compare',
+                  'viz-compare-question',
+                ],
+              },
+            ]
+          : []),
       ],
     },
   ];
@@ -115,8 +134,8 @@ export function projectSettingsNav(slug: string): NavItem {
 }
 
 /** Every project page in sidebar order, then Project settings (the command palette lists them flat). */
-export function projectNav(slug: string): NavItem[] {
-  return [...projectNavGroups(slug).flatMap((g) => g.items), projectSettingsNav(slug)];
+export function projectNav(slug: string, vizEnabled = true): NavItem[] {
+  return [...projectNavGroups(slug, vizEnabled).flatMap((g) => g.items), projectSettingsNav(slug)];
 }
 
 export const PLATFORM_NAV: NavItem[] = [
@@ -155,6 +174,14 @@ const PAGE_LABELS: Record<string, string> = {
   'performance-run': 'Run',
   'performance-runner': 'Runner',
   'performance-targets': 'Targets',
+  'viz-agent': 'Viz agent',
+  'viz-new': 'New run',
+  'viz-environments': 'Environments',
+  'viz-settings': 'Settings',
+  'viz-run': 'Run',
+  'viz-question': 'Question',
+  'viz-compare': 'Compare runs',
+  'viz-compare-question': 'Question',
   charts: 'Charts',
   experiments: 'Experiments',
   'experiments-queue': 'Queue',
@@ -198,6 +225,13 @@ export function parseRoute(pathname: string): RouteContext {
     else if (rest === 'performance/runner') page = 'performance-runner';
     else if (rest === 'performance/targets') page = 'performance-targets';
     else if (rest.startsWith('performance/runs/')) page = 'performance-run';
+    else if (rest === 'viz-agent/new') page = 'viz-new';
+    else if (rest === 'viz-agent/environments') page = 'viz-environments';
+    else if (rest === 'viz-agent/settings') page = 'viz-settings';
+    else if (rest === 'viz-agent/compare') page = 'viz-compare';
+    else if (rest.startsWith('viz-agent/compare/questions/')) page = 'viz-compare-question';
+    else if (rest.startsWith('viz-agent/runs/'))
+      page = rest.includes('/questions/') ? 'viz-question' : 'viz-run';
     else if (rest === 'experiments/queue') page = 'experiments-queue';
     else if (rest.startsWith('experiments')) page = 'experiments';
     else if (rest.startsWith('environments')) page = 'environments';

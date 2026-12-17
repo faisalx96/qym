@@ -274,6 +274,15 @@ class PlatformSettings(BaseSettings):
     live_job_max_limit: int = Field(default=2000, ge=1)
     live_events_batch_max: int = Field(default=100, ge=1)
 
+    # Viz agent (docs/viz-agent-worker-protocol-v1.0.md).
+    viz_agent_enabled: bool = Field(default=True)
+    viz_agent_worker_fresh_seconds: int = Field(default=30, ge=1)
+    viz_agent_stale_after_seconds: int = Field(default=120, ge=1)
+    viz_agent_picture_max_bytes: int = Field(default=2 * 1024 * 1024, ge=1)
+    viz_agent_chart_max_bytes: int = Field(default=512 * 1024, ge=1)
+    viz_agent_picture_retention_days: int = Field(default=730, ge=1)
+    viz_agent_retention_days: int = Field(default=730, ge=1)
+
     # Performance: load tests run by a separate runner (docs/performance-runner-protocol-v1.0.md).
     # False switches the area off: every page and runner route answers 404 "Performance is switched off";
     # stored runs are kept and become readable again when it is switched back on.

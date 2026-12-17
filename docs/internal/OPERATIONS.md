@@ -37,6 +37,10 @@ sure one process runs a given job.
 | `QYM_LIVE_TURN_BATCH_MAX` | `100` | Maximum number of turns accepted in one live ingest batch |
 | `QYM_LIVE_DETAIL_MAX_BYTES` | `524288` | Maximum serialized bytes of a live turn's detail; larger detail is dropped and flagged in its summary |
 | `QYM_LIVE_TREND_MAX_DAYS` | `90` | Maximum number of days returned by the live overview trend |
+| `QYM_VIZ_AGENT_ENABLED` | `true` | `false` switches the Viz agent area off: its menu entry disappears, its page and worker routes answer `404` "Viz agent is switched off", maintenance stops an active run, and stored runs stay in the database (their retention pauses) |
+| `QYM_VIZ_AGENT_WORKER_FRESH_SECONDS` / `QYM_VIZ_AGENT_STALE_AFTER_SECONDS` | `30` / `120` | The worker counts as connected while its last heartbeat is at most this old. A run whose worker has been silent for the second value is shown as waiting for the worker and continues when it returns |
+| `QYM_VIZ_AGENT_PICTURE_MAX_BYTES` / `QYM_VIZ_AGENT_CHART_MAX_BYTES` | `2097152` / `524288` | Body caps of one chart picture and of one chart's result. The worker receives both as limits |
+| `QYM_VIZ_AGENT_PICTURE_RETENTION_DAYS` / `QYM_VIZ_AGENT_RETENTION_DAYS` | `730` / `730` | Chart pictures are deleted this many days after they arrived, a whole run this many days after it ended. A run that has not ended is never deleted |
 | `QYM_PERFORMANCE_ENABLED` | `true` | `false` switches the Performance area off: its page routes and the runner routes answer `404` "Performance is switched off", nothing new starts, and stored runs stay in the database (retention keeps running). See "Performance runner" |
 | `QYM_PERFORMANCE_STARTS_PER_HOUR` | `20` | Performance runs one person may start per hour (`0` disables the limit) |
 | `QYM_PERFORMANCE_MAX_USERS` / `QYM_PERFORMANCE_MAX_DURATION_SECONDS` | `200` / `28800` | Platform limits of a performance plan: highest number of simulated users, longest planned run (8 hours; minimum 60). A target's own limits, set by a Manager, cannot exceed them |
@@ -243,12 +247,12 @@ A component that tries to write anywhere else now fails loudly
 
 ## Migrations and large tables
 
-The combined migration chain has one head, `0108`, following `0050` through
+The combined migration chain has one head, `0109`, following `0050` through
 `0051`–`0085`. Migrations run before API readiness. Large storage rewrites and index
 builds are deferred to maintenance jobs. Migration `0057` also backfills existing
 pass approvals in bounded batches within its migration transaction; measure its
 startup time on a populated copy before setting deployment readiness deadlines.
-Migrations `0058`–`0084`, `0086`–`0097`, `0099`, `0100` and `0102`–`0108` are quick DDL or small job/queue inserts.
+Migrations `0058`–`0084`, `0086`–`0097`, `0099`, `0100` and `0102`–`0109` are quick DDL or small job/queue inserts.
 `0098` builds one partial index on `dashboard_change_events`; when that table is over
 256 MB it queues the build (`create_deferred_indexes`, CONCURRENTLY) instead.
 `0101` builds two covering indexes (`run_item_pass_scores`, and `spans` on every partition);
@@ -302,6 +306,7 @@ replica and worker.
 | 0069 | Empty `dashboard_run_overview` (each run's overview inputs) and `dashboard_overview_snapshots` (the overview shared by every process and pod) tables | `backfill_dashboard_overview` — **queued, runs by itself** (on every database; on SQLite, or with no runs, it finishes at once): stores each run's overview inputs in run-key windows (one statement per 500-run window; about 0.4 s per 1,000 runs on the perf lab). Until it reaches a run, the overview reads that run's JSON, with the same numbers; the summary worker stores every run it publishes from the start. Resumable and safe to start again from Admin → Maintenance |
 | 0070 | — (one job insert) | `build_runs_search_index` — **queued, runs by itself**: runs `CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA public`, then builds `ix_dashboard_run_dimensions_search_trgm` (the Runs search box) CONCURRENTLY. Without the privilege to create the extension it logs "runs search index skipped" and finishes; the search stays correct, only unindexed. Safe to start again: it rebuilds the index |
 | 0108 | Nine empty performance tables: `performance_runners`, `performance_targets`, `performance_target_tokens`, `performance_runs`, `performance_questions`, `performance_dashboard_steps`, `performance_log_lines`, `performance_reports`, `performance_events` (questions, dashboard steps, log lines and the report go with their run, tokens with their target, events with their runner, by `ON DELETE CASCADE`; partial unique indexes allow one queued or active run per runner and per target, and one name and one address per project among targets that are not archived) | None. Quick DDL, nothing to backfill |
+| 0109 | Six empty tables for Viz agent workers, settings, runs, charts, pictures and reviews. A partial unique index allows one active run per project. | None. Quick DDL, nothing to backfill |
 | 0107 | `factory_rules.bridge_to_groups` (the groups a bridge rule opens, JSON list) | Data: the `bridge` rows of `factory_rule_links` are deleted and bridge rules become plain rules (name their groups again, or run the analysis). Small table, quick |
 | 0106 | `bookmark_groups` (a user's named folder of bookmarks in a project, pinned or not) and `run_bookmarks.group_id`; `run_bookmarks.pinned` / `pinned_at` dropped | Data: one `General` group per author and project is created and every existing bookmark filed in it (a pinned bookmark pins that group). Small tables, quick |
 | 0105 | Six empty data factory tables: `data_factories`, `factory_grants`, `factory_rule_categories`, `factory_rules`, `factory_rule_links`, `factory_jobs` (rows go with their factory, a factory with its dataset, by `ON DELETE CASCADE`) | None. Quick DDL, nothing to backfill. The factory worker loop (`services/data_factory.py`) starts with the API in `all` mode and with the workers service in split mode |
@@ -471,7 +476,7 @@ WHERE k.revoked_at IS NULL AND (p.is_active IS NOT TRUE OR (m.id IS NULL AND u.r
 ### Deploy and run maintenance
 
 1. Deploy the new API with the default `QYM_ROLE=all`. Wait for migration head
-   `0108` and a healthy API. The API process then runs every queued job itself.
+   `0109` and a healthy API. The API process then runs every queued job itself.
    Do not restart the API while a job runs; the job resumes, but each restart
    costs time. Optional split layout: set `QYM_ROLE=api` on the API and start
    one worker with the same image and configuration, `QYM_ROLE=worker`, and
@@ -695,7 +700,7 @@ Use this layout to keep long maintenance jobs away from API rollouts and probes,
 or to run several API replicas with one background process. Same image as the
 API; only the command and two variables differ. One replica. Inherit maintenance
 mode and retention settings from the same configuration as the API. Start this
-deployment only after the API has migrated to `0108`.
+deployment only after the API has migrated to `0109`.
 
 ```yaml
 apiVersion: apps/v1
@@ -865,6 +870,7 @@ route sets are disjoint). Paths are passed through unchanged (no rewrite).
 | `~ ^/v1/runs/[^/]+/events$` | ingestion |
 | `~ ^/v1/projects/[^/]+/live/` | ingestion |
 | `~ ^/v1/projects/[^/]+/performance/` | ingestion |
+| `~ ^/v1/projects/[^/]+/viz-agent/` | ingestion |
 | `/ingestion/` | ingestion |
 | `/workers/` | workers |
 | `/` | main |
@@ -894,6 +900,7 @@ spec:
           - { path: "/v1/runs/[^/]+/events$", pathType: ImplementationSpecific, backend: { service: { name: qym-ingestion, port: { number: 8000 } } } }
           - { path: "/v1/projects/[^/]+/live/", pathType: ImplementationSpecific, backend: { service: { name: qym-ingestion, port: { number: 8000 } } } }
           - { path: "/v1/projects/[^/]+/performance/", pathType: ImplementationSpecific, backend: { service: { name: qym-ingestion, port: { number: 8000 } } } }
+          - { path: "/v1/projects/[^/]+/viz-agent/", pathType: ImplementationSpecific, backend: { service: { name: qym-ingestion, port: { number: 8000 } } } }
           - { path: "/ingestion/",            pathType: ImplementationSpecific, backend: { service: { name: qym-ingestion, port: { number: 8000 } } } }
           - { path: "/workers/",              pathType: ImplementationSpecific, backend: { service: { name: qym-workers,   port: { number: 8000 } } } }
           - { path: "/",                      pathType: ImplementationSpecific, backend: { service: { name: qym-main,      port: { number: 8000 } } } }
@@ -1330,9 +1337,11 @@ a day ago (`chart_styles`).
 ## Performance runner
 
 The performance runner runs the load tests of a project's **Performance** pages
-(Breakpoint, Smoke and Soak against the chat of a target). It is its own image,
-like the Live evaluation worker, and holds everything it needs; nothing is
-downloaded at runtime. It asks qym for work every few seconds, runs the test, and
+(Breakpoint, Smoke and Soak against the chat of a target). It ships in the same
+image as the Live and Viz agent workers, which holds everything it needs; nothing
+is downloaded at runtime. Each job is its own deployment with its own command;
+never run two of them in one pod, because a load test distorts timings and can take
+the other worker's memory. It asks qym for work every few seconds, runs the test, and
 sends progress, the questions asked, the log, the result and the report file back
 to qym's runner routes. qym never connects to the runner and never connects to a
 target: the load comes from where the runner sits, so place it where the numbers
@@ -1382,7 +1391,7 @@ to stop (`stop_grace_period: 60s`, see shutdown below). With the platform's Comp
 environment configured, run from `docker/`:
 
 ```bash
-export QYM_PERFORMANCE_RUNNER_IMAGE='<registry>/performance-runner:<release>'
+export QYM_PERFORMANCE_RUNNER_IMAGE='<registry>/insightor-eval:<release>'
 docker compose --profile performance up -d
 ```
 
@@ -1392,7 +1401,9 @@ ingest routes (`^/v1/projects/[^/]+/performance/` goes to ingestion, see "Servic
 split deployment"); with `QYM_INGESTION_LEGACY_PATHS=false` set
 `QYM_PERFORMANCE_RUNNER_QYM_URL=http://ingestion:8000/ingestion`.
 
-In Kubernetes use one replica with `strategy: Recreate`, the env file as a Secret
+In Kubernetes set `command: ["node", "/opt/performance-runner/runner/index.js"]`:
+without it the shared image starts the live worker. The path is the same in the older
+image that held only the runner. Use one replica with `strategy: Recreate`, the env file as a Secret
 (`kubectl create secret generic performance-runner-env
 --from-env-file=performance-runner.env`) and, for a private CA, the bundle mounted
 from a ConfigMap and named in `RUNNER_CA_BUNDLE`. On shutdown the runner stops

@@ -81,7 +81,7 @@ def engine(request, tmp_path, monkeypatch):
             tables=[
                 table
                 for table in Base.metadata.sorted_tables
-                if table.name not in TABLES
+                if table.name not in TABLES and not table.name.startswith("viz_agent_")
             ],
         )
         yield eng
