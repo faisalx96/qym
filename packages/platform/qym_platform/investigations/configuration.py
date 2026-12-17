@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import re
 from typing import Literal
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from qym_platform.db.models import ProjectLlmConnection
+from qym_platform.db.models import PlatformSetting, ProjectLlmConnection
 
 DEFAULT_CATEGORIES = """Application > Missing context
 Application > Incorrect tool selection
@@ -105,6 +106,30 @@ class Server(Connector):
     audience: Literal["both", "investigator", "reviewer"] = "both"
 
 
+class RunDetails(Strict):
+    """Lets an agent read the run it investigates through the worker."""
+
+    enabled: bool = False
+    audience: Literal["both", "investigator", "reviewer"] = "both"
+    # "project" also opens the project's other runs the requester may view.
+    scope: Literal["run", "project"] = "run"
+    # Run config, versioning and item metadata reach a model only under these
+    # top-level keys. Empty withholds all three.
+    keys: list[str] = Field(default_factory=list, max_length=40)
+
+
+class CommitResults(Strict):
+    """Lets the investigator write verified findings to ``rca_results``."""
+
+    enabled: bool = False
+    max_records: int = Field(20, ge=1, le=100)
+
+
+class QymTools(Strict):
+    run_details: RunDetails = Field(default_factory=RunDetails)
+    commit_results: CommitResults = Field(default_factory=CommitResults)
+
+
 class Config(Strict):
     enabled: bool = False
     investigator: Agent = Field(
@@ -128,6 +153,9 @@ class Config(Strict):
     review_group: int = Field(3, ge=1, le=5)
     retention: int = Field(14, ge=1, le=90)
     turns: int = Field(22, ge=3, le=60)
+    # Further attempts for an item whose session failed or returned without
+    # committing results.
+    retries: int = Field(1, ge=0, le=5)
     legacy_binary: bool = False
     native: bool = True
     require_product: bool = False
@@ -141,6 +169,8 @@ class Config(Strict):
     datadog: Datadog = Field(default_factory=lambda: Datadog(field="datadog_trace_id"))
     dataiku: Dataiku = Field(default_factory=Dataiku)
     mcp: list[Server] = Field(default_factory=list, max_length=8)
+    # Built-in tools, off until a manager enables them.
+    qym: QymTools = Field(default_factory=QymTools)
 
     @model_validator(mode="after")
     def consistent(self):
@@ -169,6 +199,13 @@ class Config(Strict):
             raise ValueError("Output tokens must be below context tokens")
         if self.enabled and not self.investigator.connection:
             raise ValueError("Choose an investigator model")
+        keys = self.qym.run_details.keys
+        if len(set(keys)) != len(keys) or not all(
+            re.fullmatch(r"[^\s,]{1,120}", key) for key in keys
+        ):
+            raise ValueError(
+                "Enter unique run detail keys without spaces or commas, up to 120 characters each"
+            )
         if len({s.name for s in self.mcp}) != len(self.mcp):
             raise ValueError("MCP server names must be unique")
         for s in self.mcp:
@@ -189,6 +226,20 @@ class Config(Strict):
             "dss": self.dataiku.url,
             **{"mcp_" + s.name: s.url for s in self.mcp},
         }
+
+
+TOOLS = ("run_details", "commit_results")
+TOOLS_KEY = "rca_tools"
+
+
+def allowed_tools(db):
+    """The built-in tools a platform admin lets projects enable. None by default."""
+    row = db.get(PlatformSetting, TOOLS_KEY)
+    try:
+        data = json.loads(row.value) if row else {}
+    except ValueError:
+        data = {}
+    return {name: data.get(name) is True for name in TOOLS}
 
 
 def connections(db, project_id, config):

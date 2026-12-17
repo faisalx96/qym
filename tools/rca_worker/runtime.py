@@ -60,14 +60,15 @@ def run(files, prompt, evidence, notify, stopped, code=False):
         "10001:10001",
         os.getenv("RCA_AGENT_IMAGE", "qym-rca-agent:1.18.31"),
     ]
-    cluster = os.getenv("RCA_TRANSPORT") == "kubernetes"
+    # Another pod (a Job or a standing agent pod) instead of a local container.
+    remote = os.getenv("RCA_TRANSPORT") in ("kubernetes", "pod")
     done = threading.Event()
     deadline = time.monotonic() + timeout
 
     def watchdog():
         while not done.wait(1):
             if stopped.is_set() or time.monotonic() >= deadline:
-                if cluster:
+                if remote:
                     proc.kill()
                     return
                 subprocess.run(
@@ -83,10 +84,10 @@ def run(files, prompt, evidence, notify, stopped, code=False):
     calls = 0
     seen = {}
     repeated = {}
-    if cluster:
-        from .cluster import Session
+    if remote:
+        from .cluster import session
 
-        client = Session(name, timeout, stopped)
+        client = session(name, timeout, stopped)
     else:
         client = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     with client as proc:
@@ -184,7 +185,7 @@ def run(files, prompt, evidence, notify, stopped, code=False):
             return parse(final["final"])
         finally:
             done.set()
-            if not cluster and proc.poll() is None:
+            if not remote and proc.poll() is None:
                 proc.stdin.close()
                 subprocess.run(
                     ["docker", "rm", "-f", name], capture_output=True, timeout=12

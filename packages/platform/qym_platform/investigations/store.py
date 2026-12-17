@@ -13,6 +13,8 @@ from sqlalchemy import (
     LargeBinary,
     String,
     Table,
+    Text,
+    UniqueConstraint,
 )
 
 jobs = Table(
@@ -38,6 +40,44 @@ jobs = Table(
     Index("ix_rca_lookup", "run_id", "scope", "owner", "created"),
 )
 ACTIVE = ("Queued", "Running", "Reviewing")
+
+# Findings an investigator committed through the commit_results tool. Each row
+# passed the checks of investigations/agent_tools.py when it was written. They
+# outlive the investigation row, which retention removes.
+results = Table(
+    "rca_results",
+    Base.metadata,
+    Column("id", String(32), primary_key=True),
+    Column(
+        "project",
+        String(36),
+        ForeignKey("projects.id", ondelete="CASCADE"),
+        nullable=False,
+    ),
+    Column(
+        "run_id", String(36), ForeignKey("runs.id", ondelete="CASCADE"), nullable=False
+    ),
+    Column("item_id", String(200), nullable=False),
+    Column("metric", String(200), nullable=False),
+    Column("investigation", String(32), nullable=False),
+    # "committed" by the agent, then "reviewed" once the investigation's
+    # independent review accepted the item.
+    Column("status", String(16), nullable=False),
+    Column("category", String(120), nullable=False),
+    Column("subcategory", String(120), nullable=False),
+    Column("summary", Text, nullable=False),
+    Column("passes", JSON, nullable=False),
+    Column("details", JSON, nullable=False),
+    Column("evidence", JSON, nullable=False),
+    Column("digest", String(64), nullable=False),
+    Column("settings_version", Integer, nullable=False),
+    Column("created", Float, nullable=False),
+    UniqueConstraint(
+        "investigation", "item_id", "digest", name="uq_rca_results_record"
+    ),
+    Index("ix_rca_results_lookup", "run_id", "item_id", "created"),
+    Index("ix_rca_results_project", "project", "created"),
+)
 
 
 def project():

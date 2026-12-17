@@ -34,13 +34,26 @@ export type Case = {
     question: string;
   };
   decision?: { decision: string; reason: string };
+  /** Why the item was given up after its retries (status Failed). */
+  error?: string;
+};
+/** A finding the investigator recorded with the commit results tool. */
+export type Committed = {
+  id: string;
+  item_id: string;
+  status: 'committed' | 'reviewed' | 'superseded';
+  category: string;
+  subcategory: string;
+  summary: string;
+  passes: number[];
+  evidence: string[];
 };
 export type Job = {
   id: string;
   status: string;
   scope: string;
   position?: number;
-  params: { minimum: number; metric: string; focus: string };
+  params: { minimum: number; metric: string; focus: string; instructions?: string; retry_of?: string };
   progress: {
     items: Record<string, Case>;
     review?: Event[];
@@ -50,6 +63,8 @@ export type Job = {
     sources?: string;
     error?: string;
     seconds?: number;
+    /** Items given up after their retries. The others were still saved. */
+    failed?: number;
   };
 };
 type State = {
@@ -58,6 +73,8 @@ type State = {
   metrics: string[];
   parallel: number;
   samples: number;
+  /** Project managers and admins may run an investigation again with instructions. */
+  manage?: boolean;
   job: Job | null;
 };
 type Feed = { enabled: boolean; running: number; latest?: string };
@@ -74,6 +91,20 @@ export function useAnalysisFeed(runId: string, enabled = true) {
     retry: false,
     refetchInterval: (q) => (q.state.data?.running ? 1500 : false),
     refetchOnMount: 'always',
+  });
+}
+
+/** Every committed record of one item, whatever its review status. */
+export function useCommitted(runId: string, itemId: string, version: string) {
+  return useQuery({
+    queryKey: ['investigations', runId, itemId, 'committed', version],
+    queryFn: () =>
+      api.get<{ results: Committed[] }>(
+        url + '/results?' + new URLSearchParams({ run_id: runId, item_id: itemId, status: 'all' }),
+      ),
+    enabled: !!runId && !!itemId,
+    retry: false,
+    select: (data) => data.results,
   });
 }
 
@@ -98,6 +129,7 @@ export function useInvestigation(itemId = '', preferred = '') {
   const [minimum, setMinimum] = useState(0);
   const [parallel, setParallel] = useState(0);
   const [focus, setFocus] = useState('');
+  const [instructions, setInstructions] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const qc = useQueryClient();
@@ -147,9 +179,30 @@ export function useInvestigation(itemId = '', preferred = '') {
       setBusy(false);
     }
   };
+  const rerun = async () => {
+    if (!state || !job) return;
+    setBusy(true);
+    setError('');
+    try {
+      const data = await api.post<Job>(url + '/' + job.id + '/retry', {
+        instructions: instructions.trim(),
+        failed_only: true,
+      });
+      qc.setQueryData(key, { ...state, job: data });
+      setInstructions('');
+      await qc.invalidateQueries({ queryKey: feedKey(runId) });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not run the analysis again');
+    } finally {
+      setBusy(false);
+    }
+  };
   return {
     state,
     job,
+    instructions,
+    setInstructions,
+    rerun,
     target,
     setMetric,
     min,

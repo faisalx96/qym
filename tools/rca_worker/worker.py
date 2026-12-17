@@ -27,7 +27,7 @@ from sqlalchemy import delete, or_, select, update
 
 from . import checks
 from .broker import read_traces
-from .scope import bound, resolve, setting
+from .scope import bound, resolve, setting, task
 from .workflow import PROFILE, Failure, investigate, report, review
 
 log = logging.getLogger("rca")
@@ -101,7 +101,11 @@ def execute(j):
             else:
                 raise Failure("Configure project settings")
         with bound(ctx):
-            work_job(j, ctx)
+            claimed = task.set(j)
+            try:
+                work_job(j, ctx)
+            finally:
+                task.reset(claimed)
     except Exception as exc:
         with SessionLocal.begin() as db:
             db.execute(
@@ -217,15 +221,22 @@ def work_job(j, ctx):
                 target.pop(0)
             save()
 
-    def one(c, feedback=""):
+    retries = ctx.config.retries if ctx else int(os.getenv("RCA_RETRIES", "1"))
+    UNCOMMITTED = "The investigator returned without committing results"
+
+    def one(c, feedback="", note="", last=True):
         if stop.is_set():
             raise Failure("Cancelled")
         item = state["items"][c["item_id"]]
-        with lock:
-            item.update(status="Collecting evidence" if not feedback else "Reworking")
-            save()
         path = paths[c["item_id"]]
-        if feedback:
+        with lock:
+            item.update(
+                status=(
+                    "Reworking" if feedback or path.exists() else "Collecting evidence"
+                )
+            )
+            save()
+        if path.exists():
             traces = json.loads(gzip.decompress(path.read_bytes()))
         else:
             traces = read_traces(c)
@@ -242,13 +253,60 @@ def work_job(j, ctx):
             )
             save()
         q, brief, probes, _ = investigate(
-            c, lambda e: event(item["events"], e), stop, feedback, prepared=traces
+            c,
+            lambda e: event(item["events"], e),
+            stop,
+            feedback,
+            prepared=traces,
+            note=note,
         )
+        if q.pop("_committed", None) == 0:
+            if not last:
+                raise Failure(UNCOMMITTED)
+            event(item["events"], {"event": "commit", "text": UNCOMMITTED})
         with lock:
             item.update(
                 result=q, brief=brief[:35000], probes=probes, status="Validated"
             )
             save()
+
+    def attempt(c, feedback=""):
+        """One item with its retries. False once it is given up."""
+        item = state["items"][c["item_id"]]
+        note = ""
+        for n in range(retries + 1):
+            try:
+                one(c, feedback, note, last=n == retries)
+                return True
+            except Exception as exc:
+                if stop.is_set():
+                    raise
+                text = (
+                    str(exc)[:300]
+                    if isinstance(exc, Failure)
+                    else "Worker failure (" + type(exc).__name__ + ")"
+                )
+                if n == retries:
+                    with lock:
+                        item.update(status="Failed", error=text)
+                        save()
+                    return False
+                note = (
+                    "The previous attempt ended without calling qym_commit_results. "
+                    "Call it before the final JSON."
+                    if text == UNCOMMITTED
+                    else ""
+                )
+                event(
+                    item["events"],
+                    {
+                        "event": "retry",
+                        "text": "Attempt " + str(n + 1) + " failed. " + text,
+                    },
+                )
+
+    def alive(cases):
+        return [c for c in cases if state["items"][c["item_id"]]["status"] != "Failed"]
 
     try:
         if not valid():
@@ -260,7 +318,7 @@ def work_job(j, ctx):
         with ThreadPoolExecutor(
             min(ctx.config.parallel if ctx else limit(), j["params"]["parallel"])
         ) as pool:
-            work = [pool.submit(copy_context().run, one, c) for c in j["inputs"]]
+            work = [pool.submit(copy_context().run, attempt, c) for c in j["inputs"]]
             for f in work:
                 try:
                     f.result()
@@ -269,11 +327,15 @@ def work_job(j, ctx):
                     for remainder in work:
                         remainder.cancel()
                     raise
+        # An item given up after its retries does not hold back the others.
+        drafted = alive(j["inputs"])
+        if not drafted:
+            raise Failure(state["items"][j["inputs"][0]["item_id"]]["error"])
         save(status="Reviewing")
         # Review only after every draft passes. Keep the context bounded and batch coverage exact.
         size = max(1, min(5, int(setting("RCA_REVIEW_GROUP", "3"))))
-        for start in range(0, len(j["inputs"]), size):
-            group = j["inputs"][start : start + size]
+        for start in range(0, len(drafted), size):
+            group = drafted[start : start + size]
             for turn in range(2):
                 packets = []
                 for c in group:
@@ -305,15 +367,29 @@ def work_job(j, ctx):
                 if not pending:
                     break
                 if turn:
-                    raise Failure(
-                        "Reviewer requested further work. Inspect the feedback."
-                    )
-                for c in pending:
-                    one(c, decisions[c["item_id"]]["reason"])
-                group = pending
+                    for c in pending:
+                        state["items"][c["item_id"]].update(
+                            status="Failed",
+                            error="Reviewer requested further work. Inspect the feedback.",
+                        )
+                    save()
+                    break
+                group = [
+                    c for c in pending if attempt(c, decisions[c["item_id"]]["reason"])
+                ]
+                if not group:
+                    break
         if stop.is_set() or not valid():
             raise Failure("Investigation interrupted")
-        content = report([v["result"] for v in state["items"].values()], j["params"])
+        reviewed = [
+            v["result"] for v in state["items"].values() if v["status"] == "Reviewed"
+        ]
+        if not reviewed:
+            raise Failure(
+                next(v["error"] for v in state["items"].values() if v.get("error"))
+            )
+        state["failed"] = len(state["items"]) - len(reviewed)
+        content = report(reviewed, j["params"])
         state["seconds"] = round(time.time() - state["started"], 1)
         stop.set()
         with lock, SessionLocal.begin() as db:
@@ -382,10 +458,15 @@ def loop(single):
 
 
 def main():
-    if os.getenv("RCA_TRANSPORT") == "kubernetes":
+    transport = os.getenv("RCA_TRANSPORT")
+    if transport == "kubernetes":
         from .cluster import serve
 
         serve()
+    elif transport == "pod":
+        from .cluster import certificate
+
+        certificate()
     log.warning("Qym investigation worker started")
     threading.Thread(target=checks.loop, daemon=True).start()
     threading.Thread(target=loop, args=(True,), daemon=True).start()

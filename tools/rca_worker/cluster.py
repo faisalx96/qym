@@ -1,9 +1,18 @@
-"""Launch one-shot Kubernetes Jobs with resource caps and pinned TLS callbacks."""
+"""Reach the OpenCode sandbox in another pod.
+
+``RCA_TRANSPORT=kubernetes`` creates a one-shot Job per session, which calls
+back over pinned TLS. ``RCA_TRANSPORT=pod`` uses standing agent pods that are
+deployed and sized on their own: the worker dials one with a free session and
+needs no Kubernetes API access.
+"""
 
 import datetime
 import hashlib
+import hmac
+import json
 import os
 import queue
+import random
 import secrets
 import socket
 import ssl
@@ -20,10 +29,12 @@ from cryptography.hazmat.primitives.asymmetric import ec
 pending = {}
 lock = threading.Lock()
 fingerprint = None
+context = None
 
 
-def serve():
-    global fingerprint
+def certificate():
+    """A fresh self-signed identity per worker start. Peers pin its fingerprint."""
+    global fingerprint, context
     key = ec.generate_private_key(ec.SECP256R1())
     name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "qym-investigator")])
     now = datetime.datetime.now(datetime.timezone.utc)
@@ -37,7 +48,6 @@ def serve():
         .not_valid_after(now + datetime.timedelta(days=30))
         .sign(key, hashes.SHA256())
     )
-    fingerprint = cert.fingerprint(hashes.SHA256()).hex()
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     with tempfile.TemporaryDirectory() as d:
         path = Path(d) / "tls.pem"
@@ -50,6 +60,11 @@ def serve():
             + cert.public_bytes(serialization.Encoding.PEM)
         )
         context.load_cert_chain(path)
+    fingerprint = cert.fingerprint(hashes.SHA256()).hex()
+
+
+def serve():
+    certificate()
 
     def accept(raw):
         try:
@@ -160,7 +175,96 @@ def api(method, path, data):
             raise RuntimeError("Job API returned " + str(resp.status_code))
 
 
-class Session:
+def sign(token, *parts):
+    return hmac.new(token, "|".join(parts).encode(), hashlib.sha256).hexdigest()
+
+
+def addresses():
+    """Every agent pod behind RCA_AGENT_HOST, a comma-separated list of
+    ``host`` or ``host:port`` (a headless Service name resolves to all its pods)."""
+    default = int(os.getenv("RCA_AGENT_PORT", "9443"))
+    found = set()
+    for entry in os.environ["RCA_AGENT_HOST"].split(","):
+        host, _, port = entry.strip().rpartition(":")
+        if not host or not port.isdigit():
+            host, port = entry.strip(), default
+        try:
+            resolved = socket.getaddrinfo(host, int(port), type=socket.SOCK_STREAM)
+        except OSError:
+            continue
+        found.update((item[4][0], int(port)) for item in resolved)
+    return sorted(found)
+
+
+def dial(address, port):
+    """Open an authenticated session on one agent pod, or raise OSError."""
+    token = os.environ["RCA_AGENT_TOKEN"].encode()
+    raw = socket.create_connection((address, port), timeout=5)
+    try:
+        raw.settimeout(8)
+        # A busy pod closes here, before the handshake.
+        conn = context.wrap_socket(raw, server_side=True)
+        reader = conn.makefile("rb")
+        hello = reader.readline(300).decode().split()
+        if len(hello) != 2 or hello[0] != "hello":
+            raise ConnectionError("Unexpected agent greeting")
+        nonce = secrets.token_hex(32)
+        proof = sign(token, "worker", hello[1], fingerprint)
+        conn.sendall((nonce + " " + proof + "\n").encode())
+        answer = reader.readline(300).decode().strip()
+        expected = sign(token, "agent", nonce, hello[1], fingerprint)
+        if not hmac.compare_digest(answer, expected):
+            raise PermissionError("Agent pod failed authentication")
+        return conn, reader
+    except Exception:
+        raw.close()
+        raise
+
+
+def agents():
+    """Connection check: an agent pod proves the token and reports on itself.
+
+    Returns the summary and whether that pod could open an outbound connection,
+    which a cluster that enforces the agent NetworkPolicy never allows.
+    """
+    found = addresses()
+    if not found:
+        raise ValueError("No agent pod address")
+    # Every session may be taken for a moment. Give one time to free up.
+    for _ in range(20):
+        for address, port in found:
+            try:
+                conn, reader = dial(address, port)
+            except PermissionError:
+                raise
+            except OSError:
+                continue
+            try:
+                conn.sendall(b'{"probe":"egress"}\n')
+                answer = json.loads(reader.readline(300))
+            finally:
+                reader.close()
+                conn.close()
+            pods = str(len(found)) + (
+                " agent pod" if len(found) == 1 else " agent pods"
+            )
+            each = str(answer["sessions"]) + (
+                " session each" if answer["sessions"] == 1 else " sessions each"
+            )
+            return pods + ", " + each, bool(answer["egress"])
+        time.sleep(0.5)
+    raise ValueError("No agent pod with a free session authenticated")
+
+
+OPEN = (
+    "Agent pods can open outbound connections. Apply the agent NetworkPolicy "
+    "on a network plugin that enforces it."
+)
+
+
+class Link:
+    """The connected sandbox, with the few process methods the runtime uses."""
+
     def __init__(self, name, timeout, stopped):
         self.name = name
         self.timeout = timeout
@@ -168,31 +272,12 @@ class Session:
         self.conn = None
         self.closed = False
 
-    def __enter__(self):
-        token = secrets.token_urlsafe(36)
-        wait = queue.Queue(1)
-        with lock:
-            pending[token] = wait
-        try:
-            api("POST", "", manifest(self.name, token, self.timeout))
-            for _ in range(90):
-                if self.stopped.is_set():
-                    break
-                try:
-                    self.conn = wait.get(timeout=1)
-                    self.conn.settimeout(self.timeout)
-                    self.stdin = self.conn.makefile("wb")
-                    self.stdout = self.conn.makefile("rb")
-                    return self
-                except queue.Empty:
-                    continue
-            raise TimeoutError("Sandbox callback timed out")
-        except Exception:
-            self.kill()
-            raise
-        finally:
-            with lock:
-                pending.pop(token, None)
+    def attach(self, conn, reader=None):
+        self.conn = conn
+        conn.settimeout(self.timeout)
+        self.stdin = conn.makefile("wb")
+        self.stdout = reader or conn.makefile("rb")
+        return self
 
     def wait(self, timeout=None):
         return 0
@@ -212,10 +297,81 @@ class Session:
             self.stdin.close()
             self.stdout.close()
             self.conn.close()
+
+    def __exit__(self, *args):
+        self.kill()
+
+
+class PodSession(Link):
+    """One session on a standing agent pod. Closing the connection ends it there."""
+
+    def __enter__(self):
+        from .runtime import Failure
+
+        # Every pod busy is normal under load: wait as long as one session may
+        # take before giving up.
+        deadline = time.monotonic() + max(90, self.timeout)
+        rejected = False
+        found = []
+        while not self.stopped.is_set() and time.monotonic() < deadline:
+            found = addresses()
+            random.shuffle(found)
+            for address, port in found:
+                try:
+                    return self.attach(*dial(address, port))
+                except PermissionError:
+                    rejected = True
+                except OSError:
+                    continue
+            self.stopped.wait(1)
+        if self.stopped.is_set():
+            raise Failure("Cancelled")
+        if rejected:
+            raise Failure(
+                "Agent pods rejected the worker. RCA_AGENT_TOKEN must match on both."
+            )
+        if not found:
+            raise Failure(
+                "No agent pod is ready. Check the agent pods and RCA_AGENT_HOST."
+            )
+        raise Failure(
+            "Every agent pod stayed busy. Add agent pods or sessions per pod, or lower Parallel investigators."
+        )
+
+
+def session(name, timeout, stopped):
+    kind = PodSession if os.getenv("RCA_TRANSPORT") == "pod" else Session
+    return kind(name, timeout, stopped)
+
+
+class Session(Link):
+    def __enter__(self):
+        token = secrets.token_urlsafe(36)
+        wait = queue.Queue(1)
+        with lock:
+            pending[token] = wait
+        try:
+            api("POST", "", manifest(self.name, token, self.timeout))
+            for _ in range(90):
+                if self.stopped.is_set():
+                    break
+                try:
+                    return self.attach(wait.get(timeout=1))
+                except queue.Empty:
+                    continue
+            raise TimeoutError("Sandbox callback timed out")
+        except Exception:
+            self.kill()
+            raise
+        finally:
+            with lock:
+                pending.pop(token, None)
+
+    def kill(self):
+        if self.closed:
+            return
+        super().kill()
         try:
             api("DELETE", "/" + self.name, {"propagationPolicy": "Background"})
         except Exception:
             pass
-
-    def __exit__(self, *args):
-        self.kill()

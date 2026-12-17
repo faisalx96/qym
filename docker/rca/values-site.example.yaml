@@ -1,8 +1,12 @@
-workerImage: harbor.example.invalid/evaluation/qym-rca-worker:rca-0110
-agentImage: harbor.example.invalid/evaluation/qym-rca-agent:rca-0110
+workerImage: harbor.example.invalid/evaluation/qym-rca-worker:rca-0111
+# job mode only. In pod mode the agent chart names the image.
+agentImage: harbor.example.invalid/evaluation/qym-rca-agent:rca-0111
 imagePullSecret: harbor-pull
 existingSecret: qym-rca
-# Optionally isolate the untrusted Jobs in a dedicated, pre-created namespace.
+agentMode: pod
+# The agent pods are a release of docker/rca/agent-chart, here "qym" in "qym-agents".
+agentHost: qym-rca-agent.qym-agents.svc
+# job mode only.
 jobNamespace: ""
 caConfigMap: ""
 # Only for trusted internal networks with worker egress restricted to approved endpoints.

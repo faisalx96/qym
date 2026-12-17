@@ -2,6 +2,11 @@
 
 import io
 import json
+import os
+import socket
+import subprocess
+import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from threading import Barrier
@@ -11,17 +16,22 @@ from cryptography.fernet import Fernet
 from fastapi import HTTPException
 from openpyxl import load_workbook
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 pytest.importorskip("sqlglot")
-from qym_platform.db.models import ProjectLlmConnection
+from qym_platform.db.models import (
+    PlatformSetting,
+    ProjectLlmConnection,
+    RunItem,
+    RunItemPassScore,
+)
 from qym_platform.investigations import api
 from qym_platform.investigations import settings_api as settings
 from qym_platform.investigations.configuration import Config, vocabulary
 from qym_platform.investigations.store import AgentSettings, jobs
 
 from tools.rca_worker import broker, checks, connectors, workflow
-from tools.rca_worker.scope import Scope, bound, resolve, setting
+from tools.rca_worker.scope import Scope, bound, resolve, setting, task
 
 
 def profile(**kwargs):
@@ -104,6 +114,10 @@ def test_private_project_settings_and_queue(db_session, repeat, monkeypatch):
         {"taxonomy": "Missing subcategory"},
         {"taxonomy": "A > B\nA > B"},
         {"dataiku": {"views": "orders; drop table orders"}},
+        {"qym": {"commit_results": {"max_records": 0}}},
+        {"qym": {"run_details": {"scope": "everything"}}},
+        {"qym": {"run_details": {"keys": ["api key"]}}},
+        {"retries": 6},
     ],
 )
 def test_invalid_config(fields):
@@ -419,3 +433,446 @@ def test_sql_knowledge_import_leaves_job_control_to_qym(tmp_path):
     assert all(k in data["method"] for k in ["qym_probe", "traces/", "Checks", "Style"])
     assert "Verify" in data["investigator"] and "Review" in data["reviewer"]
     assert data["examples"] == "Reference\nExample"
+
+
+class Local:
+    """SessionLocal over the test session."""
+
+    def __init__(self, db):
+        self.db = db
+
+    @contextmanager
+    def __call__(self):
+        yield self.db
+
+    @contextmanager
+    def begin(self):
+        try:
+            yield self.db
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
+
+
+def test_granted_qym_tools_read_the_run_and_commit_verified_records(
+    db_session, repeat, monkeypatch
+):
+    db = db_session
+    run, item, p, _ = repeat
+    pid = run.project_id
+    monkeypatch.delenv("QYM_RCA_PROJECT", raising=False)
+    db.add(
+        ProjectLlmConnection(
+            id="local",
+            project_id=pid,
+            name="local",
+            llm_model="model",
+            llm_base_url="https://local.test/v1",
+        )
+    )
+    db.commit()
+    config = Config(
+        enabled=True,
+        investigator={"connection": "local"},
+        legacy_binary=True,
+        qym={
+            "run_details": {"enabled": True, "audience": "investigator"},
+            "commit_results": {"enabled": True, "max_records": 2},
+        },
+    )
+    # A manager can enable a tool only after a platform admin allowed it.
+    with pytest.raises(HTTPException, match="not allowed on this platform"):
+        settings.save_settings(pid, settings.Update(config=config), db, p)
+    db.rollback()
+    db.add(
+        PlatformSetting(
+            key="rca_tools", value='{"run_details": true, "commit_results": true}'
+        )
+    )
+    run.run_config = {"temperature": 0, "gateway": "internal-7"}
+    db.commit()
+    settings.save_settings(pid, settings.Update(config=config), db, p)
+    api.start(api.Start(run_id=run.id, item_id=item.item_id, metric="accuracy"), db, p)
+    db.execute(update(jobs).values(lease="mine", status="Running"))
+    db.commit()
+    job = dict(db.execute(select(jobs)).mappings().one())
+    case = job["inputs"][0]
+    assert case["failed"] == [1, 2]
+    ctx = resolve(db, db.get(AgentSettings, pid))
+    monkeypatch.setattr(broker, "SessionLocal", Local(db))
+    traces = {"N1": {"trace_id": "t", "observations": [{"name": "step"}]}}
+    record = dict(
+        category="Application",
+        sub_category="Missing context",
+        summary="The rule never reached generation",
+        where="step",
+        why="The assembled prompt omitted it",
+        findings="Empty rules field",
+        reasoning="The passing control carried the rule",
+        fix="Pass the retrieved rules through",
+        affected_passes=[1],
+        evidence=["N1", "R1"],
+    )
+
+    def commit(*records):
+        return evidence.call(
+            {"name": "commit_results", "arguments": {"records": list(records)}}
+        )
+
+    with bound(ctx):
+        # Outside a claimed investigation the tools do not exist.
+        assert [t["name"] for t in broker.Evidence({}, case=case).tools] == ["inspect"]
+        claimed = task.set(job)
+        try:
+            evidence = broker.Evidence({}, case=case, traces=traces)
+            assert {"run_details", "commit_results"} <= {
+                t["name"] for t in evidence.tools
+            }
+            summary = evidence.call(
+                {"name": "run_details", "arguments": {"section": "summary"}}
+            )
+            assert summary["evidence_id"] == "R1"
+            assert summary["result"]["metrics"]["accuracy"]["scores"] == 2
+            # No run config key is listed in the settings, so none reaches a model.
+            assert summary["result"]["config"] == "{}"
+            one = evidence.call(
+                {
+                    "name": "run_details",
+                    "arguments": {"section": "item", "item_id": item.item_id},
+                }
+            )
+            assert one["result"]["item_id"] == item.item_id
+            with pytest.raises(ValueError, match="Only the investigated run"):
+                evidence.call(
+                    {
+                        "name": "run_details",
+                        "arguments": {"section": "summary", "run_id": "another"},
+                    }
+                )
+            # Pass 2 has no trace, the category is not in the taxonomy, the
+            # handle was never produced: nothing is written for any of them.
+            for bad, message in (
+                (dict(record, affected_passes=[1, 2]), "trace handle"),
+                (dict(record, category="Invented"), "taxonomy"),
+                (dict(record, evidence=["N1", "Q9"]), "real handles"),
+                (dict(record, affected_passes=[3]), "failing passes"),
+            ):
+                with pytest.raises(ValueError, match=message):
+                    commit(record, bad)
+            assert api.committed(run.id, "", "all", db, p)["results"] == []
+            assert commit(record)["committed"] == 1
+            assert commit(record) == dict(
+                committed=0, duplicates=1, ids=[], status="committed"
+            )
+            # Unreviewed rows are returned only when asked for.
+            assert api.committed(run.id, "", "reviewed", db, p)["results"] == []
+            (row,) = api.committed(run.id, item.item_id, "all", db, p)["results"]
+            assert row["status"] == "committed" and row["passes"] == [1]
+            assert row["investigation"] == job["id"] and "digest" not in row
+            with pytest.raises(ValueError, match="limit is 2"):
+                commit(dict(record, fix="Second"), dict(record, fix="Third"))
+            # A cancelled or reclaimed investigation can no longer write.
+            db.execute(update(jobs).values(lease="other"))
+            db.commit()
+            with pytest.raises(ValueError, match="no longer active"):
+                commit(dict(record, fix="Late"))
+        finally:
+            task.reset(claimed)
+        with bound(ctx, "reviewer"):
+            token = task.set(job)
+            try:
+                assert [t["name"] for t in broker.Evidence({}, case=case).tools] == [
+                    "inspect"
+                ]
+            finally:
+                task.reset(token)
+
+
+def test_agent_pod_accepts_only_a_worker_with_the_shared_token(monkeypatch):
+    from tools.rca_worker import cluster
+
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = str(probe.getsockname()[1])
+    secret = "s" * 40
+    agent = subprocess.Popen(
+        [
+            sys.executable,
+            "-u",
+            cluster.__file__.replace("cluster.py", "sandbox.py"),
+            "serve",
+        ],
+        env=dict(
+            os.environ,
+            RCA_AGENT_TOKEN=secret,
+            RCA_AGENT_PORT=port,
+            RCA_AGENT_NOT_INIT="test",
+        ),
+    )
+    try:
+        monkeypatch.setenv("RCA_AGENT_HOST", "127.0.0.1")
+        monkeypatch.setenv("RCA_AGENT_PORT", port)
+        monkeypatch.setenv("RCA_AGENT_TOKEN", "w" * 40)
+        cluster.certificate()
+
+        def dial():
+            # A refused or closed connection means the pod is starting or still
+            # clearing the previous attempt; only an answer counts.
+            for _ in range(100):
+                try:
+                    conn, reader = cluster.dial("127.0.0.1", int(port))
+                except PermissionError:
+                    return False
+                except OSError:
+                    time.sleep(0.1)
+                    continue
+                reader.close()
+                conn.close()
+                return True
+            raise AssertionError("The agent pod never answered")
+
+        assert dial() is False
+        monkeypatch.setenv("RCA_AGENT_TOKEN", secret)
+        assert dial() is True
+        text, reach = cluster.agents()
+        assert text == "1 agent pod, 1 session each" and reach in (True, False)
+    finally:
+        agent.kill()
+        agent.wait()
+
+
+def test_a_session_directory_is_emptied_whatever_its_permissions(tmp_path):
+    from tools.rca_worker import sandbox
+
+    locked = tmp_path / "case" / "deep"
+    locked.mkdir(parents=True)
+    (locked / "trace.json").write_text("{}")
+    (tmp_path / "note").write_text("x")
+    locked.chmod(0o500)
+    (tmp_path / "case").chmod(0o500)
+    sandbox.clean(str(tmp_path))
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_failed_items_are_retried_then_left_for_a_manager_rerun(
+    db_session, repeat, monkeypatch
+):
+    from tools.rca_worker import worker
+
+    db = db_session
+    run, item, p, _ = repeat
+    pid = run.project_id
+    monkeypatch.delenv("QYM_RCA_PROJECT", raising=False)
+    db.add(
+        ProjectLlmConnection(
+            id="local",
+            project_id=pid,
+            name="local",
+            llm_model="model",
+            llm_base_url="https://local.test/v1",
+        )
+    )
+    db.add(RunItem(run_id=run.id, item_id="second", index=1, input="q", output="a"))
+    for number in (1, 2):
+        db.add(
+            RunItemPassScore(
+                run_id=run.id,
+                item_id="second",
+                metric_name="accuracy",
+                pass_number=number,
+                score_numeric=0.1,
+            )
+        )
+    db.commit()
+    config = Config(
+        enabled=True, investigator={"connection": "local"}, legacy_binary=True
+    )
+    settings.save_settings(pid, settings.Update(config=config), db, p)
+    started = api.start(api.Start(run_id=run.id, metric="accuracy"), db, p)
+    db.execute(update(jobs).values(lease="mine", status="Running"))
+    db.commit()
+    job = dict(db.execute(select(jobs)).mappings().one())
+    notes = []
+
+    def investigate(c, notify, stop, feedback="", prepared=None, note=""):
+        notes.append((c["item_id"], note))
+        if c["item_id"] == "second":
+            raise worker.Failure("Model gateway down")
+        # The first attempt forgets to commit, the second one is told to.
+        result = dict(item_id=c["item_id"], issues=[], _committed=len(notes) - 1)
+        return result, "brief", [], prepared
+
+    class Inline:
+        def __init__(self, *args):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def submit(self, fn, *args):
+            done = __import__("concurrent.futures").futures.Future()
+            done.set_result(fn(*args))
+            return done
+
+    monkeypatch.setattr(worker, "SessionLocal", Local(db))
+    monkeypatch.setattr(worker, "ThreadPoolExecutor", Inline)
+    monkeypatch.setattr(worker, "read_traces", lambda c: {})
+    monkeypatch.setattr(worker, "investigate", investigate)
+    monkeypatch.setattr(
+        worker,
+        "review",
+        lambda packets, notify, stop: {
+            q["item_id"]: {"decision": "accept", "reason": ""} for q, *_ in packets
+        },
+    )
+    monkeypatch.setattr(worker, "report", lambda questions, params: b"report")
+    worker.work_job(job, resolve(db, db.get(AgentSettings, pid)))
+    done = db.execute(select(jobs).where(jobs.c.id == started["id"])).mappings().one()
+    assert done["status"] == "Ready" and done["progress"]["failed"] == 1
+    items = done["progress"]["items"]
+    assert items[item.item_id]["status"] == "Reviewed"
+    assert items["second"]["status"] == "Failed"
+    assert items["second"]["error"] == "Model gateway down"
+    # One retry each: the default. The retry after a missing commit says so.
+    assert [key for key, _ in notes].count("second") == 2
+    assert "qym_commit_results" in [n for key, n in notes if key == item.item_id][1]
+    again = api.retry(
+        started["id"], api.Retry(instructions="Check the retriever"), db, p
+    )
+    assert again["params"]["retry_of"] == started["id"]
+    inputs = db.scalar(select(jobs.c.inputs).where(jobs.c.id == again["id"]))
+    assert [c["item_id"] for c in inputs] == ["second"]
+    assert inputs[0]["instructions"] == "Check the retriever"
+
+
+def test_the_opencode_pod_gets_no_qym_code_settings_or_tool_internals(monkeypatch):
+    """What the agent image, its pod and a session may contain is pinned here."""
+    import ast
+    import re
+    from pathlib import Path
+
+    from tools.rca_worker import runtime
+
+    root = Path(broker.__file__).parent
+    # The image: OpenCode, ripgrep and one stdlib-only bridge file.
+    copied = re.findall(
+        r"^COPY \S+ (\S+) ", (root / "Dockerfile.agent").read_text(), re.M
+    )
+    assert copied == ["rg", "rg.copyright", "opencode", "sandbox.py"]
+    assert "pip" not in (root / "Dockerfile.agent").read_text()
+    imported = set()
+    for node in ast.walk(ast.parse((root / "sandbox.py").read_text())):
+        if isinstance(node, ast.Import):
+            imported.update(alias.name.split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            assert node.level == 0
+            imported.add(node.module.split(".")[0])
+    assert imported <= set(sys.stdlib_module_names)
+    # The pod: one secret of its own, no Qym variables, no service account.
+    # Agent pods are deployed on their own, never by the worker's chart.
+    worker = (root.parents[1] / "docker/rca/chart/templates/worker.yaml").read_text()
+    assert "RCA_AGENT_TOKEN\n" not in worker.replace("# RCA_AGENT_TOKEN", "")
+    chart = (
+        root.parents[1] / "docker/rca/agent-chart/templates/agent.yaml"
+    ).read_text()
+    agent = chart[chart.index("kind: Deployment") :]
+    agent = agent[: agent.index("---")]
+    assert "envFrom" not in agent and "QYM_" not in agent
+    assert re.findall(r"name: (RCA_\w+)", agent) == [
+        "RCA_AGENT_TOKEN",
+        "RCA_AGENT_PORT",
+        "RCA_AGENT_SESSIONS",
+        "RCA_AGENT_UID",
+        "RCA_AGENT_DEBUG",
+    ]
+    assert "automountServiceAccountToken: false" in agent
+    assert "enableServiceLinks: false" in agent
+    job = cluster_manifest(monkeypatch)
+    assert {e["name"] for e in job["containers"][0]["env"]} == {
+        "QYM_BROKER",
+        "QYM_TICKET",
+        "QYM_CERT_SHA256",
+    }
+    assert job["automountServiceAccountToken"] is False
+    # A session: files, the prompt and, per tool, only what a caller needs.
+    ctx = profile(
+        dataiku=dict(url="https://dss.test", enabled=True, views="sales.orders"),
+        mcp=[
+            dict(
+                name="orders",
+                enabled=True,
+                url="https://secret-host.test/mcp",
+                tools=["status"],
+            )
+        ],
+    )
+    ctx.tokens.update(dss="dss-key", mcp_orders="mcp-key", investigator="model-key")
+    monkeypatch.setattr(
+        connectors,
+        "discover",
+        lambda server: {
+            "status": {"description": "Order state", "inputSchema": {"type": "object"}}
+        },
+    )
+    sent = {}
+
+    class Sandbox:
+        stdin = io.BytesIO()
+        stdout = io.BytesIO(b'{"final": "{}", "session": "s"}\n')
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            sent["request"] = json.loads(self.stdin.getvalue().splitlines()[0])
+
+        def wait(self, timeout=None):
+            return 0
+
+        def poll(self):
+            return 0
+
+    monkeypatch.setenv("RCA_TRANSPORT", "pod")
+    monkeypatch.setattr("tools.rca_worker.cluster.session", lambda *a: Sandbox())
+    with bound(ctx):
+        evidence = broker.Evidence({"case.json": "{}"})
+        runtime.run(
+            evidence.files,
+            "Investigate",
+            evidence,
+            lambda e: None,
+            __import__("threading").Event(),
+        )
+    request = sent["request"]
+    assert set(request) == {"files", "tools", "code", "prompt", "context", "output"}
+    assert {t["name"] for t in request["tools"]} == {
+        "orders__status",
+        "inspect",
+        "probe",
+    }
+    assert all(
+        set(t) == {"name", "description", "inputSchema"} for t in request["tools"]
+    )
+    wire = json.dumps(request)
+    for hidden in (
+        "secret-host",
+        "dss.test",
+        "dss-key",
+        "mcp-key",
+        "https://a.test",
+        "model-key",
+    ):
+        assert hidden not in wire
+
+
+def cluster_manifest(monkeypatch):
+    from tools.rca_worker import cluster
+
+    monkeypatch.setenv("RCA_POD_IP", "10.0.0.1")
+    monkeypatch.setenv("RCA_INSTANCE", "x")
+    monkeypatch.setenv("RCA_AGENT_IMAGE", "agent:1")
+    return cluster.manifest("job", "ticket", 60)["spec"]["template"]["spec"]

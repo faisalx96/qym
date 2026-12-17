@@ -31,6 +31,7 @@ from qym_platform.api.live import live_router
 from qym_platform.api.performance import performance_router
 from qym_platform.api.analysis import router as analysis_router
 from qym_platform.investigations.api import router as investigations_router
+from qym_platform.investigations.settings_api import admin as agent_tools_admin_router
 from qym_platform.investigations.settings_api import router as agent_settings_router
 from qym_platform.api.root_cause_dashboard import router as root_cause_dashboard_router
 from qym_platform.api.product_evals import router as product_evals_router
@@ -281,6 +282,7 @@ def create_app(settings: PlatformSettings | None = None) -> FastAPI:
     app.include_router(eval_queue_router)
     app.include_router(investigations_router)
     app.include_router(agent_settings_router)
+    app.include_router(agent_tools_admin_router)
     app.include_router(analysis_router)  # before runs_router (its {run_id:path} is a catch-all)
     # Keep the dashboard route family registered so the feature can be restored
     # without rebuilding the application; its handlers are feature-gated.

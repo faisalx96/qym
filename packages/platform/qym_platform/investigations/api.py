@@ -24,12 +24,16 @@ from qym_platform.db.models import (
     User,
 )
 from qym_platform.deps import get_db
-from qym_platform.permissions import VIEWER_DETAIL, is_project_viewer
+from qym_platform.permissions import (
+    VIEWER_DETAIL,
+    is_project_manager,
+    is_project_viewer,
+)
 from qym_platform.services.repeat_passes import has_repeat_pass_context, pass_revision
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from .store import ACTIVE, AgentSettings, jobs, limit, project
+from .store import ACTIVE, AgentSettings, jobs, limit, project, results
 
 router = APIRouter(prefix="/api/investigations")
 
@@ -41,6 +45,14 @@ class Start(BaseModel):
     focus: str = Field(default="", max_length=600)
     minimum: int = Field(default=1, ge=1, le=10000)
     parallel: int = Field(default=1, ge=1, le=10)
+
+
+class Retry(BaseModel):
+    """A manager's re-run of a finished investigation."""
+
+    instructions: str = Field(default="", max_length=2000)
+    # A batch re-runs only the items that failed, when there are any.
+    failed_only: bool = True
 
 
 def owner(p):
@@ -105,7 +117,7 @@ def metrics(db, run):
     return found
 
 
-def snapshot(db, run, req):
+def snapshot(db, run, req, only=(), instructions=""):
     spec = metrics(db, run).get(req.metric)
     if spec is None:
         raise HTTPException(422, "Metric needs a pass threshold and direction")
@@ -130,6 +142,8 @@ def snapshot(db, run, req):
         for k, v in verdicts.items()
         if list(v.values()).count("failed") >= (1 if req.item_id else req.minimum)
     ]
+    if only:
+        selected = [k for k in selected if k in set(only)]
     if not selected:
         raise HTTPException(422, "No judged failures match this scope")
     if len(selected) > option(
@@ -204,6 +218,7 @@ def snapshot(db, run, req):
             threshold=threshold,
             direction=direction,
             focus=req.focus,
+            instructions=instructions,
             failed=[p["n"] for p in passes if p["status"] == "failed"],
         )
         size += len(json.dumps(data, default=str).encode())
@@ -218,7 +233,9 @@ def snapshot(db, run, req):
 def view(row, db):
     result = dict(row)
     result["params"] = {
-        k: val for k, val in row["params"].items() if k in Start.model_fields
+        k: val
+        for k, val in row["params"].items()
+        if k in Start.model_fields or k in ("instructions", "retry_of")
     }
     result.pop("lease", None)
     result.pop("owner", None)
@@ -322,6 +339,8 @@ def current(
         metrics=list(failed if item_id else options),
         parallel=option(db, run.project_id, "parallel", limit()),
         samples=run.samples or 1,
+        # Managers and admins may re-run an investigation with instructions.
+        manage=is_project_manager(db, p, run.project_id),
         job=view(row, db) if row else None,
     )
 
@@ -332,7 +351,10 @@ def start(
     db: Session = Depends(get_db),
     p: Principal = Depends(require_ui_principal),
 ):
-    run = access(db, p, req.run_id, True)
+    return admit(db, p, access(db, p, req.run_id, True), req)
+
+
+def admit(db, p, run, req, only=(), **extra):
     # Short project lock serializes admission and enforces a total queue cap.
     db.query(Project).filter_by(id=run.project_id).with_for_update().one()
     cfg = db.get(AgentSettings, run.project_id)
@@ -353,12 +375,14 @@ def start(
         .first()
     )
     if prior:
-        if all(prior["params"].get(k) == v for k, v in req.model_dump().items()):
+        if not extra and all(
+            prior["params"].get(k) == v for k, v in req.model_dump().items()
+        ):
             return view(prior, db)
         raise HTTPException(409, "An investigation is already active here")
     if db.scalar(select(func.count()).select_from(active.subquery())) >= 50:
         raise HTTPException(429, "Investigation queue full")
-    inputs = snapshot(db, run, req)
+    inputs = snapshot(db, run, req, only, extra.get("instructions", ""))
     jid = uuid.uuid4().hex
     now = time.time()
     db.execute(
@@ -374,6 +398,7 @@ def start(
             run_id=run.id,
             params=dict(
                 req.model_dump(),
+                **extra,
                 revision=pass_revision(run),
                 settings_version=cfg.version if cfg else 0,
                 requester=p.user.id,
@@ -392,6 +417,58 @@ def start(
     )
     db.commit()
     return view(get(db, p, jid)[0], db)
+
+
+@router.post("/{jid}/retry", status_code=202)
+def retry(
+    jid: str,
+    req: Retry,
+    db: Session = Depends(get_db),
+    p: Principal = Depends(require_ui_principal),
+):
+    """Run a finished investigation again, optionally with instructions.
+
+    For project managers and admins, on any member's investigation. The new
+    investigation belongs to the caller and reads with the caller's access.
+    """
+    from qym_platform.api.projects import _require_project_manager
+
+    row = db.execute(public.where(jobs.c.id == jid)).mappings().first()
+    if not row:
+        raise HTTPException(404, "Investigation not found")
+    _require_project_manager(db, p, row["project"])
+    runs.require_project_writable(db, row["project"])
+    run = access(db, p, row["run_id"], True)
+    if run.project_id != row["project"]:
+        raise HTTPException(403)
+    if row["status"] in ACTIVE:
+        raise HTTPException(409, "Cancel the investigation or wait until it ends")
+    params = row["params"]
+    if "metric" not in params:
+        raise HTTPException(409, "This investigation cannot be run again")
+    failed = [
+        key
+        for key, item in (row["progress"].get("items") or {}).items()
+        if item.get("status") == "Failed"
+    ]
+    again = Start(
+        run_id=run.id,
+        item_id=row["scope"],
+        **{
+            k: params[k]
+            for k in ("metric", "focus", "minimum", "parallel")
+            if k in params
+        },
+    )
+    return admit(
+        db,
+        p,
+        run,
+        again,
+        failed if req.failed_only and not row["scope"] else (),
+        instructions=req.instructions.strip(),
+        retry_of=jid,
+    )
 
 
 @router.get("/feed")
@@ -420,6 +497,42 @@ def feed(
         .limit(1)
     )
     return dict(enabled=True, running=count, latest=last)
+
+
+@router.get("/results")
+def committed(
+    run_id: str,
+    item_id: str = "",
+    status: str = "reviewed",
+    db: Session = Depends(get_db),
+    p: Principal = Depends(require_ui_principal),
+):
+    """Findings the investigator committed with the commit_results tool.
+
+    Only rows the independent review accepted, unless ``status`` names another
+    state or ``all``. Open to everyone who may read the run's items, whether
+    or not investigations are still enabled for the project.
+    """
+    if status not in ("reviewed", "committed", "superseded", "all"):
+        raise HTTPException(
+            422, "status must be reviewed, committed, superseded or all"
+        )
+    run = runs._detail_run(db, p, run_id)
+    if not runs.can_view_run_items(db, p, run):
+        raise HTTPException(403, "Item contents of this run are restricted")
+    stmt = select(results).where(
+        results.c.run_id == run.id, results.c.project == run.project_id
+    )
+    if status != "all":
+        stmt = stmt.where(results.c.status == status)
+    if item_id:
+        stmt = stmt.where(results.c.item_id == item_id)
+    rows = db.execute(
+        stmt.order_by(results.c.created.desc(), results.c.id).limit(500)
+    ).mappings()
+    return {
+        "results": [{k: v for k, v in row.items() if k != "digest"} for row in rows]
+    }
 
 
 @router.get("/{jid}")
@@ -518,6 +631,9 @@ def finish(db: Session, job: dict, progress: dict, report: bytes):
     repeat = has_repeat_pass_context(run)
     actor = None if principal.auth_type == "none" else principal.user.id
     for key, entry in progress["items"].items():
+        if entry.get("status") == "Failed":
+            # Given up after its retries. The other items are still saved.
+            continue
         if (
             entry.get("status") != "Reviewed"
             or entry["decision"]["decision"] != "accept"
@@ -627,6 +743,40 @@ def finish(db: Session, job: dict, progress: dict, report: bytes):
                 )
             )
             entry["saved"].append(n)
+    # Records the agent committed itself: the ones the accepted result kept are
+    # reviewed, the ones a rework replaced are superseded.
+    for key, entry in progress["items"].items():
+        if entry.get("status") == "Failed":
+            continue
+        final = {
+            (i["category"], i["sub_category"], tuple(sorted(i["affected_passes"]))): i
+            for i in entry["result"]["issues"]
+        }
+        scope = (results.c.investigation == job["id"]) & (results.c.item_id == key)
+        for row in db.execute(
+            select(
+                results.c.id,
+                results.c.category,
+                results.c.subcategory,
+                results.c.passes,
+            ).where(scope)
+        ).all():
+            issue = final.get((row.category, row.subcategory, tuple(row.passes)))
+            values = dict(status="superseded")
+            if issue:
+                # A reviewed row carries the text the review accepted, not the
+                # wording of an earlier attempt.
+                values = dict(
+                    status="reviewed",
+                    summary=issue["summary"].strip(),
+                    evidence=sorted(set(issue.get("evidence") or [])),
+                    details={
+                        name: (issue.get(name) or "")
+                        for name in ("where", "why", "findings", "reasoning", "fix")
+                    }
+                    | {"domain": issue.get("domain")},
+                )
+            db.execute(update(results).where(results.c.id == row.id).values(**values))
     db.execute(
         update(jobs)
         .where(jobs.c.id == job["id"])

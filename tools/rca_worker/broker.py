@@ -13,10 +13,14 @@ from urllib.parse import parse_qs, urlsplit
 
 import requests
 import sqlglot
+from qym_platform.db.session import SessionLocal
+from qym_platform.investigations import agent_tools
+from qym_platform.investigations.agent_tools import SECTIONS
+from qym_platform.investigations.configuration import allowed_tools, vocabulary
 from sqlglot import exp
 
 from . import connectors
-from .scope import active, role, secure, setting
+from .scope import active, role, secure, setting, task
 
 
 def dump(x):
@@ -320,10 +324,49 @@ def probe(sql):
     return [v["name"] for v in result.get_schema()], list(result.iter_rows())[:51]
 
 
+RECORD = {
+    "type": "object",
+    "properties": {
+        "category": {"type": "string"},
+        "sub_category": {"type": "string"},
+        "summary": {"type": "string"},
+        "where": {"type": "string"},
+        "why": {"type": "string"},
+        "findings": {"type": "string"},
+        "reasoning": {"type": "string"},
+        "fix": {"type": "string"},
+        "domain": {"type": ["string", "null"]},
+        "affected_passes": {"type": "array", "items": {"type": "integer"}},
+        "evidence": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": [
+        "category",
+        "sub_category",
+        "summary",
+        "where",
+        "why",
+        "findings",
+        "reasoning",
+        "fix",
+        "affected_passes",
+        "evidence",
+    ],
+    "additionalProperties": False,
+}
+
+
 class Evidence:
-    def __init__(self, files, *, local_only=False):
+    def __init__(self, files, *, local_only=False, case=None, traces=None):
         self.files = files
         self.cache = {}
+        self.case = case
+        self.traces = traces or {}
+        self.details = {}
+        self.wide = False
+        self.keys = ()
+        self.commit_limit = 0
+        self.committed = 0
+        self.notes = []
         self.tables = (
             setting("RCA_VIEWS", "")
             if setting("DATAIKU_HOST") or setting("RCA_SQLITE")
@@ -355,6 +398,77 @@ class Evidence:
                         server.name + " / " + key + " — " + tool["description"]
                     )
                     self.tools.append(dict(name=alias, **tool))
+        grants = ctx.config.qym if ctx and task.get() else None
+        permitted = {}
+        if grants and (grants.run_details.enabled or grants.commit_results.enabled):
+            # A platform admin may withdraw a tool after a project enabled it.
+            with SessionLocal() as db:
+                permitted = allowed_tools(db)
+        if grants and grants.run_details.enabled and permitted["run_details"]:
+            if grants.run_details.audience in ("both", role.get()):
+                self.wide = grants.run_details.scope == "project"
+                self.keys = tuple(grants.run_details.keys)
+                self.tools.append(
+                    dict(
+                        name="run_details",
+                        description="Read the investigated run from Qym. section summary = run, "
+                        "models and metric means; items = 25 items with scores from offset; "
+                        "item = one item's input, expected, output and scores (needs item_id). "
+                        + (
+                            "run_id may name another run of this project. "
+                            if self.wide
+                            else "Only the investigated run is available. "
+                        )
+                        + "The result adds an evidence_id starting with R.",
+                        inputSchema={
+                            "type": "object",
+                            "properties": {
+                                "section": {"type": "string", "enum": list(SECTIONS)},
+                                "run_id": {"type": "string"},
+                                "item_id": {"type": "string"},
+                                "offset": {"type": "integer"},
+                            },
+                            "required": ["section"],
+                            "additionalProperties": False,
+                        },
+                    )
+                )
+                self.notes.append(
+                    "qym_run_details reads run-level facts (sections summary, items, item). Cite its R handle where used."
+                )
+        if (
+            grants
+            and grants.commit_results.enabled
+            and permitted["commit_results"]
+            and case is not None
+            and role.get() == "investigator"
+        ):
+            self.commit_limit = grants.commit_results.max_records
+            self.tools.append(
+                dict(
+                    name="commit_results",
+                    description="Record final findings for this case in Qym. Each record has the "
+                    "same fields as an issue of the final JSON. Qym verifies taxonomy, failing "
+                    "passes and evidence handles and writes all records or none. On an error "
+                    "correct the named record and call again.",
+                    inputSchema={
+                        "type": "object",
+                        "properties": {
+                            "records": {
+                                "type": "array",
+                                "items": RECORD,
+                                "minItems": 1,
+                                "maxItems": self.commit_limit,
+                            }
+                        },
+                        "required": ["records"],
+                        "additionalProperties": False,
+                    },
+                )
+            )
+            self.notes.append(
+                "Once the cause is established, record the issues with qym_commit_results, then still return the final JSON."
+            )
         self.add(
             "inspect",
             "Read a case file by exact relative name. Offset is a character index.",
@@ -384,9 +498,60 @@ class Evidence:
             )
         )
 
+    def produced(self):
+        """Every tool result of this session that a finding may cite."""
+        return list(self.cache.values()) + list(self.details.values())
+
+    def read_run(self, args):
+        if set(args) - {"section", "run_id", "item_id", "offset"}:
+            raise ValueError("Unknown argument")
+        sig = dump(args)
+        if sig not in self.details:
+            if len(self.details) >= 12 or len(sig) > 2000:
+                raise ValueError("Run details budget reached")
+            with SessionLocal() as db:
+                data = agent_tools.run_details(
+                    db, task.get(), args, self.wide, self.keys
+                )
+            # Same shape as an MCP result, which the run page already renders.
+            answer = dict(
+                evidence_id=f"R{len(self.details)+1}",
+                tool="Qym / run details",
+                result=data,
+            )
+            if len(dump(answer)) > 16000:
+                raise ValueError("Result too large. Read one item instead")
+            self.details[sig] = answer
+        return self.details[sig]
+
+    def commit(self, args):
+        if set(args) != {"records"}:
+            raise ValueError("Pass only a records array")
+        handles = {k for k, v in self.traces.items() if v.get("observations")}
+        handles.update(v["evidence_id"] for v in self.produced())
+        with SessionLocal.begin() as db:
+            answer = agent_tools.commit_results(
+                db,
+                task.get(),
+                self.case,
+                args["records"],
+                vocab=vocabulary(active.get().config.taxonomy),
+                handles=handles,
+                limit=self.commit_limit,
+            )
+        self.committed += 1
+        return answer
+
     def call(self, body):
         name = body["name"]
         args = body.get("arguments") or {}
+        if not isinstance(args, dict):
+            return {"error": "Arguments must be an object"}
+        granted = {t["name"] for t in self.tools}
+        if name == "run_details" and name in granted:
+            return self.read_run(args)
+        if name == "commit_results" and name in granted:
+            return self.commit(args)
         if name == "inspect" and args.get("path") in self.files:
             start = max(0, int(args.get("offset", 0)))
             content = self.files[args["path"]]

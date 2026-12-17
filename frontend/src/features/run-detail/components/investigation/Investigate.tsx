@@ -13,6 +13,7 @@ import {
   Select,
   SegmentedControl,
   StatusMark,
+  Tag,
   Textarea,
 } from '@/ui';
 import { useRunPage } from '../../RunContext';
@@ -23,6 +24,7 @@ import {
   active,
   url,
   useAnalysisFeed,
+  useCommitted,
   useInvestigation,
   useRefreshAnalysis,
   type Analysis,
@@ -219,11 +221,84 @@ function Focus({ analysis: a }: { analysis: Analysis }) {
     />
   );
 }
+const STATUS = { reviewed: 'Reviewed', committed: 'Not reviewed', superseded: 'Superseded' } as const;
+/** What the investigator recorded with the commit results tool, with its review status. */
+function CommittedResults({ itemId, job }: { itemId: string; job?: Job | null }) {
+  const { runId } = useRunPage();
+  const rows = useCommitted(runId, itemId, (job?.id ?? '') + (job?.status ?? '')).data ?? [];
+  return rows.length ? (
+    <Disclosure
+      title="Committed results"
+      summary={rows.length + (rows.length === 1 ? ' record' : ' records')}
+    >
+      <div className={s.stack}>
+        {rows.map((r) => (
+          <div className={s.facts} key={r.id}>
+            <div className={s.line}>
+              <Tag tone={r.status === 'reviewed' ? 'success' : undefined}>{STATUS[r.status]}</Tag>
+              <strong>
+                {r.category} · {r.subcategory}
+              </strong>
+            </div>
+            <p dir="auto">{r.summary}</p>
+            <span className={s.muted}>
+              {(r.passes.length === 1 ? 'Pass ' : 'Passes ') + r.passes.join(', ')}
+              {r.evidence.length ? ' · Sources ' + r.evidence.join(', ') : ''}
+            </span>
+          </div>
+        ))}
+      </div>
+    </Disclosure>
+  ) : null;
+}
+/** Managers and admins run a finished analysis again, with instructions for the investigator. */
+function Rerun({ analysis: a }: { analysis: Analysis }) {
+  const [open, setOpen] = useState(false);
+  const job = a.job;
+  if (!a.state?.manage || !job || active(job)) return null;
+  const failed = !job.scope && job.progress.failed ? job.progress.failed : 0;
+  return (
+    <div className={s.stack}>
+      {open && (
+        <Textarea
+          rows={2}
+          label="Instructions for the investigator"
+          value={a.instructions}
+          maxLength={2000}
+          onChange={a.setInstructions}
+          placeholder="Optional. What should this run do differently?"
+        />
+      )}
+      <div className={s.line}>
+        <Button
+          variant="text"
+          size="sm"
+          onPress={() => {
+            if (open) a.setInstructions('');
+            setOpen(!open);
+          }}
+        >
+          {open ? 'Cancel' : failed ? 'Run failed items again' : 'Run again with instructions'}
+        </Button>
+        {open && (
+          <Button variant="neutral" size="sm" loading={a.busy} onPress={() => void a.rerun()}>
+            {failed ? 'Run ' + failed + (failed === 1 ? ' failed item' : ' failed items') : 'Run again'}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
 function Outcome({ entry }: { entry: Case }) {
   const kept = entry.protected ?? [],
     missing = entry.unresolved ?? [];
   return (
     <>
+      {entry.status === 'Failed' && (
+        <InlineNotice tone="danger" lead="Analysis failed.">
+          {entry.error}
+        </InlineNotice>
+      )}
       {kept.length > 0 && (
         <span className={s.muted}>
           Left existing records unchanged on {kept.length === 1 ? 'pass' : 'passes'} {kept.join(', ')}.
@@ -302,6 +377,7 @@ export function ItemAnalysis({
       {focus && !running && <Focus analysis={a} />}
       <Progress analysis={a} entry={entry} />
       {complete && <Outcome entry={entry} />}
+      <Rerun analysis={a} />
       <div className={s.editor}>
         <MetricAnalysisCards
           row={pass?.scoped ?? row}
@@ -315,6 +391,7 @@ export function ItemAnalysis({
           <Report job={job} />
         </div>
       )}
+      <CommittedResults itemId={row.item_id} job={job} />
     </div>
   );
 }
@@ -393,6 +470,7 @@ function Batch({ close, metric }: { close: () => void; metric: string }) {
           )
         )}
         <Progress analysis={a} />
+        <Rerun analysis={a} />
         {job && entries.length > 0 && (
           <div className={s.results}>
             <div className={s.between}>
@@ -401,7 +479,9 @@ function Batch({ close, metric }: { close: () => void; metric: string }) {
               </strong>
               <span className={s.muted}>
                 {job.status === 'Ready'
-                  ? saved + (saved === 1 ? ' item updated' : ' items updated')
+                  ? saved +
+                    (saved === 1 ? ' item updated' : ' items updated') +
+                    (job.progress.failed ? ' · ' + job.progress.failed + ' failed' : '')
                   : job.status}
               </span>
             </div>

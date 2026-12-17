@@ -6,6 +6,7 @@ import { useLlmConnections } from '@/api/projectSettings';
 import { useCategoryCatalogQuery } from '@/api/runs';
 import {
   checking,
+  qymTools,
   rcaKey,
   rcaPath,
   useAgentSettings,
@@ -20,6 +21,7 @@ import {
   ConfirmDialog,
   Disclosure,
   ErrorState,
+  InlineNotice,
   NumberField,
   Select,
   Skeleton,
@@ -69,13 +71,22 @@ const effort = [
 ];
 const sections = ['Agents', 'Tools', 'MCP servers', 'Knowledge', 'Limits'];
 type NumberKey =
-  'parallel' | 'max_items' | 'timeout' | 'review_group' | 'retention' | 'context' | 'output' | 'turns';
+  | 'parallel'
+  | 'max_items'
+  | 'timeout'
+  | 'review_group'
+  | 'retention'
+  | 'context'
+  | 'output'
+  | 'turns'
+  | 'retries';
 const limits: [NumberKey, string, number, number][] = [
   ['parallel', 'Parallel investigators', 1, 10],
   ['max_items', 'Items per batch', 1, 500],
   ['review_group', 'Items per review', 1, 5],
   ['timeout', 'Seconds per session', 30, 900],
   ['turns', 'Model calls per session', 3, 60],
+  ['retries', 'Retries per failed item', 0, 5],
   ['retention', 'Days to keep evidence', 1, 90],
   ['context', 'Context tokens', 8192, 1048576],
   ['output', 'Output tokens', 512, 32768],
@@ -100,6 +111,8 @@ function Editor({
   const [lf, setLf] = useState('');
   const [dd, setDd] = useState('');
   const [page, setPage] = useState('Method');
+  const [detailKeys, setDetailKeys] = useState<string | null>(null);
+  const [confirmSave, setConfirmSave] = useState(false);
   const catalog = useCategoryCatalogQuery(project.slug, section === 'Knowledge');
   const c = draft?.config ?? saved.config;
   const disabled = readOnly || working;
@@ -122,6 +135,7 @@ function Editor({
     setDraft(null);
     setError('');
     setKeys({});
+    setDetailKeys(null);
   }
   async function submit(test = false) {
     setWorking(true);
@@ -186,6 +200,13 @@ function Editor({
     );
   }
   const { langfuse: l, datadog: d, dataiku: s } = c;
+  const q = qymTools(c);
+  // A tool a platform admin has not allowed can be turned off, never on.
+  const barred = (tool: 'run_details' | 'commit_results') =>
+    saved.allowed?.[tool] === false && !q[tool].enabled;
+  const notAllowed = (
+    <InlineNotice tone="neutral">A platform admin has not allowed this tool for projects.</InlineNotice>
+  );
   const pending = checking(saved);
   const check = saved.check;
   const allowTest = !disabled && !dirty && saved.version > 0 && !pending;
@@ -219,7 +240,7 @@ function Editor({
       save={{
         dirty,
         saving: working && !pending && dirty,
-        onSave: () => submit(),
+        onSave: () => (saved.running ? setConfirmSave(true) : void submit()),
         hideSave: readOnly,
         meta: saved.version ? 'Version ' + saved.version : '',
         secondary: (
@@ -455,6 +476,129 @@ function Editor({
                 />
                 {credential('dss', 'Dataiku API key')}
               </div>
+            </Disclosure>
+            <Disclosure
+              title="Run details"
+              summary={
+                q.run_details.enabled
+                  ? q.run_details.scope === 'project'
+                    ? 'Any run of this project'
+                    : 'The investigated run'
+                  : 'Read run facts from Qym on request'
+              }
+              aside={
+                <Switch
+                  aria-label="Allow run details"
+                  isDisabled={disabled || barred('run_details')}
+                  isSelected={q.run_details.enabled}
+                  onChange={(enabled) => patch({ qym: { ...q, run_details: { ...q.run_details, enabled } } })}
+                />
+              }
+              key={'rd' + q.run_details.enabled}
+              defaultOpen={q.run_details.enabled}
+            >
+              <Stack gap="sm">
+                {barred('run_details') ? notAllowed : null}
+                <Text variant="sm">
+                  The agent can read the run summary, the item list and single items. It reads with the access
+                  of the person who started the investigation.
+                </Text>
+                {q.run_details.enabled &&
+                q.run_details.scope === 'project' &&
+                c.mcp.some((m) => m.enabled) ? (
+                  <InlineNotice tone="warning" lead="Other runs can leave Qym.">
+                    The agent can pass what it reads from any run of this project to the enabled MCP tools.
+                    Keep this scope only with read-only tools you trust.
+                  </InlineNotice>
+                ) : null}
+                <div className={styles.formRow}>
+                  <Select
+                    label="Run details available to"
+                    items={[
+                      { key: 'both', label: 'Both agents' },
+                      { key: 'investigator', label: 'Investigator' },
+                      { key: 'reviewer', label: 'Reviewer' },
+                    ]}
+                    isDisabled={disabled}
+                    value={q.run_details.audience}
+                    onChange={(v) =>
+                      patch({ qym: { ...q, run_details: { ...q.run_details, audience: String(v) } } })
+                    }
+                  />
+                  <Select
+                    label="Runs it can read"
+                    items={[
+                      { key: 'run', label: 'The investigated run' },
+                      { key: 'project', label: 'Any run of this project' },
+                    ]}
+                    isDisabled={disabled}
+                    value={q.run_details.scope}
+                    onChange={(v) =>
+                      patch({ qym: { ...q, run_details: { ...q.run_details, scope: String(v) } } })
+                    }
+                  />
+                </div>
+                <TextField
+                  label="Run config and metadata keys it may read"
+                  help="Comma-separated top-level keys. Leave empty to withhold run config, versioning and item metadata."
+                  isDisabled={disabled}
+                  value={detailKeys ?? q.run_details.keys.join(', ')}
+                  onChange={(text) => {
+                    setDetailKeys(text);
+                    const keys = [
+                      ...new Set(
+                        text
+                          .split(',')
+                          .map((k) => k.trim())
+                          .filter(Boolean),
+                      ),
+                    ];
+                    patch({ qym: { ...q, run_details: { ...q.run_details, keys } } });
+                  }}
+                />
+              </Stack>
+            </Disclosure>
+            <Disclosure
+              title="Commit results"
+              summary={
+                q.commit_results.enabled
+                  ? 'Up to ' + q.commit_results.max_records + ' records per item'
+                  : 'Let the investigator record verified findings'
+              }
+              aside={
+                <Switch
+                  aria-label="Allow committing results"
+                  isDisabled={disabled || barred('commit_results')}
+                  isSelected={q.commit_results.enabled}
+                  onChange={(enabled) =>
+                    patch({ qym: { ...q, commit_results: { ...q.commit_results, enabled } } })
+                  }
+                />
+              }
+              key={'cr' + q.commit_results.enabled}
+              defaultOpen={q.commit_results.enabled}
+            >
+              <Stack gap="sm">
+                {barred('commit_results') ? notAllowed : null}
+                <Text variant="sm">
+                  The investigator records its findings in Qym while it works. Qym checks each record against
+                  the taxonomy, the failing passes and the evidence of the session, and writes all records of
+                  a call or none. Findings still go through the independent review.
+                </Text>
+                <div className={styles.formRow}>
+                  <NumberField
+                    label="Records per item"
+                    minValue={1}
+                    maxValue={100}
+                    step={1}
+                    value={q.commit_results.max_records}
+                    isDisabled={disabled}
+                    onChange={(max_records) =>
+                      patch({ qym: { ...q, commit_results: { ...q.commit_results, max_records } } })
+                    }
+                  />
+                </div>
+              </Stack>
             </Disclosure>
             <Checkbox
               isSelected={c.require_product}
@@ -702,7 +846,7 @@ function Editor({
                   minValue={min}
                   maxValue={max}
                   step={1}
-                  value={c[key]}
+                  value={c[key] ?? 1}
                   isDisabled={disabled}
                   onChange={(v) => patch({ [key]: v })}
                 />
@@ -745,6 +889,23 @@ function Editor({
           ))}
         </Stack>
       ) : null}
+      <ConfirmDialog
+        open={confirmSave}
+        onOpenChange={setConfirmSave}
+        title="Save and cancel running investigations?"
+        description={
+          (saved.running === 1 ? '1 investigation is' : saved.running + ' investigations are') +
+          ' running in this project. Saving new settings cancels ' +
+          (saved.running === 1 ? 'it.' : 'them.')
+        }
+        confirmLabel="Save and cancel"
+        cancelLabel="Keep editing"
+        tone="danger"
+        onConfirm={() => {
+          setConfirmSave(false);
+          void submit();
+        }}
+      />
       <ConfirmDialog
         open={blocker.state === 'blocked'}
         onOpenChange={(o) => !o && blocker.state === 'blocked' && blocker.reset()}

@@ -11,8 +11,10 @@ def ready():
 
     if time.time() - Path("/tmp/qym-rca-poll").stat().st_mtime > 75:
         raise SystemExit(1)
-    with socket.create_connection(("127.0.0.1", 9443), timeout=4):
-        pass
+    # Only the Job transport has agents call back here.
+    if os.getenv("RCA_TRANSPORT") == "kubernetes":
+        with socket.create_connection(("127.0.0.1", 9443), timeout=4):
+            pass
 
 
 def verify():
@@ -51,6 +53,14 @@ def verify():
         name = "qym-preflight-" + uuid.uuid4().hex
         api("POST", "?dryRun=All", manifest(name, "dry-run", 100))
         print("PASS Job admission dry run")
+    elif os.getenv("RCA_TRANSPORT") == "pod":
+        from . import cluster
+
+        cluster.certificate()
+        text, reach = cluster.agents()
+        print("PASS", text)
+        if reach:
+            print("WARN", cluster.OPEN)
     reply = model(
         {
             "messages": [

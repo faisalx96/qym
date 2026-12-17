@@ -1,4 +1,4 @@
-ARG PLATFORM_IMAGE=qym-platform:rca-0110
+ARG PLATFORM_IMAGE=qym-platform:rca-0111
 FROM ${PLATFORM_IMAGE}
 COPY profile/ /opt/rca-profile/
 # Validate the optional SQL module with the runtime interpreter.

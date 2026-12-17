@@ -9,6 +9,7 @@ import { EnqueueJobForm } from './EnqueueJobForm';
 import { IndexHealthNotice } from './IndexHealthNotice';
 import { JobsTable } from './JobsTable';
 import { MaintenanceSummary } from './MaintenanceSummary';
+import { RcaToolsSection } from './RcaToolsSection';
 import styles from './maintenance.module.css';
 
 type DbStats = Exclude<DbStatsUnion, { error: string }>;
@@ -224,6 +225,7 @@ export function MaintenanceTab() {
         <MaintenanceSummary data={data} sizeBytes={sizeBytes} outbox={outbox} />
         <DbStatsTables query={stats} />
       </Section>
+      <RcaToolsSection />
     </>
   );
 }

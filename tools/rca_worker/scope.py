@@ -24,6 +24,8 @@ class Scope:
 
 active = ContextVar("rca_scope", default=None)
 role = ContextVar("rca_role", default="investigator")
+# The claimed investigation row. Built-in Qym tools act only inside one.
+task = ContextVar("rca_task", default=None)
 
 
 @contextmanager

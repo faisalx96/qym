@@ -318,6 +318,7 @@ REFUSED = [
     ("POST", "/v1/projects/{project_id}/rca/test", "/v1/projects/pa/rca/test", {"json": {}}, MGR),
     ("PUT", "/v1/projects/{project_id}/rca", "/v1/projects/pa/rca", {"json": {}}, MGR),
     ("POST", "/api/investigations/{jid}/cancel", "/api/investigations/job1/cancel", {}, MGR),
+    ("POST", "/api/investigations/{jid}/retry", "/api/investigations/job1/retry", {"json": {}}, MGR),
     ("POST", "/api/runs/{run_id:path}/aggregate-analysis", "/api/runs/r1/aggregate-analysis", {"json": {}}, MGR),
     ("POST", "/api/runs/{run_id:path}/analysis-jobs", "/api/runs/r1/analysis-jobs", {"json": {}}, MGR),
     ("POST", "/api/runs/{run_id:path}/analyze", "/api/runs/r1/analyze", {"json": {}}, MGR),
@@ -799,6 +800,7 @@ ALLOWED = {
     ("PUT", "/v1/admin/feedback-agent"): "feedback: the assistant's connection (platform admin)",
     ("DELETE", "/v1/admin/feedback-agent"): "feedback: removes the assistant's connection (platform admin)",
     ("POST", "/v1/admin/feedback-agent/test"): "feedback: tests the connection (platform admin)",
+    ("PUT", "/v1/admin/rca-tools"): "rca: which built-in agent tools projects may enable (platform admin)",
     # Not project data: sign-in, users, new projects, platform maintenance.
     ("POST", "/v1/auth/login/password"): "sign-in",
     ("POST", "/v1/auth/signup/password"): "sign-up",

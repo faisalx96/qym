@@ -20,7 +20,7 @@ def main():
         help="Optional reviewed SQL profile for validation and Excel rendering",
     )
     parser.add_argument("opencode", type=Path)
-    parser.add_argument("--tag", default="rca-0110")
+    parser.add_argument("--tag", default="rca-0111")
     parser.add_argument("--ripgrep", type=Path, default=Path("/usr/bin/rg"))
     parser.add_argument(
         "--notice", type=Path, default=Path("/usr/share/doc/ripgrep/copyright")
