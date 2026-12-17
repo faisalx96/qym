@@ -22,6 +22,12 @@ describe('parseRoute', () => {
     expect(parseRoute('/docs-guide')).toMatchObject({ page: 'docs' });
     expect(parseRoute('/trash')).toMatchObject({ page: 'trash', label: 'Deleted runs' });
   });
+  it('shows Viz agent for its question links unless the project switches it off', () => {
+    const item = projectNav('demo').find((entry) => entry.id === 'viz-agent')!;
+    expect(isNavActive(item, parseRoute('/projects/demo/viz-agent/runs/1/questions/abcd').page)).toBe(true);
+    expect(isNavActive(item, parseRoute('/projects/demo/viz-agent/compare/questions/abcd').page)).toBe(true);
+    expect(projectNav('demo', false)).not.toContainEqual(item);
+  });
   it('maps child routes onto parent nav items', () => {
     const nav = projectNav('demo');
     const runs = nav.find((n) => n.id === 'runs')!;
@@ -66,7 +72,7 @@ describe('sidebar groups', () => {
       ['Overview', ['overview', 'charts']],
       ['Evaluate', ['runs', 'experiments', 'analysis', 'bookmarks']],
       ['Data', ['datasets', 'reviews', 'factory']],
-      ['Production', ['live', 'performance']],
+      ['Production', ['live', 'performance', 'viz-agent']],
     ]);
   });
   it('keeps the flat list for the command palette: the groups in order, then Project settings', () => {

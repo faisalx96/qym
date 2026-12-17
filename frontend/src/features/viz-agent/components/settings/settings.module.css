@@ -1,0 +1,62 @@
+/* Project settings: aligned disclosure rows and version history. */
+.page {
+  container-type: inline-size;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--font-base);
+  font-variant-numeric: tabular-nums;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(19rem, 28.5%);
+  align-items: start;
+  gap: var(--space-md);
+}
+
+.disclosure {
+  padding: var(--space-xs) var(--space-md);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-md);
+}
+
+.grow {
+  flex: 1 1 13rem;
+}
+
+.words {
+  font-family: var(--font-sans);
+  font-size: var(--font-md);
+  overflow-wrap: anywhere;
+}
+
+.help {
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.invalid {
+  color: var(--error);
+}
+
+.version {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.version + .version {
+  padding-block-start: var(--space-sm);
+  border-block-start: 1px solid var(--border-subtle);
+}
+
+@container (width < 900px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

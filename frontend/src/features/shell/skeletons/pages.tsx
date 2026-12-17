@@ -65,6 +65,7 @@ import { BookmarksRouteSkeleton } from '@/features/bookmarks/BookmarksSkeleton';
 import { FactoryRouteSkeleton } from '@/features/factory/FactorySkeleton';
 import { LiveRouteSkeleton } from '@/features/live/LiveSkeleton';
 import { PerformanceRouteSkeleton } from '@/features/performance/PerformanceSkeleton';
+import { VizRouteSkeleton } from '@/features/viz-agent/VizSkeleton';
 import { FacetRow, SourceControl } from '@/features/reviews/FilterBar';
 import { filtersFromParams } from '@/features/reviews/lib/filters';
 import { AuthContext } from '../AuthContext';
@@ -788,6 +789,7 @@ export const PAGE_SKELETONS: PageSkeletonEntry[] = [
   { match: /^factory(\/|$)/, Skeleton: FactoryRouteSkeleton },
   { match: /^live(\/|$)/, Skeleton: LiveRouteSkeleton },
   { match: /^performance(\/|$)/, Skeleton: PerformanceRouteSkeleton },
+  { match: /^viz-agent(\/|$)/, Skeleton: VizRouteSkeleton },
 ];
 
 /* ── Pages outside a project ─────────────────────────────────────────────────────────────────────────── */

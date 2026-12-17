@@ -1,0 +1,32 @@
+/* New run: question editors and the step card. */
+.wrap {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.loadingOption [data-bone] {
+  background: var(--bg-active);
+}
+
+.table {
+  display: grid;
+  gap: var(--space-sm);
+}
+
+.line {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+  gap: var(--space-sm);
+  align-items: center;
+}
+
+.line > * {
+  min-inline-size: 0;
+}
+
+@media (width <= 520px) {
+  .line {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) auto;
+    gap: var(--space-xs);
+  }
+}

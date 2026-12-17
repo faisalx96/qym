@@ -1,9 +1,10 @@
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import type { Project } from '@/api/types';
-import { performancePath, projectPath } from '@/app/routes';
+import { performancePath, projectPath, vizAgentPath } from '@/app/routes';
 import { useCurrentCrumbLabel, useCurrentItemCrumbLabel } from '@/lib/crumb-label';
 import { LIST_PARAM, normalizeContext } from '@/lib/runs-order';
 import { Icon } from '@/ui';
+import { useMediaQuery } from '../hooks';
 import { ProjectSwitcher, ProjectSwitcherSkeleton } from './ProjectSwitcher';
 import type { RouteContext } from './nav';
 import styles from './Breadcrumbs.module.css';
@@ -41,7 +42,8 @@ export function Breadcrumbs({ route, project, projectPending }: BreadcrumbsProps
   const [params] = useSearchParams();
   const pageLabel = useCurrentCrumbLabel();
   const itemLabel = useCurrentItemCrumbLabel();
-  const crumbs: { label: string; to?: string; mono?: boolean }[] = [];
+  const narrow = useMediaQuery('(max-width: 639px)');
+  const crumbs: { label: string; to?: string; mono?: boolean; fixed?: boolean }[] = [];
   // While the project loads, the crumbs are built from the URL slug, so they do not change when it arrives.
   const projectSlug = project?.slug ?? (projectPending ? route.projectSlug : null);
   if (projectSlug) {
@@ -70,6 +72,16 @@ export function Breadcrumbs({ route, project, projectPending }: BreadcrumbsProps
         { label: 'Turns', to: projectPath(projectSlug, 'live/turns') },
       );
       if (route.page === 'live-turn') crumbs.push({ label: route.turnId ?? 'Turn', mono: true });
+    } else if (route.page.startsWith('viz-') && route.page !== 'viz-agent') {
+      if (!narrow) crumbs.push({ label: 'Viz agent', to: vizAgentPath(projectSlug) });
+      if (route.page === 'viz-question' || route.page === 'viz-compare-question') {
+        if (!narrow)
+          crumbs.push({
+            label: route.page === 'viz-question' ? pageLabel || 'Run' : 'Compare runs',
+            to: pathname.split('/questions/')[0] + (params.size ? `?${params}` : ''),
+          });
+        crumbs.push({ label: 'Question', fixed: true });
+      } else crumbs.push({ label: route.page === 'viz-run' ? pageLabel || route.label : route.label });
     } else if (route.page.startsWith('performance-')) {
       // The run's crumb is its running number ("Run 24"), which the run page publishes once it has loaded.
       crumbs.push(
@@ -175,7 +187,7 @@ export function Breadcrumbs({ route, project, projectPending }: BreadcrumbsProps
         {crumbs.map((c, i) => {
           const last = i === crumbs.length - 1;
           return (
-            <li key={`${c.label}-${i}`} className={styles.item}>
+            <li key={`${c.label}-${i}`} className={styles.item} data-fixed={c.fixed ? '' : undefined}>
               <Icon name="chevron-right" size={12} className={styles.sep} />
               {c.to && !last ? (
                 <Link to={c.to} className={styles.link} data-mono={c.mono ? '' : undefined} dir="auto">

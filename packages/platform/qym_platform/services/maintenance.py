@@ -656,6 +656,13 @@ class MaintenanceWorker:
         except Exception:  # noqa: BLE001
             logger.exception("performance retention purge failed")
 
+        from qym_platform.services.viz_agent_runs import purge_viz_agent
+
+        try:
+            purge_viz_agent(self.session_factory, now=utc_now_naive())
+        except Exception:  # noqa: BLE001
+            logger.exception("viz agent retention purge failed")
+
     def _maybe_sweep_performance(self) -> None:
         """End performance runs whose runner went silent, and runs nobody claimed."""
         if time.monotonic() < self._next_performance_sweep:

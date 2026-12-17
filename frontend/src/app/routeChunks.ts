@@ -34,6 +34,14 @@ export const CHUNKS = {
   feedback: loader(() => import('@/features/feedback/FeedbackRoutes')),
   live: loader(() => import('@/features/live/LiveRoutes')),
   performance: loader(() => import('@/features/performance/PerformanceRoutes')),
+  vizAgent: loader(() => import('@/features/viz-agent/VizAgentHomePage')),
+  vizNew: loader(() => import('@/features/viz-agent/VizNewRunPage')),
+  vizEnvironments: loader(() => import('@/features/viz-agent/VizEnvironmentsPage')),
+  vizSettings: loader(() => import('@/features/viz-agent/VizSettingsPage')),
+  vizRun: loader(() => import('@/features/viz-agent/VizRunPage')),
+  vizQuestion: loader(() => import('@/features/viz-agent/VizQuestionPage')),
+  vizCompare: loader(() => import('@/features/viz-agent/VizComparePage')),
+  vizCompareQuestion: loader(() => import('@/features/viz-agent/VizCompareQuestionPage')),
 } satisfies Record<string, Loader<unknown>>;
 
 type ChunkId = keyof typeof CHUNKS;
@@ -69,6 +77,14 @@ const BY_PAGE: Record<string, ChunkId> = {
   'performance-run': 'performance',
   'performance-runner': 'performance',
   'performance-targets': 'performance',
+  'viz-agent': 'vizAgent',
+  'viz-new': 'vizNew',
+  'viz-environments': 'vizEnvironments',
+  'viz-settings': 'vizSettings',
+  'viz-run': 'vizRun',
+  'viz-question': 'vizQuestion',
+  'viz-compare': 'vizCompare',
+  'viz-compare-question': 'vizCompareQuestion',
 };
 
 /** The loaders of the page at an app path (no root-path prefix): its route module, then a nested lazy page if any. */
@@ -125,6 +141,7 @@ export const IDLE_CHUNKS: ChunkId[] = [
   'factory',
   'live',
   'performance',
+  'vizAgent',
   'settings',
   'feedback',
   'docs',

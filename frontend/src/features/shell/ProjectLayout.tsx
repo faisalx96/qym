@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { Outlet, useLocation, useParams } from 'react-router-dom';
 import { useProject, isNoAccess, isNotFound } from '@/api/projects';
 import { KEYS, writeLocal } from '@/lib/storage';
+import { EmptyState } from '@/ui';
 import { useAuth } from './AuthContext';
 import { ProjectContext, type ProjectValue } from './ProjectContext';
 import { ProjectNotFound } from './ProjectNotFound';
@@ -10,7 +11,7 @@ import { RouteSkeleton } from './skeletons/RouteSkeleton';
 
 /** Pages where the archived banner shows (shell.js ARCHIVED_NOTICE_PAGES). */
 const ARCHIVED_NOTICE =
-  /^(|overview|live(\/.*)?|charts|models|datasets(\/.*)?|settings|runs\/.*|experiments(\/.*)?|environments(\/.*)?|bookmarks(\/.*)?|factory(\/.*)?|performance(\/.*)?)$/;
+  /^(|overview|live(\/.*)?|charts|models|datasets(\/.*)?|settings|runs\/.*|experiments(\/.*)?|environments(\/.*)?|bookmarks(\/.*)?|factory(\/.*)?|performance(\/.*)?|viz-agent(\/.*)?)$/;
 /** Pages an archived project does not have (server 404s them). */
 const ARCHIVED_HIDDEN = /^(analysis|reviews)$/;
 
@@ -51,6 +52,14 @@ export function ProjectLayout() {
   if (query.isError || !value) {
     const kind = isNoAccess(query.error) ? 'forbidden' : isNotFound(query.error) ? 'not_found' : 'error';
     return <ProjectNotFound slug={slug} kind={kind} error={query.error} onRetry={() => query.refetch()} />;
+  }
+  if (value.project.viz_agent_enabled === false && /^viz-agent(\/|$)/.test(sub)) {
+    return (
+      <EmptyState
+        title="Viz agent is switched off"
+        body="An operator has switched this area off on the platform. Runs and results are kept and show again when it is switched back on."
+      />
+    );
   }
   if (value.archived && ARCHIVED_HIDDEN.test(sub)) {
     return <ProjectNotFound slug={slug} kind="not_found" archived />;

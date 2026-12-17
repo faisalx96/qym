@@ -22,6 +22,15 @@ function crumbs(page: string, url: string) {
 }
 
 describe('Breadcrumbs', () => {
+  it.each([
+    ['viz-question', 'runs/1'],
+    ['viz-compare-question', 'compare'],
+  ])('uses the page name without the question key in a %s breadcrumb', (page, parent) => {
+    const key = 'abcde01234567890-2';
+    const items = crumbs(page, `/projects/p/viz-agent/${parent}/questions/${key}`);
+    expect(items.at(-1)).toHaveTextContent(/^Question$/);
+  });
+
   it('E-04: the Environments list reads Experiments › Environments', () => {
     const [experiments, environments] = crumbs('environments', '/projects/p/environments');
     expect(within(experiments!).getByRole('link', { name: 'Experiments' })).toBeInTheDocument();

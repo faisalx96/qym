@@ -3205,3 +3205,170 @@ class PerformanceEvent(Base):
         Index("ix_performance_events_runner_at", "runner_id", "at"),
         Index("ix_performance_events_run", "run_id", "id"),
     )
+
+
+_VIZ_AGENT_ACTIVE = "status IN ('queued','running','waiting_for_token','stopping')"
+
+
+class VizAgentWorker(Base):
+    __tablename__ = "viz_agent_workers"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"))
+    key: Mapped[str] = mapped_column(String(100))
+    name: Mapped[str] = mapped_column(String(200))
+    info: Mapped[dict[str, Any]] = mapped_column(BIG_JSON, default=dict)
+    defaults: Mapped[dict[str, Any]] = mapped_column(BIG_JSON, default=dict)
+    models: Mapped[list[dict[str, Any]]] = mapped_column(BIG_JSON, default=list)
+    instance_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    registered_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    last_heartbeat_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    reported_state: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    current_run_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    settings_version: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    worker_key_id: Mapped[Optional[str]] = mapped_column(ForeignKey("api_keys.id", ondelete="SET NULL"), nullable=True)
+    worker_key_changed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    worker_key_changed_by_user_id: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    __table_args__ = (
+        UniqueConstraint("project_id", "key", name="uq_viz_agent_worker_key"),
+        UniqueConstraint("project_id", name="uq_viz_agent_worker_project"),
+    )
+
+
+class VizAgentSettings(Base):
+    __tablename__ = "viz_agent_settings"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"))
+    version: Mapped[int] = mapped_column(Integer)
+    values: Mapped[dict[str, Any]] = mapped_column(BIG_JSON, default=dict)
+    note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_by_user_id: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    __table_args__ = (
+        UniqueConstraint("project_id", "version", name="uq_viz_agent_settings_version"),
+    )
+
+
+class VizAgentRun(Base):
+    __tablename__ = "viz_agent_runs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"))
+    number: Mapped[int] = mapped_column(Integer)
+    name: Mapped[str] = mapped_column(String(200))
+    status: Mapped[str] = mapped_column(String(20), default="queued")
+    status_reason: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    worker_id: Mapped[Optional[str]] = mapped_column(ForeignKey("viz_agent_workers.id"), nullable=True)
+    environment_kind: Mapped[str] = mapped_column(String(20))
+    target_id: Mapped[Optional[str]] = mapped_column(ForeignKey("performance_targets.id", ondelete="SET NULL"), nullable=True)
+    environment: Mapped[dict[str, Any]] = mapped_column(BIG_JSON, default=dict)
+    credential_generation: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    dataset_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    dataset_version_id: Mapped[Optional[str]] = mapped_column(ForeignKey("dataset_versions.id", ondelete="SET NULL"), nullable=True)
+    dataset_name: Mapped[str] = mapped_column(String(200))
+    dataset_version: Mapped[str] = mapped_column(String(100))
+    questions_total: Mapped[int] = mapped_column(Integer)
+    asks: Mapped[int] = mapped_column(Integer)
+    judge_enabled: Mapped[bool] = mapped_column(Boolean)
+    readings: Mapped[int] = mapped_column(Integer)
+    settings_version: Mapped[int] = mapped_column(Integer)
+    settings: Mapped[dict[str, Any]] = mapped_column(BIG_JSON, default=dict)
+    judge_model: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    tools: Mapped[list[dict[str, Any]]] = mapped_column(BIG_JSON, default=list)
+    progress: Mapped[dict[str, Any]] = mapped_column(BIG_JSON, default=dict)
+    progress_seq: Mapped[int] = mapped_column(Integer, default=0)
+    seconds_per_ask: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    seconds_per_chart: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    requested_by_user_id: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    requested_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    claimed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    claim_instance_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    started_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    last_report_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    stop_requested_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    stop_requested_by_user_id: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    token_needed: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    __table_args__ = (
+        UniqueConstraint("project_id", "number", name="uq_viz_agent_run_number"),
+        Index("uq_viz_agent_active_project", "project_id", unique=True, sqlite_where=text(_VIZ_AGENT_ACTIVE), postgresql_where=text(_VIZ_AGENT_ACTIVE)),
+    )
+
+
+class VizAgentChart(Base):
+    __tablename__ = "viz_agent_charts"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    run_id: Mapped[str] = mapped_column(ForeignKey("viz_agent_runs.id", ondelete="CASCADE"))
+    question_key: Mapped[str] = mapped_column(String(40))
+    seq: Mapped[int] = mapped_column(Integer)
+    item_id: Mapped[str] = mapped_column(String(200))
+    ask: Mapped[int] = mapped_column(Integer)
+    tool_key: Mapped[str] = mapped_column(String(40))
+    tool_version: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    question: Mapped[str] = mapped_column(Text)
+    group: Mapped[Optional[str]] = mapped_column(String(60), nullable=True)
+    asked_type: Mapped[Optional[str]] = mapped_column(String(60), nullable=True)
+    delivered: Mapped[bool] = mapped_column(Boolean)
+    no_chart_expected: Mapped[bool] = mapped_column(Boolean, default=False)
+    failure: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    chart_type: Mapped[Optional[str]] = mapped_column(String(60), nullable=True)
+    chart_type_raw: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    title: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    state: Mapped[str] = mapped_column(String(12))
+    score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    passed: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
+    score_without_numbers: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    passed_without_numbers: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
+    numbers_unknown: Mapped[bool] = mapped_column(Boolean, default=False)
+    groups: Mapped[dict[str, Any]] = mapped_column(BIG_JSON, default=dict)
+    judge: Mapped[Optional[dict[str, Any]]] = mapped_column(BIG_JSON, nullable=True)
+    marks: Mapped[list[dict[str, Any]]] = mapped_column(BIG_JSON, default=list)
+    says: Mapped[str] = mapped_column(Text)
+    rows_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    asked_seconds: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    __table_args__ = (
+        UniqueConstraint("run_id", "question_key", "ask", "tool_key", name="uq_viz_agent_chart"),
+        Index("ix_viz_agent_charts_run_seq", "run_id", "seq"),
+    )
+
+
+class VizAgentPicture(Base):
+    __tablename__ = "viz_agent_pictures"
+
+    chart_id: Mapped[str] = mapped_column(ForeignKey("viz_agent_charts.id", ondelete="CASCADE"), primary_key=True)
+    content_type: Mapped[str] = mapped_column(String(64))
+    byte_size: Mapped[int] = mapped_column(Integer)
+    width: Mapped[int] = mapped_column(Integer)
+    height: Mapped[int] = mapped_column(Integer)
+    sha256: Mapped[str] = mapped_column(String(64))
+    image: Mapped[bytes] = mapped_column(LargeBinary)
+    received_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class VizAgentReview(Base):
+    __tablename__ = "viz_agent_reviews"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    run_id: Mapped[str] = mapped_column(ForeignKey("viz_agent_runs.id", ondelete="CASCADE"))
+    question_key: Mapped[str] = mapped_column(String(40))
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    agree: Mapped[bool] = mapped_column(Boolean)
+    reason: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    __table_args__ = (
+        UniqueConstraint("run_id", "question_key", "user_id", name="uq_viz_agent_review"),
+    )

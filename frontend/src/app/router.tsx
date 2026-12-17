@@ -55,6 +55,14 @@ const PerformanceNewRunRoute = lazyPage(CHUNKS.performance, 'PerformanceNewRunRo
 const PerformanceRunRoute = lazyPage(CHUNKS.performance, 'PerformanceRunRoute');
 const PerformanceRunnerRoute = lazyPage(CHUNKS.performance, 'PerformanceRunnerRoute');
 const PerformanceTargetsRoute = lazyPage(CHUNKS.performance, 'PerformanceTargetsRoute');
+const VizAgentHomePage = lazyPage(CHUNKS.vizAgent, 'VizAgentHomePage');
+const VizNewRunPage = lazyPage(CHUNKS.vizNew, 'VizNewRunPage');
+const VizEnvironmentsPage = lazyPage(CHUNKS.vizEnvironments, 'VizEnvironmentsPage');
+const VizSettingsPage = lazyPage(CHUNKS.vizSettings, 'VizSettingsPage');
+const VizRunPage = lazyPage(CHUNKS.vizRun, 'VizRunPage');
+const VizQuestionPage = lazyPage(CHUNKS.vizQuestion, 'VizQuestionPage');
+const VizComparePage = lazyPage(CHUNKS.vizCompare, 'VizComparePage');
+const VizCompareQuestionPage = lazyPage(CHUNKS.vizCompareQuestion, 'VizCompareQuestionPage');
 
 const C = ROUTES.projectChildren;
 
@@ -91,6 +99,14 @@ const projectChildren: RouteObject[] = [
   { path: C.performanceTargets, element: <PerformanceTargetsRoute /> },
   { path: C.performanceRunsTrimmed, element: <Navigate to="../performance" replace /> },
   { path: C.performanceRun, element: <PerformanceRunRoute /> },
+  { path: C.vizAgent, element: <VizAgentHomePage /> },
+  { path: C.vizNew, element: <VizNewRunPage /> },
+  { path: C.vizEnvironments, element: <VizEnvironmentsPage /> },
+  { path: C.vizSettings, element: <VizSettingsPage /> },
+  { path: C.vizRun, element: <VizRunPage /> },
+  { path: C.vizQuestion, element: <VizQuestionPage /> },
+  { path: C.vizCompare, element: <VizComparePage /> },
+  { path: C.vizCompareQuestion, element: <VizCompareQuestionPage /> },
   {
     path: C.runs_detail,
     loader: runRouteLoader,

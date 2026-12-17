@@ -180,7 +180,11 @@ function fromTable(text: string, tab: boolean): UploadRead {
 }
 
 /** Reads the text of a file by its name and content. Never throws: a file that cannot be read gives `error`. */
-export function readQuestionFile(name: string, content: string): UploadRead {
+export function readQuestionFile(
+  name: string,
+  content: string,
+  options?: { preferJsonLines?: boolean },
+): UploadRead {
   const text = String(content ?? '').replace(/^\uFEFF/, '');
   const ext = (/\.([a-z0-9]+)$/i.exec(name)?.[1] ?? '').toLowerCase();
   const trimmed = text.trim();
@@ -225,6 +229,9 @@ export function readQuestionFile(name: string, content: string): UploadRead {
     }
     return fromList(records, { format: 'JSON Lines' });
   }
+  // One JSON Lines record is also valid JSON. Its arrays belong to the record.
+  if (options?.preferJsonLines && (ext === 'jsonl' || ext === 'ndjson'))
+    return fromList([doc], { format: 'JSON Lines' });
   return fromDocument(doc);
 }
 

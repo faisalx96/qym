@@ -145,6 +145,7 @@ def start_run(
         )
     plan = _checked_plan(test_type, _field(body, "plan"), target, settings)
     _check_sign_in(target, now)
+    targets.require_no_viz_run(db, target)
     # Runs a silence rule has ended get their end written, so the database's
     # "one active run per runner and per target" counts only live ones.
     stale = db.scalars(

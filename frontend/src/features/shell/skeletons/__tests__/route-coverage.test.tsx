@@ -60,6 +60,14 @@ const SAMPLES: Record<string, string[]> = {
   '/projects/:slug/performance/runner': ['/projects/alpha/performance/runner'],
   '/projects/:slug/performance/targets': ['/projects/alpha/performance/targets'],
   '/projects/:slug/performance/runs/:runId': ['/projects/alpha/performance/runs/pr-1'],
+  '/projects/:slug/viz-agent': ['/projects/alpha/viz-agent'],
+  '/projects/:slug/viz-agent/new': ['/projects/alpha/viz-agent/new'],
+  '/projects/:slug/viz-agent/environments': ['/projects/alpha/viz-agent/environments'],
+  '/projects/:slug/viz-agent/settings': ['/projects/alpha/viz-agent/settings'],
+  '/projects/:slug/viz-agent/runs/:runId': ['/projects/alpha/viz-agent/runs/1'],
+  '/projects/:slug/viz-agent/runs/:runId/questions/:key': ['/projects/alpha/viz-agent/runs/1/questions/abcd'],
+  '/projects/:slug/viz-agent/compare': ['/projects/alpha/viz-agent/compare'],
+  '/projects/:slug/viz-agent/compare/questions/:key': ['/projects/alpha/viz-agent/compare/questions/abcd'],
   '/projects/:slug/runs/*': ['/projects/alpha/runs/run-1'],
 };
 

@@ -90,21 +90,24 @@ ADMIN = {"X-User-Email": "admin@x.com", "Origin": "http://localhost:8000"}
 MANAGER = {"X-User-Email": "mgr@x.com", "Origin": "http://localhost:8000"}
 
 
-@pytest.fixture()
-def session_factory(monkeypatch):
+@pytest.fixture(params=["sqlite", "postgres"])
+def session_factory(monkeypatch, request):
     monkeypatch.setenv("QYM_DATABASE_URL", "sqlite:///:memory:")
     monkeypatch.setenv("QYM_AUTH_MODE", "proxy_headers")
     monkeypatch.setenv("QYM_AUTH_LOCAL_ENABLED", "false")
-    engine = create_engine(
-        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
-    )
+    if request.param == "postgres":
+        engine = request.getfixturevalue("postgres_engine")
+    else:
+        engine = create_engine(
+            "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+        )
 
-    # Enforce foreign keys like PostgreSQL does, so a missed child table fails.
-    @event.listens_for(engine, "connect")
-    def _fk_on(dbapi_connection, _record):
-        dbapi_connection.execute("PRAGMA foreign_keys=ON")
+        # Enforce foreign keys like PostgreSQL does, so a missed child table fails.
+        @event.listens_for(engine, "connect")
+        def _fk_on(dbapi_connection, _record):
+            dbapi_connection.execute("PRAGMA foreign_keys=ON")
 
-    Base.metadata.create_all(engine)
+        Base.metadata.create_all(engine)
     factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     with factory() as db:
         db.add_all(
@@ -323,6 +326,12 @@ def test_delete_removes_datasets_llm_connections_and_settings(client, session_fa
         "performance_runners": 0,
         "performance_targets": 0,
         "performance_runs": 0,
+        "viz_agent_workers": 0,
+        "viz_agent_settings": 0,
+        "viz_agent_runs": 0,
+        "viz_agent_charts": 0,
+        "viz_agent_pictures": 0,
+        "viz_agent_reviews": 0,
     }
 
     response = client.delete(f"/v1/admin/projects/{project_id}?confirm=Project%20doomed", headers=ADMIN)
@@ -344,6 +353,8 @@ def test_delete_removes_datasets_llm_connections_and_settings(client, session_fa
 @pytest.mark.parametrize("foreign_keys", [True, False])
 def test_delete_removes_live_rows_only_for_the_project(client, session_factory, foreign_keys):
     if not foreign_keys:
+        if session_factory.kw["bind"].dialect.name != "sqlite":
+            pytest.skip("Disabling foreign keys is SQLite only")
         with session_factory() as db:
             db.connection().exec_driver_sql("PRAGMA foreign_keys=OFF")
     image = _png()
@@ -549,6 +560,8 @@ def test_delete_removes_performance_rows_only_for_the_project(
 ):
     use_encryption_key(monkeypatch)
     if not foreign_keys:
+        if session_factory.kw["bind"].dialect.name != "sqlite":
+            pytest.skip("Disabling foreign keys is SQLite only")
         with session_factory() as db:
             db.connection().exec_driver_sql("PRAGMA foreign_keys=OFF")
     _check_delete_removes_performance_rows(client, session_factory)

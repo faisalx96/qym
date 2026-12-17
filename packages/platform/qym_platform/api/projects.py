@@ -57,6 +57,12 @@ from qym_platform.db.models import (
     RunWorkflowStatus,
     User,
     UserRole,
+    VizAgentChart,
+    VizAgentPicture,
+    VizAgentReview,
+    VizAgentRun,
+    VizAgentSettings,
+    VizAgentWorker,
 )
 from qym_platform.deps import get_db
 from qym_platform.llm_endpoint_security import (
@@ -295,6 +301,7 @@ def _project_payload(
     run_counts: Optional[Dict[str, int]] = None,
     role: Optional[str] = None,
     directions: Optional[Dict[str, Dict[str, str]]] = None,
+    settings: Optional[PlatformSettings] = None,
 ) -> Dict[str, Any]:
     member_count = (
         int(member_counts[project.id])
@@ -315,6 +322,7 @@ def _project_payload(
         "name": project.name,
         "slug": project.slug,
         "is_active": project.is_active,
+        "viz_agent_enabled": (settings or PlatformSettings()).viz_agent_enabled,
         "member_count": member_count,
         "run_count": run_count,
         "role": (
@@ -361,6 +369,7 @@ def serialize_project_payloads(
             for project_id, role in role_rows
         }
 
+    settings = PlatformSettings()
     return [
         _project_payload(
             db,
@@ -370,6 +379,7 @@ def serialize_project_payloads(
             run_counts=run_counts,
             role=role_map.get(project.id, ""),
             directions=directions,
+            settings=settings,
         )
         for project in project_list
     ]
@@ -654,6 +664,19 @@ def create_llm_connection(
     return _serialize_connection(conn)
 
 
+def _pinned_judge(db: Session, project_id: str, connection_id: str) -> bool:
+    from qym_platform.services import viz_agent_workers
+
+    # Serialize with a start that could pin this connection.
+    viz_agent_workers.lock_project(db, project_id)
+    run = viz_agent_workers.active_run(db, project_id)
+    return bool(run and run.judge_enabled and run.settings["judge"]["connection_id"] == connection_id)
+
+
+def _judge_in_use() -> HTTPException:
+    return HTTPException(409, "Stop the active Viz agent run before changing its judge connection.")
+
+
 @router.put("/v1/projects/{project_id}/llm-connections/{connection_id}")
 def update_llm_connection(
     project_id: str,
@@ -665,8 +688,12 @@ def update_llm_connection(
     _require_project_manager(db, principal, project_id)
     require_project_writable(db, project_id)
     settings = PlatformSettings()
+    pinned = _pinned_judge(db, project_id, connection_id)
     conn = _get_connection(db, project_id, connection_id)
+    before = (conn.llm_base_url, conn.llm_api_key_encrypted, conn.available_for_experiments)
     _apply_connection_key(conn, req, is_new=False, settings=settings)
+    if pinned and before != (conn.llm_base_url, conn.llm_api_key_encrypted, conn.available_for_experiments):
+        raise _judge_in_use()
     try:
         db.commit()
     except IntegrityError:
@@ -688,6 +715,8 @@ def delete_llm_connection(
 ) -> Dict[str, Any]:
     _require_project_manager(db, principal, project_id)
     require_project_writable(db, project_id)
+    if _pinned_judge(db, project_id, connection_id):
+        raise _judge_in_use()
     conn = _get_connection(db, project_id, connection_id)
     was_default = conn.is_default
     db.delete(conn)
@@ -1785,6 +1814,8 @@ def _project_deletion_counts(db: Session, project_id: str) -> Dict[str, int]:
     def count(query) -> int:
         return int(query.scalar() or 0)
 
+    viz_runs = db.query(VizAgentRun.id).filter(VizAgentRun.project_id == project_id)
+    viz_charts = db.query(VizAgentChart.id).filter(VizAgentChart.run_id.in_(viz_runs))
     return {
         "runs": count(
             db.query(func.count(Run.id)).filter(
@@ -1851,6 +1882,12 @@ def _project_deletion_counts(db: Session, project_id: str) -> Dict[str, int]:
                 PerformanceRun.project_id == project_id
             )
         ),
+        "viz_agent_workers": db.query(VizAgentWorker).filter_by(project_id=project_id).count(),
+        "viz_agent_settings": db.query(VizAgentSettings).filter_by(project_id=project_id).count(),
+        "viz_agent_runs": viz_runs.count(),
+        "viz_agent_charts": viz_charts.count(),
+        "viz_agent_pictures": db.query(VizAgentPicture).filter(VizAgentPicture.chart_id.in_(viz_charts)).count(),
+        "viz_agent_reviews": db.query(VizAgentReview).filter(VizAgentReview.run_id.in_(viz_runs)).count(),
     }
 
 
@@ -1886,7 +1923,9 @@ def _deletion_blocker(counts: Dict[str, int], *, archived: bool = False) -> Opti
 def _delete_project_rows(db: Session, project_id: str) -> None:
     """Remove everything a run-less project owns, children before parents."""
     from qym_platform.services.dashboard_overview import forget_shared
+    from qym_platform.services.viz_agent_runs import delete_project_rows
 
+    delete_project_rows(db, project_id)
     # Overviews stored for its (since purged) runs (C037).
     forget_shared(db, project_id)
     db.query(ApiKey).filter(ApiKey.project_id == project_id).delete(

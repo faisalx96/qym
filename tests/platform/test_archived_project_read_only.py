@@ -97,17 +97,28 @@ def _run(run_id: str, **fields) -> Run:
     return Run(**values)
 
 
-@pytest.fixture()
-def session_factory(monkeypatch):
-    monkeypatch.setenv("QYM_DATABASE_URL", "sqlite:///:memory:")
-    monkeypatch.setenv("QYM_AUTH_MODE", "proxy_headers")
-    monkeypatch.setenv("QYM_AUTH_LOCAL_ENABLED", "false")
-    monkeypatch.setenv("QYM_MAINTENANCE_MODE", "false")
+@pytest.fixture(scope="module")
+def project_app():
+    # Reuse the route table across both databases. Each case has its own
+    # database, dependency override and client.
+    with pytest.MonkeyPatch.context() as config:
+        config.setenv("QYM_DATABASE_URL", "sqlite:///:memory:")
+        config.setenv("QYM_AUTH_MODE", "proxy_headers")
+        config.setenv("QYM_AUTH_LOCAL_ENABLED", "false")
+        config.setenv("QYM_MAINTENANCE_MODE", "false")
+        yield create_app()
+
+
+@pytest.fixture(params=["sqlite", "postgres"])
+def session_factory(project_app, request):
     clear_api_key_cache()
-    engine = create_engine(
-        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
-    )
-    Base.metadata.create_all(engine)
+    if request.param == "postgres":
+        engine = request.getfixturevalue("postgres_engine")
+    else:
+        engine = create_engine(
+            "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+        )
+        Base.metadata.create_all(engine)
     factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     with factory() as db:
         db.add_all(
@@ -116,9 +127,10 @@ def session_factory(monkeypatch):
                 User(id="mgr", email="mgr@x.com", role=UserRole.MEMBER),
                 User(id="member", email="member@x.com", role=UserRole.MEMBER),
                 User(id="outsider", email="outsider@x.com", role=UserRole.MEMBER),
-                Project(id="pa", name="Project A", slug="pa", created_by_user_id="admin", is_active=True),
             ]
         )
+        db.flush()
+        db.add(Project(id="pa", name="Project A", slug="pa", created_by_user_id="admin", is_active=True))
         db.flush()
         db.add_all(
             [
@@ -180,7 +192,6 @@ def session_factory(monkeypatch):
                 RunItemScore(run_id="r1", item_id="i1", metric_name="m", score_numeric=0.5),
                 Approval(run_id="r-review", submitted_by_user_id="mgr"),
                 ReviewCorrection(
-                    id=1,
                     run_id="r1",
                     item_id="i1",
                     metric_name="m",
@@ -199,8 +210,8 @@ def session_factory(monkeypatch):
 
 
 @pytest.fixture()
-def client(session_factory):
-    app = create_app()
+def client(session_factory, project_app):
+    app = project_app
 
     def override_get_db():
         db = session_factory()
@@ -210,9 +221,11 @@ def client(session_factory):
             db.close()
 
     app.dependency_overrides[get_db] = override_get_db
-    with TestClient(app) as test_client:
-        yield test_client
-    app.dependency_overrides.clear()
+    try:
+        with TestClient(app) as test_client:
+            yield test_client
+    finally:
+        app.dependency_overrides.clear()
 
 
 @pytest.fixture()
@@ -249,6 +262,11 @@ REFUSED = [
     ("PUT", "/api/projects/{project_slug}/performance/targets/{target_id}/tokens/{name}", "/api/projects/pa/performance/targets/missing/tokens/refresh_token", {"json": {"token": "example-token"}}, MEMBER),
     ("DELETE", "/api/projects/{project_slug}/performance/targets/{target_id}/tokens/{name}", "/api/projects/pa/performance/targets/missing/tokens/refresh_token", None, MEMBER),
     ("PUT", "/api/projects/{project_slug}/performance/runner/key", "/api/projects/pa/performance/runner/key", {"json": {"api_key_id": None}}, MGR),
+    ("POST", "/api/projects/{project_slug}/viz-agent/runs", "/api/projects/pa/viz-agent/runs", {"json": {"environment_kind": "recorded", "dataset_version_id": "dsv1", "asks": 1, "judge": False, "readings": 1}}, MEMBER),
+    ("POST", "/api/projects/{project_slug}/viz-agent/settings", "/api/projects/pa/viz-agent/settings", {"json": {"values": {}, "based_on": 0}}, MGR),
+    ("PUT", "/api/projects/{project_slug}/viz-agent/worker/key", "/api/projects/pa/viz-agent/worker/key", {"json": {"api_key_id": None}}, MGR),
+    ("PUT", "/api/projects/{project_slug}/viz-agent/runs/{run_id}/questions/{key}/review", "/api/projects/pa/viz-agent/runs/missing/questions/q/review", {"json": {"agree": True, "reason": "", "revision": "old"}}, MEMBER),
+    ("DELETE", "/api/projects/{project_slug}/viz-agent/runs/{run_id}/questions/{key}/review", "/api/projects/pa/viz-agent/runs/missing/questions/q/review", None, MEMBER),
     # Runs: review workflow, score and diagnosis edits, delete/restore.
     ("POST", "/v1/runs/{run_id}/submit", "/v1/runs/r1/submit", None, MGR),
     ("POST", "/v1/runs/submit", "/v1/runs/submit", {"json": {"run_ids": ["r1"]}}, MGR),
@@ -748,6 +766,16 @@ KEY_ONLY = [
     ("PUT", "/v1/projects/{project_id}/performance/runners/{key}/runs/{run_id}/report", "/v1/projects/pa/performance/runners/r1/runs/run/report", {"content": b""}),
     ("GET", "/v1/projects/{project_id}/performance/runners/{key}/runs/{run_id}/dataset-items", "/v1/projects/pa/performance/runners/r1/runs/run/dataset-items", {}),
     ("PUT", "/v1/projects/{project_id}/performance/runners/{key}/runs/{run_id}/tokens/{name}", "/v1/projects/pa/performance/runners/r1/runs/run/tokens/refresh_token", {"json": {"value": "v", "replaces_version": 1}}),
+    ("PUT", "/v1/projects/{project_id}/viz-agent/workers/{key}", "/v1/projects/pa/viz-agent/workers/w1", {}),
+    ("POST", "/v1/projects/{project_id}/viz-agent/workers/{key}/heartbeat", "/v1/projects/pa/viz-agent/workers/w1/heartbeat", {}),
+    ("GET", "/v1/projects/{project_id}/viz-agent/workers/{key}/control", "/v1/projects/pa/viz-agent/workers/w1/control", {}),
+    ("POST", "/v1/projects/{project_id}/viz-agent/workers/{key}/runs/{run_id}/claim", "/v1/projects/pa/viz-agent/workers/w1/runs/run/claim", {}),
+    ("GET", "/v1/projects/{project_id}/viz-agent/workers/{key}/runs/{run_id}/questions", "/v1/projects/pa/viz-agent/workers/w1/runs/run/questions", {}),
+    ("GET", "/v1/projects/{project_id}/viz-agent/workers/{key}/runs/{run_id}/tokens", "/v1/projects/pa/viz-agent/workers/w1/runs/run/tokens", {}),
+    ("PUT", "/v1/projects/{project_id}/viz-agent/workers/{key}/runs/{run_id}/tokens/{name}", "/v1/projects/pa/viz-agent/workers/w1/runs/run/tokens/refresh_token", {}),
+    ("POST", "/v1/projects/{project_id}/viz-agent/workers/{key}/runs/{run_id}/progress", "/v1/projects/pa/viz-agent/workers/w1/runs/run/progress", {}),
+    ("PUT", "/v1/projects/{project_id}/viz-agent/workers/{key}/runs/{run_id}/charts/{question_key}/{ask}/{tool_key}", "/v1/projects/pa/viz-agent/workers/w1/runs/run/charts/0000000000000000/1/bars", {}),
+    ("PUT", "/v1/projects/{project_id}/viz-agent/workers/{key}/runs/{run_id}/charts/{question_key}/{ask}/{tool_key}/picture", "/v1/projects/pa/viz-agent/workers/w1/runs/run/charts/0000000000000000/1/bars/picture", {}),
     ("PUT", "/v1/projects/{project_id}/performance/runners/{key}/runs/{run_id}/discovery", "/v1/projects/pa/performance/runners/r1/runs/run/discovery", {"json": {}}),
     ("POST", "/v1/projects/{project_id}/performance/runners/{key}/runs/{run_id}/steps", "/v1/projects/pa/performance/runners/r1/runs/run/steps", {"json": {"records": [{}]}}),
     ("PUT", "/ingestion/v1/projects/{project_id}/performance/runners/{key}", "/ingestion/v1/projects/pa/performance/runners/r1", {"json": {"name": "r"}}),
@@ -762,6 +790,16 @@ KEY_ONLY = [
     ("PUT", "/ingestion/v1/projects/{project_id}/performance/runners/{key}/runs/{run_id}/report", "/ingestion/v1/projects/pa/performance/runners/r1/runs/run/report", {"content": b""}),
     ("GET", "/ingestion/v1/projects/{project_id}/performance/runners/{key}/runs/{run_id}/dataset-items", "/ingestion/v1/projects/pa/performance/runners/r1/runs/run/dataset-items", {}),
     ("PUT", "/ingestion/v1/projects/{project_id}/performance/runners/{key}/runs/{run_id}/tokens/{name}", "/ingestion/v1/projects/pa/performance/runners/r1/runs/run/tokens/refresh_token", {"json": {"value": "v", "replaces_version": 1}}),
+    ("PUT", "/ingestion/v1/projects/{project_id}/viz-agent/workers/{key}", "/ingestion/v1/projects/pa/viz-agent/workers/w1", {}),
+    ("POST", "/ingestion/v1/projects/{project_id}/viz-agent/workers/{key}/heartbeat", "/ingestion/v1/projects/pa/viz-agent/workers/w1/heartbeat", {}),
+    ("GET", "/ingestion/v1/projects/{project_id}/viz-agent/workers/{key}/control", "/ingestion/v1/projects/pa/viz-agent/workers/w1/control", {}),
+    ("POST", "/ingestion/v1/projects/{project_id}/viz-agent/workers/{key}/runs/{run_id}/claim", "/ingestion/v1/projects/pa/viz-agent/workers/w1/runs/run/claim", {}),
+    ("GET", "/ingestion/v1/projects/{project_id}/viz-agent/workers/{key}/runs/{run_id}/questions", "/ingestion/v1/projects/pa/viz-agent/workers/w1/runs/run/questions", {}),
+    ("GET", "/ingestion/v1/projects/{project_id}/viz-agent/workers/{key}/runs/{run_id}/tokens", "/ingestion/v1/projects/pa/viz-agent/workers/w1/runs/run/tokens", {}),
+    ("PUT", "/ingestion/v1/projects/{project_id}/viz-agent/workers/{key}/runs/{run_id}/tokens/{name}", "/ingestion/v1/projects/pa/viz-agent/workers/w1/runs/run/tokens/refresh_token", {}),
+    ("POST", "/ingestion/v1/projects/{project_id}/viz-agent/workers/{key}/runs/{run_id}/progress", "/ingestion/v1/projects/pa/viz-agent/workers/w1/runs/run/progress", {}),
+    ("PUT", "/ingestion/v1/projects/{project_id}/viz-agent/workers/{key}/runs/{run_id}/charts/{question_key}/{ask}/{tool_key}", "/ingestion/v1/projects/pa/viz-agent/workers/w1/runs/run/charts/0000000000000000/1/bars", {}),
+    ("PUT", "/ingestion/v1/projects/{project_id}/viz-agent/workers/{key}/runs/{run_id}/charts/{question_key}/{ask}/{tool_key}/picture", "/ingestion/v1/projects/pa/viz-agent/workers/w1/runs/run/charts/0000000000000000/1/bars/picture", {}),
     ("PUT", "/ingestion/v1/projects/{project_id}/performance/runners/{key}/runs/{run_id}/discovery", "/ingestion/v1/projects/pa/performance/runners/r1/runs/run/discovery", {"json": {}}),
     ("POST", "/ingestion/v1/projects/{project_id}/performance/runners/{key}/runs/{run_id}/steps", "/ingestion/v1/projects/pa/performance/runners/r1/runs/run/steps", {"json": {"records": [{}]}}),
     ("POST", "/v1/product-evals", "/v1/product-evals", {"json": {}}),
@@ -842,6 +880,7 @@ ALLOWED = {
     ("POST", "/api/runs/{run_id:path}/analysis-rule-jobs/{job_id}/cancel"): "stops a running job",
     ("POST", "/api/projects/{project_slug}/analysis-rule-jobs/{job_id}/cancel"): "stops a running job",
     ("POST", "/api/projects/{project_slug}/performance/runs/{run_id}/stop"): "stops a running job",
+    ("POST", "/api/projects/{project_slug}/viz-agent/runs/{run_id}/stop"): "stops a running job",
 }
 
 

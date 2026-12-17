@@ -154,7 +154,7 @@ services:
     depends_on: [ingestion]
     restart: unless-stopped
 
-  # Optional performance runner, shipped as a separate image. It asks this
+  # Optional performance runner, shipped in the shared worker image. It asks this
   # platform for a load-test run with a project API key, runs it against the
   # target and reports back; qym never connects to it. Its env file supplies
   # the project and the key. A private CA bundle is a host file named by
@@ -165,6 +165,11 @@ services:
   performance-runner:
     profiles: ["performance"]
     image: ${QYM_PERFORMANCE_RUNNER_IMAGE:-qym-performance-runner:unset}
+    # The shared worker image starts the live worker by default, so the job is named
+    # here (its health check is the live worker's too). Older runner images have the same path.
+    entrypoint: ["node", "/opt/performance-runner/runner/index.js"]
+    healthcheck:
+      disable: true
     env_file:
       - path: ${QYM_PERFORMANCE_RUNNER_ENV_FILE:-./performance-runner.env}
         required: false

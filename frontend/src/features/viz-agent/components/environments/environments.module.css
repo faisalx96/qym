@@ -1,0 +1,33 @@
+/* Environments: the targets list beside sign-in help. */
+.intro {
+  display: block;
+  white-space: normal;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(18rem, 28.5%);
+  align-items: start;
+  gap: var(--space-md);
+  overflow-wrap: anywhere;
+}
+
+.layout > * {
+  min-inline-size: 0;
+}
+
+.instructions {
+  margin: 0;
+  padding-inline-start: var(--space-lg);
+  line-height: 1.5;
+}
+
+.instructions li + li {
+  margin-block-start: var(--space-sm);
+}
+
+@container (width < 980px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -21,6 +21,10 @@
   min-width: 0;
 }
 
+.item[data-fixed] {
+  flex-shrink: 0;
+}
+
 .item:first-child .sep {
   display: none;
 }
