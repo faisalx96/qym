@@ -439,6 +439,7 @@ export function VizRouteSkeleton() {
                   'Environment',
                   'Questions',
                   'Charts found',
+                  'Chart colours',
                   'Judge model',
                   'Started by',
                   'Settings version',

@@ -59,6 +59,8 @@ export function vizApiPath(slug: string, path: string, filters: VizRunsFilters |
 
 export const vizExportUrl = (slug: string, id: string) =>
   platformUrl(vizApiPath(slug, `${runPath(id)}/export.csv`));
+export const vizReportUrl = (slug: string, id: string) =>
+  platformUrl(vizApiPath(slug, `${runPath(id)}/report`));
 export const vizPictureUrl = (picture: NonNullable<Chart['picture']>) => platformUrl(picture.url);
 
 export const vizKeys = {

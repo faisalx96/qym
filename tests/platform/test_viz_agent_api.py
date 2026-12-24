@@ -283,6 +283,8 @@ def test_key_choice_sign_in_rotation_and_secret_boundary(client, ready, session_
     assert client.post(PAGE + "/settings", headers=OWNER, json=save).status_code == 409
     bad = {"based_on": 1, "values": {"scoring": {"weights": {"title": 9}}}}
     assert client.post(PAGE + "/settings", headers=OWNER, json=bad).status_code == 422
+    bad = {"based_on": 1, "values": {"drawing": {"theme": "unknown"}}}
+    assert client.post(PAGE + "/settings", headers=OWNER, json=bad).status_code == 422
     assert not client.get(PAGE + "/setup", headers=MEMBER).json()["settings"]["judge_ready"]
     refused = client.post(PAGE + "/runs", headers=MEMBER, json={**ready, "judge": True})
     assert refused.json()["error"]["code"] == "no_judge_connection"
@@ -549,14 +551,25 @@ def test_two_starts_create_one_run_and_one_first_version(tmp_path, monkeypatch, 
         engine.dispose()
 
 
-def test_replacement_acknowledges_stop_and_pinned_settings(client, ready):
+def test_replacement_acknowledges_stop_and_pinned_settings(client, ready, session_factory):
     run_id = start(client, ready)
+    # Simulate a version and a frozen run saved before chart colours were added.
+    with session_factory.begin() as db:
+        saved = db.scalar(select(VizAgentSettings).filter_by(project_id=PROJECT, version=1))
+        legacy = {**saved.values, "drawing": dict(saved.values["drawing"])}
+        del legacy["drawing"]["theme"]
+        saved.values = legacy
+        db.get(VizAgentRun, run_id).settings = legacy
+    current = client.get(PAGE + "/settings", headers=OWNER).json()["current"]
+    assert current["values"]["drawing"]["theme"] == "default"
+    assert current["changed_sections"] == []
+    assert client.get(PAGE + f"/runs/{run_id}", headers=MEMBER).json()["chart_theme"] == "default"
     path = WORKER + "/runs/" + run_id
     assert client.post(path + "/claim", headers=headers()).is_success
-    body = {"values": {"asking": {"asks": 5}}, "based_on": 1}
+    body = {"values": {"asking": {"asks": 5}, "drawing": {"theme": "gold"}}, "based_on": 1}
     page = client.post(PAGE + "/settings", headers=OWNER, json=body).json()
     assert page["running_version"] == 1 and page["current"]["version"] == 2
-    assert page["current"]["changed_sections"] == ["asking"]
+    assert page["current"]["changed_sections"] == ["drawing", "asking"]
     hidden = {"values": {"answers": {"contract": {"api_key": token_hex(24)}}}, "based_on": 2}
     assert client.post(PAGE + "/settings", headers=OWNER, json=hidden).status_code == 422
     assert client.post(PAGE + f"/runs/{run_id}/stop", headers=MEMBER).json()["status"] == "stopping"
@@ -564,16 +577,19 @@ def test_replacement_acknowledges_stop_and_pinned_settings(client, ready):
     assert client.put(WORKER, headers=new, json=REGISTER).json()["resumable_run_id"] == run_id
     control = client.get(WORKER + "/control", headers=new).json()
     assert control["settings"]["version"] == 1 and control["run"]["stop_requested"]
+    assert control["settings"]["values"]["drawing"]["theme"] == "default"
     claim = client.post(path + "/claim", headers=new).json()
     assert claim["tokens"] == {"refresh_token": None, "access_token": None}
     assert claim["run"]["settings"]["asking"]["asks"] == 3
+    assert claim["run"]["settings"]["drawing"]["theme"] == "default"
     assert client.get(path + "/tokens", headers=new).status_code == 409
     rotation = {"previous_version": 1, "value": token_hex(20)}
     denied = client.put(path + "/tokens/refresh_token", headers=new, json=rotation)
     assert denied.status_code == 409 and denied.json()["error"]["code"] == "stop_requested"
     done = client.post(path + "/progress", headers=new, json={"seq": 1, "status": "stopped"})
     assert done.json()["status"] == "stopped"
-    assert client.get(WORKER + "/control", headers=new).json()["settings"]["version"] == 2
+    latest = client.get(WORKER + "/control", headers=new).json()["settings"]
+    assert latest["version"] == 2 and latest["values"]["drawing"]["theme"] == "gold"
 
 
 def test_new_worker_name_requires_stale_registration_and_no_active_run(client, ready, session_factory):

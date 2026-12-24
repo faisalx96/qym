@@ -1,0 +1,17 @@
+{
+  "agents": [
+    {
+      "agent_id": "ab11ad2be2ed1af65",
+      "agent_type": "codex:codex-rescue",
+      "started_at": "2026-12-24T03:55:56.265Z",
+      "parent_mode": "none",
+      "status": "completed",
+      "completed_at": "2026-12-24T04:05:58.874Z",
+      "duration_ms": 602609
+    }
+  ],
+  "total_spawned": 1,
+  "total_completed": 1,
+  "total_failed": 0,
+  "last_updated": "2026-12-24T04:05:58.876Z"
+}

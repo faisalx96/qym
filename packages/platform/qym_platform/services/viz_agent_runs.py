@@ -255,7 +255,7 @@ def start(
     dataset, version = selected
     environment, generation = _environment(db, project.id, body, worker, access, now)
     latest = settings.current(db, project.id)
-    values = latest.values if latest else settings.defaults()
+    values = settings.stored_values(latest.values) if latest else settings.defaults()
     if body.judge and not settings.judge_ready(db, project.id, values):
         raise PerformanceError(
             "no_judge_connection", 409, "Choose a connection and at least one model for the judge."
@@ -401,7 +401,7 @@ def claim(db: Session, worker: VizAgentWorker, run: VizAgentRun, now: datetime) 
         "run": {
             "id": run.id, "number": run.number, "asks": run.asks,
             "judge_enabled": run.judge_enabled, "readings": run.readings,
-            "settings": run.settings,
+            "settings": settings.stored_values(run.settings),
             "environment": {"kind": run.environment_kind, "id": run.target_id, **run.environment},
         },
         "tokens": (
@@ -884,7 +884,7 @@ def setup(db: Session, project_id: str, access: Access, now: datetime, principal
         VizAgentRun.project_id == project_id, VizAgentRun.status.in_(workers.ACTIVE),
     )).first()
     latest = settings.current(db, project_id)
-    values = latest.values if latest else settings.defaults()
+    values = settings.stored_values(latest.values) if latest else settings.defaults()
     environments = []
     if PlatformSettings().performance_enabled:
         available = targets.list_targets(db, project_id, include_archived=False)

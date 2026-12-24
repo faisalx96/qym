@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "entries": {
+    "79a93d4a2f8f50b95f852280616242fee1855dc99a3c75211917f55e72e95fae": {
+      "last_emitted_at_ms": 1798050377475,
+      "message": "Use parallel execution for independent tasks. Use run_in_background for long operations (npm install, builds, tests)."
+    },
+    "301c321b975894fd1df44ca0f78a547373b68d127e68ac5fcb8298b116cc12a6": {
+      "last_emitted_at_ms": 1798050006755,
+      "message": "Spawning agent: codex:codex-rescue (inherit) | Task: Codex: level times respect run totals"
+    },
+    "f103780637402b280ce09526fd7af136bed8de3d6a4783e866ddf74d3ee3c877": {
+      "last_emitted_at_ms": 1798049291381,
+      "message": "Spawning agent: codex:codex-rescue (inherit) | Task: Codex: keep known p95 visible"
+    },
+    "6fb64f6e7dac2e04a6e7ac1d950e88847e4be2358d7376bdc5e06242795b7fc3": {
+      "last_emitted_at_ms": 1798048672369,
+      "message": "[SLOP WARNING] Detected fallback/workaround language in this tool input. Do not make potential slop: avoid ad-hoc fallback layers, workaround shims, or environment-specific patches unless explicitly justified. For architecture concerns, consult the architect for a concrete design first. If this seems environment-specific, ask the user to confirm constraints before proceeding.\n\nUse parallel execution for independent tasks. Use run_in_background for long operations (npm install, builds, tests)."
+    },
+    "1956d2edcdd8820d3298189279581d06ff7a954f4f8c06cf1ab824c925f5f5b5": {
+      "last_emitted_at_ms": 1798048664768,
+      "message": "[SLOP WARNING] Detected fallback/workaround language in this tool input. Do not make potential slop: avoid ad-hoc fallback layers, workaround shims, or environment-specific patches unless explicitly justified. For architecture concerns, consult the architect for a concrete design first. If this seems environment-specific, ask the user to confirm constraints before proceeding.\n\nSpawning agent: codex:codex-rescue (inherit) | Task: Codex: fix crash and lost picker"
+    }
+  },
+  "updated_at": "2026-12-23T18:26:17.475Z"
+}

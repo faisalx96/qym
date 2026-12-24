@@ -1,5 +1,11 @@
 import type { StateTagTone } from '@/ui';
-import type { Chart, RunResult, SideDetail, State, ToolRef, Verdict } from './types';
+import type { Chart, ChartTheme, RunResult, SideDetail, State, ToolRef, Verdict } from './types';
+
+export const chartThemeLabel: Record<ChartTheme, string> = {
+  default: 'Insightor default',
+  gold: 'Gold',
+  executive: 'Executive',
+};
 
 export const stateLabel: Record<State, string> = {
   good: 'Good',

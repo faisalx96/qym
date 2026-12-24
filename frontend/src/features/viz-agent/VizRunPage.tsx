@@ -1,5 +1,5 @@
 import { useParams } from 'react-router-dom';
-import { useVizQuestions, useVizRun, vizExportUrl, vizRunActive } from '@/api/vizAgent';
+import { useVizQuestions, useVizRun, vizExportUrl, vizReportUrl, vizRunActive } from '@/api/vizAgent';
 import { projectPath, vizAgentPath } from '@/app/routes';
 import { Name, Person } from '@/features/performance/components/shared/Name';
 import { useDocumentTitle, fullWidth, useProjectContext } from '@/features/shell';
@@ -11,7 +11,7 @@ import { QuestionResults } from './components/QuestionResults';
 import { RunProgress, RunState } from './components/RunProgress';
 import { ToolTag } from './components/shared';
 import { useVizFilters } from './filters';
-import { times, versionLabel } from './results';
+import { chartThemeLabel, times, versionLabel } from './results';
 import type { RunDetail } from './types';
 import { VizRouteSkeleton, VizRowsSkeleton } from './VizSkeleton';
 import s from './viz.module.css';
@@ -69,6 +69,10 @@ function RunFacts({ run }: { run: RunDetail }) {
                 Same type for {count.same} of {count.total}
               </span>
             )),
+        },
+        {
+          label: 'Chart colours',
+          value: <span className={s.words}>{chartThemeLabel[run.chart_theme ?? 'default']}</span>,
         },
         {
           label: 'Judge model',
@@ -163,6 +167,16 @@ export function VizRunPage() {
               icon={<Icon name="download" size={12} />}
             >
               Export CSV
+            </LinkButton>
+            <LinkButton
+              variant="accent"
+              href={vizReportUrl(slug, run.id)}
+              download
+              icon={<Icon name="download" size={12} />}
+              isDisabled={active}
+              disabledReason="Available when the run ends"
+            >
+              Download report
             </LinkButton>
             <LinkButton to={vizAgentPath(slug)} icon={<Icon name="chevron-left" size={12} />}>
               All runs

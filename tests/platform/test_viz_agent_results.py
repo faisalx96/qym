@@ -2,26 +2,33 @@
 
 from __future__ import annotations
 
+import base64
 import csv
+import hashlib
+import html
 import io
+import re
 from datetime import datetime
 
 import pytest
 from sqlalchemy import event, select, update
 from sqlalchemy.orm import sessionmaker
 
-from _performance_support import seed_project, seed_user
+from _performance_support import seed_project, seed_target, seed_user, use_encryption_key
 from qym_platform.db.models import (
+    Dataset,
+    Project,
     ProjectRole,
     VizAgentChart as Chart,
     VizAgentPicture as Picture,
     VizAgentRun as Run,
     VizAgentWorker as Worker,
 )
-from qym_platform.services import viz_agent_results as results
+from qym_platform.services import viz_agent_report, viz_agent_results as results
 
 BASE = "/api/projects/performance-project-1/viz-agent"
 RUN = BASE + "/runs/2"
+REPORT = RUN + "/report"
 QUESTIONS = RUN + "/questions"
 COMPARE = BASE + "/compare"
 MEMBER = {"X-User-Email": "performance-user-1@example.test"}
@@ -397,6 +404,15 @@ def test_settings_differ_uses_frozen_values_not_version_numbers():
     assert "Only the second run used a judge." in differences
     assert not any("1 time before" in d for d in differences)
 
+    after.judge_enabled = False
+    before.settings = {"drawing": {"width": 800}}
+    after.settings["drawing"]["theme"] = "default"
+    assert results.settings_differ(before, after) == []
+    after.settings["drawing"]["theme"] = "executive"
+    assert results.settings_differ(before, after) == [
+        "Chart colours changed from Insightor default to Executive."
+    ]
+
 
 def test_unanswered_asks_explain_the_result_without_counting_as_charts(client, session_factory):
     cause = "The answer ended early."
@@ -474,6 +490,110 @@ def test_export_scope_and_invalid_filters(client, monkeypatch):
     assert client.get(BASE + "/runs/run-10", headers=MEMBER).status_code == 404
     monkeypatch.setenv("QYM_VIZ_AGENT_ENABLED", "false")
     assert client.get(RUN, headers=MEMBER).status_code == 404
+
+
+def _report_picture(db):
+    chart = db.scalar(select(Chart).filter_by(run_id="run-2", question_key="q1", tool_key="new", ask=2))
+    png = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+    )
+    db.add(Picture(
+        chart_id=chart.id, content_type="image/png", byte_size=len(png), image=png,
+        width=1, height=1, sha256=hashlib.sha256(png).hexdigest(),
+    ))
+
+
+def test_report_download_includes_pictures_errors_and_reviews(client, session_factory):
+    with session_factory() as db:
+        db.get(Run, "run-2").name = "December chart review"
+        _report_picture(db)
+        db.execute(update(Chart).filter_by(run_id="run-2", question_key="q1", tool_key="new", ask=2)
+                   .values(judge={"error": "The certificate is not trusted."}))
+        db.execute(update(Chart).filter_by(run_id="run-2", question_key="q2", tool_key="old", ask=1)
+                   .values(delivered=False, failure="The answer ended early.", state="not_judged",
+                           score=None, passed=None))
+        db.commit()
+    path = QUESTIONS + "/q1"
+    revision = client.get(path, headers=MEMBER).json()["revision"]
+    client.put(path + "/review", headers=MEMBER, json={
+        "revision": revision, "agree": False, "reason": "The scale is misleading.",
+    }).raise_for_status()
+    response = client.get(REPORT, headers=VIEWER)
+    response.raise_for_status()
+    assert response.headers["content-type"] == "text/html; charset=utf-8"
+    assert response.headers["content-disposition"] == 'attachment; filename="viz-agent-run-2-report.html"'
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["cache-control"] == "private, no-store"
+    assert response.headers["content-security-policy"] == "sandbox allow-scripts allow-modals"
+    body = response.text
+    assert "December chart review" in body and Q1 in body and "data:image/png;base64," in body
+    assert "QA - Person 1" in body and "The scale is misleading." in body
+    errors, questions = body.split("<h2>Errors</h2>")[1].split("<h2>Questions</h2>")
+    for message in ("The answer ended early.", "The certificate is not trusted."):
+        assert message in errors and message in questions
+
+
+def test_report_escapes_question_and_only_allows_the_print_script(client, session_factory):
+    question = '<script>alert(1)</script> "Sales"'
+    with session_factory() as db:
+        db.execute(update(Chart).filter_by(run_id="run-2", question_key="q1").values(question=question))
+        db.commit()
+    body = client.get(REPORT, headers=MEMBER).text
+    assert html.escape(question, quote=True) in body
+    assert body.count("<script") == 1
+    script, = re.findall(r"<script>(.*?)</script>", body, re.DOTALL)
+    assert "window.print()" in script
+    digest = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
+    policy = re.search(r'<meta http-equiv="Content-Security-Policy" content="([^"]+)">', body)
+    assert policy.group(1) == (
+        "default-src 'none'; img-src data:; style-src 'unsafe-inline'; " + f"script-src 'sha256-{digest}'"
+    )
+
+
+def test_report_hides_the_same_restricted_run_as_csv(client, session_factory):
+    with session_factory() as db:
+        run = db.get(Run, "run-2")
+        dataset = Dataset(
+            project_id=run.project_id, name=run.dataset_name, slug="hidden", access_mode="restricted",
+            created_by_user_id="performance-user-owner-1",
+        )
+        db.add(dataset)
+        db.flush()
+        run.dataset_id = dataset.id
+        db.commit()
+    csv_response = client.get(RUN + "/export.csv", headers=MEMBER)
+    report = client.get(REPORT, headers=MEMBER)
+    assert report.status_code == csv_response.status_code == 404
+    assert report.json()["error"]["code"] == csv_response.json()["error"]["code"] == "run_not_found"
+    assert report.json()["error"]["message"] == csv_response.json()["error"]["message"]
+
+
+def test_report_picture_limit_warns_in_title_and_question(client, session_factory, monkeypatch):
+    with session_factory() as db:
+        _report_picture(db)
+        db.commit()
+    monkeypatch.setattr(viz_agent_report, "MAX_PICTURE_BYTES", 1)
+    body = client.get(REPORT, headers=VIEWER).text
+    assert "data:image/" not in body
+    assert "Some pictures were left out" in body.split("<h2>Setup</h2>")[0]
+    assert "Picture left out to keep the file small" in body.split("<h2>Questions</h2>")[1]
+
+
+def test_report_omits_environment_credentials(client, session_factory, monkeypatch):
+    use_encryption_key(monkeypatch)
+    token = "private-value-keep-out-of-report"
+    with session_factory() as db:
+        run = db.get(Run, "run-2")
+        target = seed_target(db, db.get(Project, run.project_id), tokens={"access_token": token})
+        run.target_id = target.id
+        run.environment = {
+            "name": target.name, "base_url": target.base_url, "refresh_cookie_name": "private-cookie",
+        }
+        run.error = f"Request failed with {token}"
+        db.commit()
+    body = client.get(REPORT, headers=VIEWER).text
+    assert "https://target.example.test" in body and "Request failed" in body
+    assert token not in body and "private-cookie" not in body
 
 
 def test_settings_differ_ignores_scheduling_and_connection_changes():

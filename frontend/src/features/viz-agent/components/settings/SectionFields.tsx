@@ -18,7 +18,8 @@ import {
   TextField,
 } from '@/ui';
 import { fieldStyles } from '@/ui/Field';
-import type { SettingsPage, SettingsValues } from '../../types';
+import { chartThemeLabel } from '../../results';
+import type { ChartTheme, SettingsPage, SettingsValues } from '../../types';
 import { CountField, ModelStatus } from '../new/JudgeFields';
 import { fields, inputValue, numberError, total, type Form, type Group, type Section } from './form';
 import styles from './settings.module.css';
@@ -424,6 +425,16 @@ export function SectionFields(props: Props & { section: Section; error?: string 
             />
             <span className={styles.help}>The background used to draw the picture the judge sees.</span>
           </Stack>
+          <Select
+            label="Chart colours"
+            value={values.drawing.theme}
+            isDisabled={disabled}
+            items={Object.entries(chartThemeLabel).map(([key, label]) => ({ key, label }))}
+            onChange={(theme) => {
+              if (theme != null) update({ drawing: { ...values.drawing, theme: theme as ChartTheme } });
+            }}
+            help="The colours the new tool's charts are drawn with. The website shows each user their own colours."
+          />
           {numbers('drawing')}
         </Stack>
       );
