@@ -1,6 +1,7 @@
 import { Navigate, useLocation } from 'react-router-dom';
 import { useVizCompare, useVizCompareOptions } from '@/api/vizAgent';
 import { vizAgentPath } from '@/app/routes';
+import { Name } from '@/features/performance/components/shared/Name';
 import { useDocumentTitle, fullWidth, useProjectContext } from '@/features/shell';
 import { Button, EmptyState, Icon, InlineNotice, LinkButton, PageHeader, Select } from '@/ui';
 import { LoadError } from './components/LoadError';
@@ -57,7 +58,7 @@ export function VizComparePage() {
     <Select
       label={label}
       value={value || null}
-      wrapValue
+      renderValue={(item) => <Name text={item.label} />}
       items={items}
       onChange={(v) => replaceUrlQuery({ ...clearFilters, [key]: String(v) })}
     />
@@ -65,8 +66,9 @@ export function VizComparePage() {
   return (
     <div className={`${fullWidth} ${s.page}`}>
       <PageHeader
+        wrap
         title="Compare runs"
-        meta={['Choose a run and chart tool for each side.']}
+        description="Choose a run and chart tool for each side."
         actions={
           <LinkButton to={vizAgentPath(slug)} icon={<Icon name="chevron-left" size={12} />}>
             All runs
@@ -95,7 +97,7 @@ export function VizComparePage() {
             {a === b ? (
               <InlineNotice tone="info">Choose a different run or tool for one side.</InlineNotice>
             ) : comparison.isPending ? (
-              <VizRowsSkeleton />
+              <VizRowsSkeleton compare />
             ) : (
               <>
                 <LoadError query={comparison} />

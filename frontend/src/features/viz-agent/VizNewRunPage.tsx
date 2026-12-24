@@ -4,6 +4,7 @@ import { performanceError } from '@/api/performance';
 import { useStartVizRun, useVizSetup } from '@/api/vizAgent';
 import { projectPath, vizAgentPath, vizRunPath } from '@/app/routes';
 import styles from '@/features/performance/components/new/newRun.module.css';
+import { Name } from '@/features/performance/components/shared/Name';
 import { useDocumentTitle } from '@/features/shell/hooks';
 import { fullWidth } from '@/features/shell/layout';
 import { useProjectContext } from '@/features/shell/ProjectContext';
@@ -57,7 +58,11 @@ export function VizNewRunPage() {
   if (query.isPending) return <VizNewRunSkeleton />;
   return (
     <div className={`${fullWidth} ${styles.page}`}>
-      <PageHeader title="New run" description="Pick an environment, questions and a judge. Then review." />
+      <PageHeader
+        wrap
+        title="New run"
+        description="Pick an environment, questions and a judge. Then review."
+      />
       <div className={`${styles.body} ${local.wrap}`}>
         {query.data ? (
           <>
@@ -154,9 +159,13 @@ function Wizard({ slug, setup, onRefresh }: { slug: string; setup: Setup; onRefr
     <dl className={styles.facts}>
       <dt>Environment</dt>
       <dd>
-        {env?.name ?? 'Not chosen'}{' '}
+        {env ? <Name text={env.name} /> : 'Not chosen'}{' '}
         {env?.is_production ? <StateTag tone="danger">Production</StateTag> : null}
-        {review && env?.address ? <div className={styles.host}>{env.address}</div> : null}
+        {review && env?.address ? (
+          <div className={styles.host} dir="ltr">
+            {env.address}
+          </div>
+        ) : null}
       </dd>
       {review && env ? (
         <>
@@ -168,11 +177,15 @@ function Wizard({ slug, setup, onRefresh }: { slug: string; setup: Setup; onRefr
       ) : null}
       <dt>Questions</dt>
       <dd>
-        {reached < 1
-          ? 'Step 2'
-          : version
-            ? `${versionLabel(version)} · ${questionCount(version.questions)}`
-            : 'Not chosen'}
+        {reached < 1 ? (
+          'Step 2'
+        ) : version ? (
+          <>
+            <Name text={versionLabel(version)} />, {questionCount(version.questions)}
+          </>
+        ) : (
+          'Not chosen'
+        )}
       </dd>
       {reached >= 2 ? (
         <>
@@ -182,13 +195,22 @@ function Wizard({ slug, setup, onRefresh }: { slug: string; setup: Setup; onRefr
       ) : null}
       <dt>Judge</dt>
       <dd>
-        {reached < 2
-          ? 'Step 3'
-          : !draft.judge
-            ? 'No judge'
-            : !setup.settings.models.length
-              ? 'No model selected'
-              : `${(review ? setup.settings.models : setup.settings.models.slice(0, 1)).join(', ')} · reads each chart ${times(draft.readings)}`}
+        {reached < 2 ? (
+          'Step 3'
+        ) : !draft.judge ? (
+          'No judge'
+        ) : !setup.settings.models.length ? (
+          'No model selected'
+        ) : (
+          <>
+            {(review ? setup.settings.models : setup.settings.models.slice(0, 1)).map((model, index) => (
+              <div key={index}>
+                <Name text={model} />
+              </div>
+            ))}
+            Reads each chart {times(draft.readings)}
+          </>
+        )}
       </dd>
       {review ? (
         <>

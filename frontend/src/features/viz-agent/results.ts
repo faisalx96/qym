@@ -71,15 +71,19 @@ export function headline(result: RunResult, compare: boolean) {
   const { total } = result;
   if (result.kind === 'single') {
     const { good, problems, wrong, not_judged: missing } = result.counts;
-    return (
-      `${result.tool.label} gave good charts for ${good} of ${questions(total)}. ${problems} ${problems === 1 ? 'has' : 'have'} problems, ${wrong} ${wrong === 1 ? 'is' : 'are'} wrong.` +
-      (missing ? ` ${missing} ${missing === 1 ? 'was' : 'were'} not judged.` : '')
-    );
+    return [
+      `${result.tool.label} gave good charts for ${good} of ${questions(total)}.`,
+      `${problems} ${problems === 1 ? 'has' : 'have'} problems, ${wrong} ${wrong === 1 ? 'is' : 'are'} wrong.`,
+      ...(missing ? [`${missing} ${missing === 1 ? 'was' : 'were'} not judged.`] : []),
+    ];
   }
   const { a_better: a, b_better: b, not_comparable: missing } = result.counts;
-  if (missing === total) return 'None of these questions could be compared.';
-  if (compare) return `${b} of ${questions(total)} got better. ${a} got worse.`;
-  return `${toolName(result.a)} did better on ${a} of ${questions(total)}. ${toolName(result.b)} did better on ${b}.`;
+  if (missing === total) return ['None of these questions could be compared.'];
+  if (compare) return [`${b} of ${questions(total)} got better.`, `${a} got worse.`];
+  return [
+    `${toolName(result.a)} did better on ${a} of ${questions(total)}.`,
+    `${toolName(result.b)} did better on ${b}.`,
+  ];
 }
 
 export function unanswered(chart: Chart) {

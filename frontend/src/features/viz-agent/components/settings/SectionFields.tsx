@@ -1,5 +1,9 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { projectPath } from '@/app/routes';
+import { Name } from '@/features/performance/components/shared/Name';
+import { useProjectContext } from '@/features/shell/ProjectContext';
+import { ConnectionDialog } from '@/features/shell/settings/ConnectionForm';
 import {
   Button,
   IconButton,
@@ -9,9 +13,11 @@ import {
   Select,
   Stack,
   Switch,
+  Text,
   Textarea,
   TextField,
 } from '@/ui';
+import { fieldStyles } from '@/ui/Field';
 import type { SettingsPage, SettingsValues } from '../../types';
 import { CountField, ModelStatus } from '../new/JudgeFields';
 import { fields, inputValue, numberError, total, type Form, type Group, type Section } from './form';
@@ -39,6 +45,7 @@ function NumericFields({
         return (
           <TextField
             key={key}
+            className={styles.numberField}
             label={rule[0]}
             help={rule[1]}
             inputMode={rule[4] ? 'decimal' : 'numeric'}
@@ -56,6 +63,9 @@ function NumericFields({
 }
 
 function Judge({ page, slug, disabled, form, onChange }: Props) {
+  const { canManage, readOnly } = useProjectContext();
+  const [editing, setEditing] = useState<string | null>(null);
+  const canEdit = canManage && !readOnly && !disabled;
   const judge = form.values.judge;
   const models = judge.models;
   const patch = (changes: Partial<SettingsValues['judge']>) =>
@@ -70,7 +80,8 @@ function Judge({ page, slug, disabled, form, onChange }: Props) {
     <Stack>
       <Select
         label="Judge connection"
-        wrapValue
+        renderValue={(item) => <Name text={item.label} />}
+        renderItem={(item) => <Name text={item.label} />}
         value={judge.connection_id ?? 'none'}
         isDisabled={disabled}
         items={[
@@ -85,6 +96,22 @@ function Judge({ page, slug, disabled, form, onChange }: Props) {
           </>
         }
       />
+      {connection && (
+        <Row gap="sm" wrap justify="space-between">
+          <Stack gap="xs">
+            <span className={fieldStyles.label}>Base URL</span>
+            <Text mono dir="ltr">
+              {connection.base_url || '—'}
+            </Text>
+          </Stack>
+          {canEdit && (
+            <Button type="button" onPress={() => setEditing(connection.id)}>
+              Edit connection
+            </Button>
+          )}
+        </Row>
+      )}
+      {canEdit && editing && <ConnectionDialog connectionId={editing} onClose={() => setEditing(null)} />}
       {!connection?.has_key || !connection.base_url ? (
         <InlineNotice tone="warning">
           Runs can only use the judge after a working connection is set.

@@ -1,4 +1,5 @@
 import type { PerformanceTarget } from '@/api/performance';
+import { Name } from '@/features/performance/components/shared/Name';
 import styles from '@/features/performance/components/targets/targets.module.css';
 import { Button, Dialog, InlineNotice, Stack, TextField } from '@/ui';
 import { useSignIn } from './useSignIn';
@@ -51,8 +52,12 @@ export function SignInDialog({
       }
     >
       <Stack>
-        <strong>{target.name}</strong>
-        <span className={styles.host}>{target.base_url}</span>
+        <strong>
+          <Name text={target.name} />
+        </strong>
+        <span className={styles.host} dir="ltr">
+          {target.base_url}
+        </span>
         <TextField
           autoFocus
           label="Refresh token"

@@ -17,13 +17,23 @@ const icons: Record<Count['key'], IconName> = {
 };
 
 export function ResultBar({ counts }: { counts: Count[] }) {
+  const visible = counts.filter(({ count }) => count > 0);
+  if (!visible.length) return null;
   return (
-    <div className={s.segments} aria-hidden="true">
-      {counts
-        .filter((item) => item.count > 0)
-        .map(({ key, tone, count }) => (
-          <span key={key} className={s.fill} data-tone={tone} style={{ flex: count }} />
-        ))}
+    <div
+      className={s.segments}
+      role="img"
+      aria-label={visible.map((item) => `${item.label} ${item.count}`).join(', ')}
+    >
+      {visible.map(({ key, tone, count, label }) => (
+        <span
+          key={key}
+          title={`${label} · ${count}`}
+          className={s.fill}
+          data-tone={tone}
+          style={{ flex: count }}
+        />
+      ))}
     </div>
   );
 }
@@ -40,12 +50,14 @@ export function ResultsSummary({
   const { filter, filters } = useVizFilters();
   const counts = resultCounts(result, compare);
   const tools = result.kind === 'pair' ? [result.a, result.b] : [result.tool];
-  const labels = tools.map((tool, i) => ({
-    key: compare ? (i ? 'b' : 'a') : tool.key,
-    label: compare ? (i ? 'After' : 'Before') : tool.label,
-    series: (i || (!compare && tools.length === 1 && tool.key === 'new') ? 2 : 1) as 1 | 2,
-  }));
-  const max = Math.max(1, ...faults.flatMap((row) => Object.values(row.counts)));
+  const labels = tools
+    .map((tool, i) => ({
+      key: compare ? (i ? 'b' : 'a') : tool.key,
+      label: compare ? (i ? 'After' : 'Before') : tool.label,
+      series: (i || (!compare && tools.length === 1 && tool.key === 'new') ? 2 : 1) as 1 | 2,
+    }))
+    .filter(({ key }) => faults.some((row) => row.counts[key]));
+  const max = Math.max(1, ...faults.flatMap((row) => labels.map(({ key }) => row.counts[key] ?? 0)));
   const title = compare
     ? 'Did the charts get better?'
     : result.kind === 'pair'
@@ -53,12 +65,26 @@ export function ResultsSummary({
       : 'How good are these charts?';
   return (
     <div className={s.summary}>
-      <div className={s.stack}>
-        <Card>
+      <div className={s.outcomes}>
+        <Card fill>
           <div className={s.headline}>
             <CardTitle title={title} />
-            <div className={s.answer}>{headline(result, compare)}</div>
+            <div className={s.answer}>
+              {headline(result, compare).map((sentence) => (
+                <span key={sentence}>{sentence}</span>
+              ))}
+            </div>
             <ResultBar counts={counts} />
+            <div className={s.row}>
+              {counts
+                .filter(({ count }) => count > 0)
+                .map(({ key, tone, label }) => (
+                  <span className={s.legend} key={key}>
+                    <span className={s.swatch} data-tone={tone} />
+                    {label}
+                  </span>
+                ))}
+            </div>
           </div>
         </Card>
         <StatStrip
@@ -127,7 +153,7 @@ export function ResultsSummary({
                         style={{ width: `${((row.counts[item.key] ?? 0) / max) * 100}%` }}
                       />
                     </span>
-                    <span>{row.counts[item.key] ?? 0}</span>
+                    <span style={{ width: `${String(max).length}ch` }}>{row.counts[item.key] ?? 0}</span>
                   </span>
                 ))}
               </Mark>

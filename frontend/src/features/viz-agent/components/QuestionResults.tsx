@@ -26,6 +26,7 @@ import type {
   ToolRef,
 } from '../types';
 import { ResultsSummary } from './ResultsSummary';
+import { useQuestionColumns } from './columns';
 import { Score, StateTag } from './shared';
 import s from '../viz.module.css';
 
@@ -46,10 +47,10 @@ export function ResultTag({
 }
 
 export function Change({ value }: { value: number | null }) {
-  return value == null ? (
-    <>Not compared</>
-  ) : (
-    <span className={s.delta} data-tone={value > 0 ? 'success' : value < 0 ? 'danger' : 'neutral'}>
+  if (value == null) return <>Not compared</>;
+  if (value === 0) return <>No change</>;
+  return (
+    <span className={s.delta} data-tone={value > 0 ? 'success' : 'danger'}>
       {value > 0 ? '+' : ''}
       {value}
     </span>
@@ -66,11 +67,11 @@ function SideCell({ side }: { side?: Side }) {
   if (!side || !side.asks) return <span className={s.cell}>No result yet</span>;
   return (
     <div className={s.cell}>
-      <span className={s.row}>
+      <Score score={side.score} />
+      <span className={s.chartType}>
         {side.types
           .map((type) => (side.asks > 1 ? `${type.label} ${type.count} of ${side.asks}` : type.label))
           .join(', ')}
-        <Score score={side.score} />
       </span>
       {(side.steady === 'changed' || side.steady === 'different') && (
         <span className={s.muted}>Not steady</span>
@@ -97,19 +98,17 @@ export function QuestionResults({ data, runId, judged, busy, active }: Props) {
     ? { kind: 'pair', a: data.a.tool, b: data.b.tool, counts: data.counts, total: data.total }
     : data.result;
   const tools = result?.kind === 'pair' ? [result.a, result.b] : result ? [result.tool] : [];
+  const layout = useQuestionColumns(compare, tools.length < 2);
   const base = runId ? vizRunPath(slug, runId) : vizAgentPath(slug, 'compare');
   const href = (row: Row) =>
     `${base}/questions/${encodeURIComponent(row.key)}${params.size ? '?' + params : ''}`;
   const columns: Column<Row>[] = [
     {
       id: 'question',
-      header: 'Question',
-      width: tools.length > 1 ? 180 : 210,
-      cardTitle: true,
-      priority: 1,
+      ...layout.question,
       cell: (row) => (
         <div className={s.cell}>
-          <Link to={href(row)} dir="auto" className={s.question} data-link="name">
+          <Link to={href(row)} dir="auto" title={row.question} className={s.question} data-link="name">
             {row.question}
           </Link>
           {'data_changed' in row && row.data_changed && <Tag tone="warning">Data changed</Tag>}
@@ -123,40 +122,34 @@ export function QuestionResults({ data, runId, judged, busy, active }: Props) {
       id: `side-${index}`,
       header: <span className={s.columnName}>{label}</span>,
       label: label.length > 12 ? `Chart ${index + 1}` : label,
-      priority: 2,
-      width: 76,
+      ...layout.side,
       cell: (row) => <SideCell side={'sides' in row ? row.sides[index] : index ? row.b : row.a} />,
     });
   });
-  if (compare)
+  if (layout.change)
     columns.push({
       id: 'change',
-      header: 'Change',
-      priority: 2,
-      width: 70,
+      ...layout.change,
       cell: (row) => (
         <div className={s.cell}>
           <Change value={row.result.kind === 'pair' ? row.result.difference : null} />
         </div>
       ),
     });
-  columns.push(
-    {
-      id: 'result',
-      header: 'Result',
-      priority: 2,
-      width: 80,
-      cell: (row) => (
-        <div className={s.cell}>
-          <ResultTag result={row.result} compare={compare} tools={tools} />
-        </div>
-      ),
-    },
-    {
+  columns.push({
+    id: 'result',
+    ...layout.result,
+    cell: (row) => (
+      <div className={s.cell}>
+        <ResultTag result={row.result} compare={compare} tools={tools} />
+      </div>
+    ),
+  });
+  if (layout.reason)
+    columns.push({
       id: 'reason',
       header: active ? 'Reason' : judged ? 'Judge says' : 'Checks say',
-      priority: 2,
-      width: 160,
+      ...layout.reason,
       cell: (row) => (
         <div className={s.cell}>
           <span className={s.reason} dir="auto">
@@ -164,14 +157,11 @@ export function QuestionResults({ data, runId, judged, busy, active }: Props) {
           </span>
         </div>
       ),
-    },
-  );
-  if (!compare)
+    });
+  if (layout.people)
     columns.push({
       id: 'people',
-      header: 'People',
-      priority: 2,
-      width: 76,
+      ...layout.people,
       cell: (row) => {
         if (!('people' in row)) return null;
         const { mine, agree, disagree } = row.people;
@@ -198,7 +188,7 @@ export function QuestionResults({ data, runId, judged, busy, active }: Props) {
           title="Questions"
           count={<CountTag kind="count">{totalAll}</CountTag>}
           wrap
-          description="Open a question to see the charts, marks and checks."
+          description={`${filters.sort ? '' : 'Worst first. '}Open a question to see the charts, marks and checks.`}
         />
         {filtered && (
           <div className={s.row}>
@@ -233,6 +223,7 @@ export function QuestionResults({ data, runId, judged, busy, active }: Props) {
           densityLocked
           refreshing={busy}
           fit="declared"
+          verticalAlign="first-line-center"
           responsive="cards"
           empty={
             <EmptyState
@@ -249,7 +240,8 @@ export function QuestionResults({ data, runId, judged, busy, active }: Props) {
                 label="Search questions"
                 placeholder="Search questions"
                 hideLabel
-                width="min(100%, 260px)"
+                width="min(100%, var(--search-width))"
+                shortcut="/"
                 value={filters.q ?? ''}
                 onChange={(q) => replaceUrlQuery({ q, page: null })}
               />
@@ -298,7 +290,6 @@ export function QuestionResults({ data, runId, judged, busy, active }: Props) {
             }
           />
           <DataTable.Footer
-            layout="spread"
             pagination={{
               total: data.total,
               page: filters.page ?? 1,
@@ -306,7 +297,6 @@ export function QuestionResults({ data, runId, judged, busy, active }: Props) {
               noun: 'questions',
               onPageChange: (page) => replaceUrlQuery({ page }),
             }}
-            trailing={filters.sort ? undefined : 'Worst first'}
           />
         </DataTable>
       </section>

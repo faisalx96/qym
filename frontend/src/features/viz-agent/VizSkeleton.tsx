@@ -3,7 +3,7 @@ import newRun from '@/features/performance/components/new/newRun.module.css';
 import targets from '@/features/performance/components/targets/targets.module.css';
 import { constrained, fullWidth } from '@/features/shell/layout';
 import { parseRoute } from '@/features/shell/chrome/nav';
-import { INERT, SkeletonHeader, TableSkeleton } from '@/features/shell/skeletons/parts';
+import { INERT, TableSkeleton } from '@/features/shell/skeletons/parts';
 import {
   Bone,
   Button,
@@ -16,9 +16,13 @@ import {
   SectionHeader,
   SkeletonFrame,
   Stack,
+  StateTag,
   StatStrip,
   TextField,
 } from '@/ui';
+import { useEnvironmentColumns, useQuestionColumns, useRunColumns } from './components/columns';
+import c from './components/chart.module.css';
+import shared from './components/shared/shared.module.css';
 import { TokenHelp, WorkerHelp } from './components/SetupHelp';
 import environments from './components/environments/environments.module.css';
 import { WizardFrame } from './components/new/WizardFrame';
@@ -32,7 +36,8 @@ const noop = () => undefined;
 export function VizNewRunSkeleton() {
   return (
     <SkeletonFrame label="Loading New run" className={`${fullWidth} ${newRun.page}`}>
-      <SkeletonHeader
+      <PageHeader
+        wrap
         title="New run"
         description="Pick an environment, questions and a judge. Then review."
       />
@@ -86,15 +91,13 @@ export function VizNewRunSkeleton() {
 }
 
 export function VizEnvironmentsSkeleton() {
+  const layout = useEnvironmentColumns();
   return (
     <SkeletonFrame label="Loading Environments" className={`${fullWidth} ${targets.page}`}>
       <PageHeader
+        wrap
         title="Environments"
-        description={
-          <span className={environments.intro}>
-            These are the same environments as in Performance. One sign-in works for both.
-          </span>
-        }
+        description="These are the same environments as in Performance. One sign-in works for both."
         actions={
           <div {...INERT}>
             <Button variant="primary" icon={<Icon name="plus" size={12} />}>
@@ -105,18 +108,13 @@ export function VizEnvironmentsSkeleton() {
       />
       <Stack>
         <div className={environments.layout}>
-          <Card flush footer={<Bone w="12ch" />}>
-            <TableSkeleton
-              label="Environments"
-              rows={3}
-              columns={[
-                { header: 'Name', width: 140, flex: false, priority: 1, cardTitle: true },
-                { header: 'Address', minWidth: 150, flex: true, priority: 2 },
-                { header: 'Sign-in', width: 190, priority: 2 },
-                { header: 'Actions', width: 170, priority: 2 },
-              ]}
-            />
-          </Card>
+          <TableSkeleton
+            label="Environments"
+            rows={3}
+            density="comfortable"
+            columns={Object.values(layout)}
+            footer={<Bone w="12ch" />}
+          />
           <TokenHelp cookieName={<Bone w="12ch" />} />
         </div>
       </Stack>
@@ -127,7 +125,8 @@ export function VizEnvironmentsSkeleton() {
 export function VizSettingsSkeleton() {
   return (
     <SkeletonFrame label="Loading Settings" className={`${constrained} ${settings.page}`}>
-      <SkeletonHeader
+      <PageHeader
+        wrap
         title="Settings"
         description="Save for the next run. Active runs keep their settings."
       />
@@ -136,7 +135,7 @@ export function VizSettingsSkeleton() {
           pairs
           variant="compact"
           aria-label="Worker"
-          items={['Worker', 'Running settings', 'Saved by', 'This page'].map((label) => ({
+          items={['Worker', 'Settings in use', 'Saved by', 'This page'].map((label) => ({
             label,
             value: <Bone w="65%" />,
             sub: label === 'Saved by' ? <Bone w="80%" /> : undefined,
@@ -164,10 +163,10 @@ export function VizSettingsSkeleton() {
                 </Card>
               ))}
             </Stack>
-            <Card>
-              <Stack>
+            <Card className={settings.save}>
+              <Stack gap="sm">
                 <span className={settings.help}>No changes yet.</span>
-                <Row wrap align="end">
+                <Row wrap justify="flex-end">
                   <TextField
                     className={settings.grow}
                     label="Note"
@@ -205,6 +204,11 @@ export function VizSettingsSkeleton() {
                       <span className={settings.help}>
                         <Bone w="90%" />
                       </span>
+                      {key === 1 && (
+                        <span>
+                          <StateTag tone="success">In use</StateTag>
+                        </span>
+                      )}
                     </Stack>
                     {key === 1 ? <span className={settings.help}>Latest</span> : <Button>Restore</Button>}
                   </div>
@@ -219,13 +223,152 @@ export function VizSettingsSkeleton() {
   );
 }
 
-export function VizRowsSkeleton() {
+function RunsSkeleton() {
+  const layout = useRunColumns();
+  return (
+    <section className={s.section}>
+      <SectionHeader title="Runs" wrap description="Newest first. Select two runs to compare them." />
+      <TableSkeleton
+        label="Runs"
+        rows={4}
+        density="comfortable"
+        columns={Object.values({ ...layout, select: { ...layout.select, header: '' } }).filter(
+          (column) => column !== null,
+        )}
+        toolbar={<Bone control w={184} />}
+        filters={<Bone control w={128} />}
+        footer={<Bone control w={160} />}
+      />
+    </section>
+  );
+}
+
+function QuestionsSkeleton({ compare }: { compare: boolean }) {
+  const layout = useQuestionColumns(compare);
+  return (
+    <>
+      {compare && <Bone block h={28} w="45%" />}
+      <div className={s.summary}>
+        <div className={s.outcomes}>
+          <Card fill>
+            <div className={s.headline}>
+              <CardTitle title={compare ? 'Did the charts get better?' : 'Which charts did better?'} />
+              <div className={s.answer}>
+                <Bone w="85%" />
+              </div>
+              <Bone block w="100%" h={10} />
+              <Bone w="50%" />
+            </div>
+          </Card>
+          <StatStrip
+            pairs
+            items={Array.from({ length: 4 }, () => ({
+              label: <Bone w="6ch" />,
+              value: <Bone w="5ch" />,
+            }))}
+          />
+        </div>
+        <Card>
+          <CardTitle
+            title="What goes wrong most"
+            description="Questions with each fault. Select a row to filter."
+          />
+          <div className={s.faults}>
+            {Array.from({ length: 7 }, (_, i) => (
+              <div key={i} className={s.fault} data-pair="true">
+                <Bone w="85%" />
+                <Bone w="90%" />
+                <Bone w="90%" />
+              </div>
+            ))}
+          </div>
+        </Card>
+      </div>
+      <section className={s.section}>
+        <SectionHeader
+          title="Questions"
+          wrap
+          description="Worst first. Open a question to see the charts, marks and checks."
+        />
+        <TableSkeleton
+          label="Questions"
+          rows={5}
+          density="comfortable"
+          columns={[
+            layout.question,
+            { ...layout.side, header: compare ? 'Before' : 'Old' },
+            { ...layout.side, header: compare ? 'After' : 'New' },
+            ...(layout.change ? [layout.change] : []),
+            layout.result,
+            ...(layout.reason ? [{ ...layout.reason, header: 'Judge says' }] : []),
+            ...(layout.people ? [layout.people] : []),
+          ]}
+          toolbar={<Bone control w="min(100%, var(--search-width))" />}
+          filters={compare ? undefined : <Bone control w={140} />}
+          footer={<Bone control w={160} />}
+        />
+      </section>
+    </>
+  );
+}
+
+export function VizRowsSkeleton({ home = false, compare = false }: { home?: boolean; compare?: boolean }) {
   return (
     <SkeletonFrame label="Loading results" className={s.stack}>
-      {Array.from({ length: 6 }, (_, i) => (
-        <Bone block h={58} key={i} />
-      ))}
+      {home ? <RunsSkeleton /> : <QuestionsSkeleton compare={compare} />}
     </SkeletonFrame>
+  );
+}
+
+function ChartPanelsSkeleton({ compare }: { compare: boolean }) {
+  return (
+    <>
+      <Bone block w="100%" h={36} />
+      <div className={s.between}>
+        <SectionHeader title={compare ? 'Before and after' : 'Both charts'} level="lg" />
+        <Bone control w={140} />
+      </div>
+      <div className={c.panels}>
+        {[1, 2].map((n) => (
+          <div key={n} className={c.panel}>
+            <Card flush className={c.chart}>
+              <div className={c.chartHeader}>
+                <Bone w="65%" />
+                <Bone w="8ch" />
+              </div>
+              <div className={c.pictureBlock}>
+                <Bone block w="100%" h={280} />
+              </div>
+              <div className={c.report}>
+                <div className={c.intro}>
+                  <CardTitle title="What the judge said" />
+                  <Bone w="45%" />
+                  <Bone block w="100%" h={120} />
+                </div>
+                <div className={c.judgements}>
+                  {['type', 'clear', 'title', 'answers'].map((key) => (
+                    <div key={key} data-check={key}>
+                      <Bone w="45%" />
+                      <Bone w="90%" />
+                    </div>
+                  ))}
+                </div>
+                <div className={c.readings}>
+                  <Bone block w="100%" h={108} />
+                </div>
+                <div className={c.faults}>
+                  <Bone w="75%" />
+                </div>
+                <div className={c.checks}>
+                  <strong>Checked by code</strong>
+                  <Bone w="65%" />
+                </div>
+              </div>
+            </Card>
+          </div>
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -236,56 +379,77 @@ export function VizRouteSkeleton() {
   if (page === 'viz-environments') return <VizEnvironmentsSkeleton />;
   if (page === 'viz-settings') return <VizSettingsSkeleton />;
   const detail = page.endsWith('question');
-  const report = page === 'viz-run' || page === 'viz-compare';
-  const strip = (
-    <StatStrip
-      pairs
-      variant="compact"
-      items={Array.from({ length: 4 }, () => ({
-        label: <Bone w="60%" />,
-        value: <Bone w="75%" />,
-      }))}
-    />
-  );
+  const compare = page.startsWith('viz-compare');
+  const home = page === 'viz-agent';
   return (
-    <SkeletonFrame label={`Loading ${label}`} className={fullWidth}>
+    <SkeletonFrame label={`Loading ${label}`} className={`${fullWidth} ${s.page}`}>
       <PageHeader
+        wrap
         title={detail ? <Bone w="45vw" /> : label}
-        meta={[<Bone w="32vw" />]}
-        actions={<Bone control w={154} />}
+        description={
+          home
+            ? 'Each run checks the charts drawn for your questions. A judge can also read the pictures.'
+            : page === 'viz-compare'
+              ? 'Choose a run and chart tool for each side.'
+              : undefined
+        }
+        meta={detail || page === 'viz-run' ? [<Bone w="32vw" />] : undefined}
+        actions={<Bone control w={home || page === 'viz-compare' ? 84 : 200} />}
       />
       <div className={s.stack}>
         {detail ? (
+          <ChartPanelsSkeleton compare={compare} />
+        ) : home ? (
           <>
-            <Bone block h={36} />
-            <SectionHeader title="Charts" level="lg" aside={<Bone control w={140} />} />
-            <div className={s.columns}>
-              {[1, 2].map((n) => (
-                <Card key={n}>
-                  <Bone w="50%" />
-                  <Bone block h={320} />
-                  <VizRowsSkeleton />
-                </Card>
-              ))}
+            <div className={shared.stack}>
+              <StatStrip
+                pairs
+                variant="compact"
+                items={['Worker', 'Settings in use', 'Doing', 'Last contact', 'Version'].map((label) => ({
+                  label,
+                  value: <Bone w="65%" />,
+                }))}
+              />
+              <div className={shared.links}>
+                <Bone control w="min(100%, 350px)" />
+              </div>
             </div>
+            <RunsSkeleton />
           </>
         ) : (
           <>
-            {strip}
-            {page === 'viz-run' && strip}
-            {report && (
-              <div className={s.columns}>
-                <Bone block card h={238} />
-                <Bone block card h={238} />
+            {compare ? (
+              <div className={s.pickers}>
+                <Stack gap="xs">
+                  Before
+                  <Bone control w="100%" />
+                </Stack>
+                <Bone control w={72} />
+                <Stack gap="xs">
+                  After
+                  <Bone control w="100%" />
+                </Stack>
               </div>
+            ) : (
+              <StatStrip
+                pairs
+                stacked
+                variant="compact-header"
+                items={[
+                  'Environment',
+                  'Questions',
+                  'Charts found',
+                  'Judge model',
+                  'Started by',
+                  'Settings version',
+                ].map((label) => ({
+                  label,
+                  value: <Bone w="65%" />,
+                  sub: <Bone w="75%" />,
+                }))}
+              />
             )}
-            <SectionHeader title={report ? 'Questions' : 'Runs'} description={<Bone w={220} />} />
-            <Card>
-              <div className={s.stack}>
-                <Bone control w="45%" />
-                <VizRowsSkeleton />
-              </div>
-            </Card>
+            <QuestionsSkeleton compare={compare} />
           </>
         )}
       </div>

@@ -5,6 +5,7 @@ import {
   type PerformanceTokenName,
 } from '@/api/performance';
 import { saveTokenErrorWords } from '@/features/performance/components/new/errors';
+import { environmentWords } from './words';
 
 export function useSignIn(
   slug: string,
@@ -50,7 +51,12 @@ export function useSignIn(
         setError('Access token saved. Paste the refresh token from the same sign-in and try again.');
       else if (first === 'refresh_token')
         setError('Refresh token saved. Paste the access token from the same sign-in and try again.');
-      else setError(target ? saveTokenErrorWords(refused) : 'Could not save the tokens. Paste both again.');
+      else
+        setError(
+          target
+            ? environmentWords(saveTokenErrorWords(refused))
+            : 'Could not save the tokens. Paste both again.',
+        );
       return false;
     } finally {
       setBusy(false);

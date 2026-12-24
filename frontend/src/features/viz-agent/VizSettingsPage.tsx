@@ -3,6 +3,7 @@ import { useBlocker, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSaveVizSettings, useVizSettings, useVizSettingsVersion, vizKeys } from '@/api/vizAgent';
 import { vizAgentPath } from '@/app/routes';
+import { Name } from '@/features/performance/components/shared/Name';
 import { useDocumentTitle } from '@/features/shell/hooks';
 import { constrained } from '@/features/shell/layout';
 import { useProjectContext } from '@/features/shell/ProjectContext';
@@ -21,7 +22,6 @@ import {
   Row,
   Stack,
   StateTag,
-  StatusMark,
   TextField,
   TextLink,
 } from '@/ui';
@@ -47,6 +47,7 @@ export function VizSettingsPage() {
   return (
     <div className={`${constrained} ${styles.page}`}>
       <PageHeader
+        wrap
         title="Settings"
         description={
           version === null
@@ -200,7 +201,7 @@ function SettingsForm({
             label: 'Saved by',
             value: (
               <span className={styles.words}>
-                {base.created_by || (base.version ? 'Unknown' : 'Built-in settings')}
+                {base.created_by ? <Name text={base.created_by} /> : base.version ? '—' : 'Built-in settings'}
               </span>
             ),
             sub: base.created_at ? formatTableDate(base.created_at) : undefined,
@@ -272,8 +273,8 @@ function SettingsForm({
             ))}
           </Stack>
           {editable ? (
-            <Card>
-              <Stack>
+            <Card className={styles.save}>
+              <Stack gap="sm">
                 <span role="status" className={styles.help}>
                   {restored !== null ? `Loaded v${restored}. ` : ''}
                   {save.isSuccess && !dirty
@@ -283,7 +284,7 @@ function SettingsForm({
                       : 'No changes yet.'}
                   {invalid.length ? ' ' + blocked : ''}
                 </span>
-                <Row wrap align="end">
+                <Row wrap justify="flex-end">
                   <TextField
                     className={styles.grow}
                     label="Note"
@@ -339,11 +340,13 @@ function SettingsForm({
                     <Stack gap="xs">
                       <strong {...textDirAttrs(version.note || '')}>{version.note || 'No note'}</strong>
                       <span className={styles.help}>
-                        {version.created_by ? `${version.created_by} · ` : ''}
+                        {version.created_by && <Name text={version.created_by} />}{' '}
                         {formatTableDate(version.created_at)}
                       </span>
                       {version.version === running ? (
-                        <StatusMark tone="success" shape="check" label="Running" />
+                        <span>
+                          <StateTag tone="success">In use</StateTag>
+                        </span>
                       ) : null}
                     </Stack>
                     {version.version === page.current.version ? (

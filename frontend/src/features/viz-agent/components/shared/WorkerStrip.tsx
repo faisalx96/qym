@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useSaveVizWorkerKey } from '@/api/vizAgent';
+import { Name } from '@/features/performance/components/shared/Name';
 import { useOptionalProject } from '@/features/shell/ProjectContext';
 import { formatAgoSeconds } from '@/lib/dates';
 import { Button, InlineNotice, Select, StateTag, StatStrip, type StatStripItem } from '@/ui';
@@ -11,16 +12,19 @@ export function WorkerStrip({
   slug,
   runningVersion,
   items,
+  links,
 }: {
   worker: WorkerCard;
   slug?: string;
   runningVersion?: number | null;
   items?: StatStripItem[];
+  links?: ReactNode;
 }) {
   const project = useOptionalProject();
   const projectSlug = slug ?? project?.slug;
   const version = runningVersion === undefined ? worker.settings_version : runningVersion;
   const connected = worker.state === 'connected';
+  const canChangeKey = projectSlug && worker.can_change_key && !project?.readOnly;
   return (
     <div className={s.stack}>
       <StatStrip
@@ -31,12 +35,12 @@ export function WorkerStrip({
           {
             label: 'Worker',
             value: (
-              <StateTag tone={connected ? 'success' : 'warning'}>
-                {connected ? 'Connected' : worker.state === 'none' ? 'No worker yet' : 'Offline'}
+              <StateTag tone={connected ? 'success' : 'danger'}>
+                {connected ? 'Connected' : 'Not connected'}
               </StateTag>
             ),
           },
-          { label: 'Running settings', value: version == null ? 'Not set' : `v${version}` },
+          { label: 'Settings in use', value: version == null ? '—' : `v${version}` },
           ...(items ?? [
             {
               label: 'Doing',
@@ -48,14 +52,22 @@ export function WorkerStrip({
               label: 'Last contact',
               value: (
                 <span className={s.words}>
-                  {worker.last_contact_at ? formatAgoSeconds(worker.last_contact_at) : 'Never'}
+                  {worker.last_contact_at ? formatAgoSeconds(worker.last_contact_at) : '—'}
                 </span>
               ),
             },
-            { label: 'Version', value: worker.worker_version || 'Unknown' },
+            { label: 'Version', value: worker.worker_version || '—' },
           ]),
         ]}
       />
+      {(links || canChangeKey) && (
+        <div className={s.links}>
+          {links}
+          {projectSlug && canChangeKey && (
+            <WorkerKey key={worker.key?.id} worker={worker} slug={projectSlug} />
+          )}
+        </div>
+      )}
       {!connected && (
         <InlineNotice
           tone="warning"
@@ -71,9 +83,6 @@ export function WorkerStrip({
           The worker is using a different key. It cannot get sign-in tokens.
         </InlineNotice>
       )}
-      {projectSlug && worker.can_change_key && !project?.readOnly && (
-        <WorkerKey key={worker.key?.id} worker={worker} slug={projectSlug} />
-      )}
     </div>
   );
 }
@@ -84,11 +93,9 @@ function WorkerKey({ worker, slug }: { worker: WorkerCard; slug: string }) {
   const save = useSaveVizWorkerKey(slug);
   if (!editing)
     return (
-      <div>
-        <Button variant="text" onPress={() => setEditing(true)}>
-          Change worker key
-        </Button>
-      </div>
+      <Button variant="text" onPress={() => setEditing(true)}>
+        Change worker key
+      </Button>
     );
   if (!worker.api_keys.length)
     return <InlineNotice tone="info">Add a project API key before choosing the worker key.</InlineNotice>;
@@ -97,7 +104,7 @@ function WorkerKey({ worker, slug }: { worker: WorkerCard; slug: string }) {
       <Select
         label="Worker key"
         width="min(100%, 280px)"
-        wrapValue
+        renderValue={(item) => <Name text={item.label} />}
         value={selected || null}
         items={worker.api_keys.map(({ id, name, hint }) => ({ key: id, label: `${name} · ${hint}` }))}
         onChange={(key) => setSelected(String(key ?? ''))}

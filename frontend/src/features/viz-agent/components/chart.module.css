@@ -1,5 +1,7 @@
+.panels,
 .panel,
 .report,
+.intro,
 .explanation,
 .readings,
 .findings,
@@ -9,6 +11,10 @@
   align-content: start;
   gap: var(--space-sm);
   min-width: 0;
+}
+
+.panels {
+  gap: var(--space-lg);
 }
 
 .panel {
@@ -51,10 +57,15 @@
 }
 
 .chartHeader {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   padding: var(--space-sm) var(--space-md);
-  justify-content: space-between;
-  flex-wrap: wrap;
   border-bottom: 1px solid var(--border-subtle);
+}
+
+.score {
+  white-space: nowrap;
+  align-self: start;
 }
 
 .pictureBlock {
@@ -108,10 +119,14 @@
   margin-top: var(--space-sm);
 }
 
+.report,
+.intro {
+  gap: var(--space-md);
+}
+
 .report {
   padding: var(--space-md);
   border-top: 1px solid var(--border-subtle);
-  gap: var(--space-md);
 }
 
 .judgements {
@@ -143,9 +158,13 @@
   border-bottom: 1px solid var(--border-subtle);
 }
 
-.matrix span {
-  padding: var(--space-xs) 2px;
+.matrix > div > span {
+  padding: var(--space-sm) var(--space-xs);
   overflow-wrap: anywhere;
+}
+
+.readingLabel {
+  display: none;
 }
 
 .matrix [role='columnheader'] {
@@ -179,4 +198,141 @@
 .checks {
   border-top: 1px dashed var(--border-default);
   padding-block-start: var(--space-md);
+}
+
+/* Shared rows size to the taller side, even when only one ask has marks,
+   readings or faults. Empty tracks collapse without leaving extra gaps. */
+@media (width >= 1024px) {
+  .panels {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows:
+      [explanation] auto [asks] auto [card] auto [picture] auto [report] auto
+      [type] auto [clear] auto [title] auto [answers] auto
+      [readings] auto [faults] auto [checks] auto [end];
+    row-gap: 0;
+  }
+
+  .panel:only-child {
+    grid-column: 1 / -1;
+  }
+
+  .panel,
+  .panel > .chart,
+  .chart > div,
+  .report,
+  .judgements {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: subgrid;
+    grid-row: 1 / -1;
+    row-gap: 0;
+  }
+
+  .explanation {
+    grid-row: explanation;
+    margin-block-end: var(--space-sm);
+  }
+
+  .asks {
+    grid-row: asks;
+    margin-block-end: var(--space-sm);
+  }
+
+  .panel > .chart,
+  .empty {
+    grid-row: card / end;
+  }
+
+  .chartHeader {
+    grid-row: card;
+  }
+
+  .pictureBlock {
+    grid-row: picture;
+  }
+
+  .report {
+    grid-row: report / end;
+  }
+
+  .intro {
+    grid-row: report;
+  }
+
+  .report > :not(.intro) {
+    margin-block-start: var(--space-md);
+  }
+
+  .judgements {
+    grid-row: type / readings;
+  }
+
+  .judgements > div {
+    align-content: start;
+  }
+
+  .judgements > [data-check='type'] {
+    grid-row: type;
+  }
+
+  .judgements > [data-check='clear'] {
+    grid-row: clear;
+  }
+
+  .judgements > [data-check='title'] {
+    grid-row: title;
+  }
+
+  .judgements > [data-check='answers'] {
+    grid-row: answers;
+  }
+
+  .readings {
+    grid-row: readings;
+  }
+
+  .faults {
+    grid-row: faults;
+  }
+
+  .checks {
+    grid-row: checks;
+  }
+}
+
+@media (width < 640px) {
+  .matrix {
+    display: grid;
+    gap: var(--space-sm);
+  }
+
+  .matrix > div:first-child {
+    display: none;
+  }
+
+  .matrix > div {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--space-sm);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+  }
+
+  .matrix [role='rowheader'] {
+    font-weight: 600;
+  }
+
+  .readingLabel {
+    display: inline;
+  }
+
+  .matrix [role='cell'] {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding: var(--space-xs);
+  }
+
+  .matrix [role='cell']::before {
+    content: attr(data-label);
+    color: var(--text-muted);
+  }
 }

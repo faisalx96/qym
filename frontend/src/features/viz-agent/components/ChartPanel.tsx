@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { vizPictureUrl } from '@/api/vizAgent';
+import { Name } from '@/features/performance/components/shared/Name';
 import { Card, CardTitle, EmptyState, InlineNotice, StateTag as Tag } from '@/ui';
 import { askSummary, scoreSummary, stateLabel, times, unanswered } from '../results';
 import type { Chart, JudgeItem, JudgeView, Mark, SideDetail } from '../types';
@@ -13,6 +14,7 @@ const items: Record<JudgeItem, string> = {
   clear: 'Is it easy to read?',
   title: 'Is the title right?',
 };
+const readingLabels = ['Overall', 'Answers', 'Type', 'Clear', 'Title'];
 const itemKeys = Object.keys(items) as JudgeItem[];
 const answer = (score: number | undefined) =>
   score == null ? 'No answer' : score === 100 ? 'Yes' : score === 0 ? 'No' : 'Partly';
@@ -32,7 +34,7 @@ function Readings({ judge }: { judge: JudgeView }) {
       <strong>The judge read it {times(rows.length)}</strong>
       <div role="table" aria-label="Judge readings" className={c.matrix}>
         <div role="row">
-          {['#', 'Overall', 'Answers', 'Type', 'Clear', 'Title'].map((label) => (
+          {['#', ...readingLabels].map((label) => (
             <span role="columnheader" key={label}>
               {label}
             </span>
@@ -40,9 +42,12 @@ function Readings({ judge }: { judge: JudgeView }) {
         </div>
         {[...rows, { n: 'Final', values: final }].map(({ n, values }, i) => (
           <div key={i} role="row">
-            <span role="rowheader">{n}</span>
+            <span role="rowheader">
+              {i < rows.length && <span className={c.readingLabel}>Reading </span>}
+              {n}
+            </span>
             {values.map((value, j) => (
-              <span key={j} role="cell" data-different={value !== final[j]}>
+              <span key={j} role="cell" data-label={readingLabels[j]} data-different={value !== final[j]}>
                 {value}
                 {value !== final[j] && ' ≠'}
               </span>
@@ -59,47 +64,53 @@ function ChartReport({ chart, judged }: { chart: Chart; judged: boolean }) {
   const { judge } = chart;
   return (
     <div className={c.report}>
-      <CardTitle title={judged ? 'What the judge said' : 'What the checks found'} />
-      <div className={s.row}>
-        <strong>Ask {chart.ask}</strong>
-        <StateTag state={judge?.state ?? chart.state} />
+      <div className={c.intro}>
+        <CardTitle title={judged ? 'What the judge said' : 'What the checks found'} />
+        <div className={s.row}>
+          <strong>Ask {chart.ask}</strong>
+          <StateTag state={judge?.state ?? chart.state} />
+          {judge && (
+            <>
+              <Name text={judge.model} />
+              {judge.agree.total > 1 && (
+                <span>
+                  {judge.agree.same} of {judge.agree.total} readings agree
+                </span>
+              )}
+              {judge.unsure && <Tag tone="warning">Unsure</Tag>}
+            </>
+          )}
+        </div>
+        {chart.says && chart.says !== chart.failure && (
+          <div>
+            <strong>Main reason</strong>
+            <div dir="auto">{chart.says}</div>
+          </div>
+        )}
+        {judge?.error && <InlineNotice tone="warning">{judge.error}</InlineNotice>}
         {judge && (
           <>
-            <bdi>{judge.model}</bdi>
-            {judge.agree.total > 1 && (
-              <span>
-                {judge.agree.same} of {judge.agree.total} readings agree
-              </span>
+            {judge.asked && (
+              <div>
+                <strong>What was asked</strong>
+                <div dir="auto">{judge.asked}</div>
+              </div>
             )}
-            {judge.unsure && <Tag tone="warning">Unsure</Tag>}
+            {judge.shows && (
+              <div>
+                <strong>What the chart shows</strong>
+                <div dir="auto">{judge.shows}</div>
+              </div>
+            )}
           </>
         )}
       </div>
-      {chart.says && chart.says !== chart.failure && (
-        <div>
-          <strong>Main reason</strong>
-          <div dir="auto">{chart.says}</div>
-        </div>
-      )}
-      {judge?.error && <InlineNotice tone="warning">{judge.error}</InlineNotice>}
       {judge && (
         <>
-          {judge.asked && (
-            <div>
-              <strong>What was asked</strong>
-              <div dir="auto">{judge.asked}</div>
-            </div>
-          )}
-          {judge.shows && (
-            <div>
-              <strong>What the chart shows</strong>
-              <div dir="auto">{judge.shows}</div>
-            </div>
-          )}
           {judge.items.length > 0 && (
             <div className={c.judgements}>
               {judge.items.map((item) => (
-                <div key={item.key}>
+                <div key={item.key} data-check={item.key}>
                   <div className={s.between}>
                     <strong>{items[item.key]}</strong>
                     <Tag tone={item.score === 100 ? 'success' : item.score === 0 ? 'danger' : 'warning'}>
@@ -113,7 +124,7 @@ function ChartReport({ chart, judged }: { chart: Chart; judged: boolean }) {
           )}
           {judge.readings.length > 0 && <Readings judge={judge} />}
           {judge.faults.length > 0 && (
-            <div>
+            <div className={c.faults}>
               <strong>Faults the judge saw</strong>
               <ul className={c.faultList}>
                 {judge.faults.map((fault, i) => (
@@ -129,12 +140,18 @@ function ChartReport({ chart, judged }: { chart: Chart; judged: boolean }) {
       {chart.checks.length > 0 && (
         <div className={c.checks}>
           <strong>Checked by code</strong>
-          {chart.checks.map((check) => (
-            <div key={check.key} className={s.row}>
-              <Tag tone={check.ok ? 'success' : 'warning'}>{check.ok ? 'Pass' : 'Check'}</Tag>
-              <span dir="auto">{check.text || check.key}</span>
-            </div>
-          ))}
+          {chart.checks.map((check) => {
+            // A visual check can clear the passing threshold despite a measured fault.
+            // Picture marks say nothing about the source numbers or the requested type.
+            const visual = check.key === 'drawing' || check.key === 'text';
+            const pass = check.ok && !(visual && chart.marks.length);
+            return (
+              <div key={check.key} className={s.row}>
+                <Tag tone={pass ? 'success' : 'warning'}>{pass ? 'Pass' : 'Check'}</Tag>
+                <span dir="auto">{check.text || check.key}</span>
+              </div>
+            );
+          })}
         </div>
       )}
     </div>
@@ -239,10 +256,12 @@ export function ChartPanel({
   const chart = side.charts.find((item) => item.ask === selected) ?? side.charts[0];
   if (!chart)
     return (
-      <Card>
-        <ToolTag tool={side.tool} series={series} />
-        <EmptyState compact title="No result yet" />
-      </Card>
+      <div className={c.panel}>
+        <Card className={c.empty}>
+          <ToolTag tool={side.tool} series={series} />
+          <EmptyState compact title="No result yet" />
+        </Card>
+      </div>
     );
   const multiple = side.charts.length > 1;
   const failed = unanswered(chart);
@@ -283,7 +302,7 @@ export function ChartPanel({
           </div>
         </>
       )}
-      <Card flush>
+      <Card flush className={c.chart}>
         <div className={c.chartHeader}>
           <div className={s.row}>
             {prefix && <strong>{prefix}</strong>}
@@ -294,7 +313,7 @@ export function ChartPanel({
           {failed ? (
             <StateTag state={chart.state} />
           ) : (
-            <span>
+            <span className={c.score}>
               Score <Score score={chart.score} />
             </span>
           )}

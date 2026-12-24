@@ -3,12 +3,14 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { projectPath } from '@/app/routes';
 import { OptionBox, OptionGroup } from '@/features/performance/components/new/parts';
+import { Name } from '@/features/performance/components/shared/Name';
 import styles from '@/features/performance/components/new/newRun.module.css';
 import { formatTableDate } from '@/lib/dates';
 import { textDirAttrs } from '@/lib/text';
 import { Icon, InlineNotice, KeyValueGrid, Stack, StateTag, StatusMark, TextLink } from '@/ui';
 import type { Setup } from '../../types';
 import { QuestionDialog } from './QuestionDialog';
+import local from './new.module.css';
 import {
   duration,
   envKey,
@@ -23,11 +25,11 @@ import {
 export function SignInStatus({ value }: { value: Environment['sign_in'] }) {
   switch (value) {
     case 'ok':
-      return <StatusMark tone="success" shape="check" label="Sign-in saved" />;
+      return <StateTag tone="success">Sign-in saved</StateTag>;
     case 'rejected':
-      return <StatusMark tone="warning" shape="pause" label="Sign-in stopped working" wrap />;
+      return <StateTag tone="warning">Sign-in ran out</StateTag>;
     case 'missing':
-      return <StatusMark tone="neutral" shape="pause" label="No sign-in yet" />;
+      return <StateTag tone="warning">No sign-in saved</StateTag>;
     case 'not_needed':
       return <span className={styles.muted}>Not needed</span>;
   }
@@ -49,14 +51,16 @@ export function EnvironmentStep({
       {setup.environments.map((env) => (
         <OptionBox key={envKey(env)} value={envKey(env)!}>
           <span className={styles.optionTitle}>
-            <span {...textDirAttrs(env.name)}>{env.name}</span>
+            <Name text={env.name} />
             {env.is_production ? <StateTag tone="danger">Production</StateTag> : null}
           </span>
           {env.kind === 'recorded' ? (
             <span>Saved answers. Nothing is sent.</span>
           ) : (
             <>
-              <span className={styles.host}>{env.address}</span>
+              <span className={styles.host} dir="ltr">
+                {env.address || '—'}
+              </span>
               <span>
                 <SignInStatus value={env.sign_in} />
               </span>
@@ -92,7 +96,7 @@ export function QuestionsStep({
   const versions = versionsOf(setup);
   return (
     <Stack>
-      <div className={styles.options}>
+      <div className={`${styles.options} ${local.choices}`}>
         <button
           type="button"
           className={styles.option}
@@ -144,7 +148,7 @@ export function QuestionsStep({
             return (
               <OptionBox key={v.id} value={v.id} isDisabled={draft}>
                 <span className={styles.optionTitle}>
-                  <span {...textDirAttrs(v.name)}>{versionLabel(v)}</span>
+                  <Name text={versionLabel(v)} />
                   <StatusMark
                     tone={draft ? 'warning' : 'success'}
                     shape={draft ? 'pause' : 'check'}
@@ -153,7 +157,12 @@ export function QuestionsStep({
                 </span>
                 <span>
                   {questionCount(v.questions)} · updated {formatTableDate(v.updated_at)}
-                  {v.updated_by ? ` by ${v.updated_by}` : ''}
+                  {v.updated_by && (
+                    <>
+                      {' '}
+                      by <Name text={v.updated_by} />
+                    </>
+                  )}
                 </span>
                 {draft ? (
                   <span>A draft cannot be used. Publish it in Datasets first.</span>
@@ -257,8 +266,8 @@ export function JudgeStep({
           <span>The judge uses the first available model.</span>
           {setup.settings.models.map((name, index) => (
             <span key={index} className={styles.row}>
-              <span className={styles.host}>
-                {index + 1}. {name}
+              <span>
+                {index + 1}. <Name text={name} />
               </span>
               <ModelStatus model={setup.worker.models.find((m) => m.name === name)} />
             </span>

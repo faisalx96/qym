@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { isQuestionChanged, useVizReview } from '@/api/vizAgent';
+import { Name, Person } from '@/features/performance/components/shared/Name';
 import { fullWidth, useProjectContext } from '@/features/shell';
 import { useCrumbLabel } from '@/lib/crumb-label';
 import { formatTableDate } from '@/lib/dates';
@@ -17,7 +18,6 @@ import {
   Switch,
   Textarea,
   TextLink,
-  UserName,
 } from '@/ui';
 import { pageSize } from '../filters';
 import { stateTone, verdictTone } from '../results';
@@ -25,6 +25,7 @@ import type { CompareQuestion, QuestionDetail } from '../types';
 import { ChartPanel } from './ChartPanel';
 import { Change, ResultTag } from './QuestionResults';
 import s from '../viz.module.css';
+import c from './chart.module.css';
 
 function Review({ detail }: { detail: QuestionDetail }) {
   const { slug, readOnly } = useProjectContext();
@@ -112,7 +113,7 @@ function Review({ detail }: { detail: QuestionDetail }) {
         {people.all.map((answer) => (
           <div key={answer.user.id} className={s.review}>
             <div className={s.row}>
-              <UserName id={answer.user.id} name={answer.user.name} wrap />
+              <Person {...answer.user} />
               <StateTag tone={answer.agree ? 'success' : 'danger'}>
                 {answer.agree ? 'Agree' : 'Disagree'}
               </StateTag>
@@ -145,24 +146,26 @@ export function QuestionView({ detail }: { detail: QuestionDetail | CompareQuest
   return (
     <div className={`${fullWidth} ${s.page}`}>
       <PageHeader
+        wrap
         title={
           <span className={s.fullQuestion} dir="auto">
             {detail.question}
           </span>
         }
         meta={[
-          <ResultTag result={result} tools={sides.map((side) => side.tool)} compare={compare} />,
-          ...(detail.group_label ? [detail.group_label] : []),
-          ...(compare && detail.result.difference != null
-            ? [
-                <>
-                  Change <Change value={detail.result.difference} />
-                </>,
-              ]
-            : []),
-          <TextLink arrow={false} to={go(null, neighbours.position)}>
-            {runLabel ?? 'Back to the comparison'}
-          </TextLink>,
+          <span className={s.meta}>
+            <ResultTag result={result} tools={sides.map((side) => side.tool)} compare={compare} />
+            {detail.group_label && <Name text={detail.group_label} />}
+            {compare && detail.result.difference != null && (
+              <span>
+                {detail.result.difference !== 0 && 'Change '}
+                <Change value={detail.result.difference} />
+              </span>
+            )}
+            <TextLink arrow={false} to={go(null, neighbours.position)}>
+              {runLabel ?? 'Back to the comparison'}
+            </TextLink>
+          </span>,
         ]}
         actions={
           <>
@@ -204,7 +207,7 @@ export function QuestionView({ detail }: { detail: QuestionDetail | CompareQuest
             </Switch>
           )}
         </div>
-        <div className={s.columns}>
+        <div className={c.panels}>
           {sides.map((side, i) => {
             const run = compare ? (i ? detail.b : detail.a).run : detail.run;
             return (
