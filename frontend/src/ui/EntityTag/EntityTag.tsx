@@ -31,11 +31,14 @@ export function DatasetTag({
   name,
   version,
   aliases,
+  truncate,
   className,
 }: EntityTagBase & {
   name: string | null | undefined;
   version?: string | number | null;
   aliases?: string[] | null;
+  /** Keep the name on one line, with the version visible and the full name in the title. */
+  truncate?: boolean;
 }) {
   if (!name) return <span className={styles.none}>—</span>;
   const v = version === null || version === undefined || version === '' ? null : String(version);
@@ -45,7 +48,7 @@ export function DatasetTag({
     <span className={[styles.group, className].filter(Boolean).join(' ')}>
       <Tag kind="dataset" title={title} className={styles.entity}>
         <Icon name="database" size={12} />
-        <span className={styles.text} dir="auto">
+        <span className={styles.text} dir="auto" data-truncate={truncate ? '' : undefined}>
           {name}
         </span>
         {v ? <span className={styles.version}>v{v.replace(/^v/i, '')}</span> : null}

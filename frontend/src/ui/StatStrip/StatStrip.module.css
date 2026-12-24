@@ -117,6 +117,21 @@
   font-weight: 700;
 }
 
+.strip[data-variant='compact-header'][data-stacked] .item {
+  align-items: flex-start;
+  padding-block: var(--space-sm);
+}
+
+.strip[data-variant='compact-header'][data-stacked] .stack {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-xs);
+}
+
+.strip[data-variant='compact-header'][data-stacked] .label {
+  font-size: var(--font-sm);
+}
+
 .strip[data-variant='compact-header'] .icon {
   width: 20px;
   height: 20px;
@@ -362,6 +377,13 @@
 /* `pairs` (B18): one row while four cells of about 150px fit, then two cells to a row; four cells read 2 x 2. */
 .pairsHost {
   container: qym-stat-pairs / inline-size;
+}
+
+@container qym-stat-pairs (min-width: 601px) and (max-width: 899px) {
+  .strip[data-pairs][data-stacked] {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 @container qym-stat-pairs (max-width: 600px) {

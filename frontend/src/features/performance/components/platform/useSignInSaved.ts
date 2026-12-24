@@ -11,7 +11,7 @@ export function signInSaved(
   tokens: PlatformTokenHint[],
   receipt?: Receipt | null,
 ): boolean {
-  const requestedAt = progress?.auth.rejected_at ?? null;
+  const requestedAt = progress?.auth?.rejected_at ?? null;
   const saved = tokens.find((token) => token.name === 'session_cookie');
   if (requestedAt && saved?.updated_at && Date.parse(saved.updated_at) >= Date.parse(requestedAt))
     return true;
@@ -36,6 +36,6 @@ export function useSignInSaved(
   return {
     saved: signInSaved(progress, tokens, receipt.data),
     acknowledge: (version: number) =>
-      client.setQueryData<Receipt>(queryKey, { requestAt: progress?.auth.rejected_at ?? null, version }),
+      client.setQueryData<Receipt>(queryKey, { requestAt: progress?.auth?.rejected_at ?? null, version }),
   };
 }

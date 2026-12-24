@@ -57,6 +57,7 @@ function Header({
 }) {
   return (
     <PageHeader
+      wrap
       title="Performance"
       description={DESCRIPTION}
       actions={

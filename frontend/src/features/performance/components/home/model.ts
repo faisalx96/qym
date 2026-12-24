@@ -121,14 +121,6 @@ export function trendNames(points: TrendPoint[]): string[] {
   );
 }
 
-const STEPS = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000];
-
-/** The top of the users axis: four even steps that leave room above the highest value. */
-export function axisTop(highest: number): number {
-  const step = STEPS.find((candidate) => candidate * 4 >= highest * 1.1) ?? STEPS[STEPS.length - 1]!;
-  return step * 4;
-}
-
 /** The target the capacity block opens on: the one being tested, else the one tested last, else the first. */
 export function defaultTargetId(home: PerformanceHome): string | null {
   const open = home.targets.filter((target) => !target.archived);

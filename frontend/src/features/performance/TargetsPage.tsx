@@ -1,5 +1,6 @@
 /** The Targets list: every target of the project, archived ones too. A manager adds, changes, archives, restores. */
 import { useMemo, useState } from 'react';
+import { useSearchParamsState } from '@/lib/url-state';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   isPerformanceSwitchedOff,
@@ -31,11 +32,11 @@ import {
   type PlatformTarget,
 } from '@/api/performancePlatform';
 import { TargetKindDialog } from './components/platform/TargetKindDialog';
-import { MixedTargetsTable } from './components/platform/MixedTargetsTable';
 import { SwitchedOff } from './components/home/SwitchedOff';
 import { MANAGER_ONLY, TargetsTable, type TargetActions } from './components/targets/TargetsTable';
 import { cachedTargetCount } from './lib/cached';
 import { count, span } from './lib/format';
+import { Name } from './components/shared/Name';
 import styles from './components/targets/targets.module.css';
 
 const DESCRIPTION =
@@ -70,6 +71,10 @@ export function TargetsPage({ slug }: { slug: string }) {
   const client = useQueryClient();
   const [expected] = useState(() => cachedTargetCount(client, slug));
   const canManage = read?.can_manage ?? false;
+  const { params, replaceUrlQuery } = useSearchParamsState();
+  const editId = params.get('edit');
+  const linked = editId ? read?.targets.find((t) => t.id === editId && !t.archived_at) : null;
+  const dialog = editing ?? (canManage ? linked : null);
 
   const actions = useMemo<TargetActions>(
     () => ({
@@ -110,7 +115,7 @@ export function TargetsPage({ slug }: { slug: string }) {
   if (query.isError && isPerformanceSwitchedOff(query.error))
     return (
       <div className={`${fullWidth} ${styles.page}`} data-performance-block="content">
-        <PageHeader title="Targets" description={DESCRIPTION} />
+        <PageHeader wrap title="Targets" description={DESCRIPTION} />
         <div className={styles.body}>
           <SwitchedOff />
         </div>
@@ -119,7 +124,7 @@ export function TargetsPage({ slug }: { slug: string }) {
   if (!read)
     return (
       <div className={`${fullWidth} ${styles.page}`} data-performance-block="content">
-        <PageHeader title="Targets" description={DESCRIPTION} actions={add} />
+        <PageHeader wrap title="Targets" description={DESCRIPTION} actions={add} />
         <div className={styles.body}>
           {query.isError ? (
             <ErrorState
@@ -142,6 +147,7 @@ export function TargetsPage({ slug }: { slug: string }) {
   return (
     <div className={`${fullWidth} ${styles.page}`} data-performance-block="content">
       <PageHeader
+        wrap
         title="Targets"
         description={DESCRIPTION}
         actions={read?.targets.some(isPlatformTarget) && !canManage ? undefined : add}
@@ -164,7 +170,11 @@ export function TargetsPage({ slug }: { slug: string }) {
         {refusal ? (
           <InlineNotice
             tone="danger"
-            lead={`${refusal.name} was not restored.`}
+            lead={
+              <>
+                <Name text={refusal.name} /> was not restored.
+              </>
+            }
             data-testid="performance-target-refusal"
           >
             {refusal.message}
@@ -172,25 +182,7 @@ export function TargetsPage({ slug }: { slug: string }) {
         ) : null}
         {read.targets.length ? (
           <>
-            {read.targets.some(isPlatformTarget) ? (
-              <MixedTargetsTable
-                slug={slug}
-                targets={read.targets}
-                canManage={canManage}
-                onEdit={setEditing}
-                onArchive={setArchiving}
-                onRestore={(target) => restoreTarget(target.id)}
-              />
-            ) : (
-              <TargetsTable
-                slug={slug}
-                targets={read.targets.filter(
-                  (target): target is PerformanceTarget => !isPlatformTarget(target),
-                )}
-                actions={actions}
-                stale={query.isError}
-              />
-            )}
+            <TargetsTable slug={slug} targets={read.targets} actions={actions} stale={query.isError} />
             <Limits users={read.platform_limits.max_users} seconds={read.platform_limits.max_duration_s} />
           </>
         ) : (
@@ -202,7 +194,12 @@ export function TargetsPage({ slug }: { slug: string }) {
             />
           </Card>
         )}
-        {editing !== null ? (
+        {editId && (!linked || !canManage) ? (
+          <InlineNotice tone="warning">
+            {linked ? MANAGER_ONLY : 'This target is no longer available for editing.'}
+          </InlineNotice>
+        ) : null}
+        {dialog ? (
           <TargetKindDialog
             legacyChatOnly={
               !setup.data?.platform &&
@@ -210,8 +207,11 @@ export function TargetsPage({ slug }: { slug: string }) {
               !read.targets.some((target) => 'kind' in target)
             }
             slug={slug}
-            onClose={() => setEditing(null)}
-            target={editing === 'new' ? null : editing}
+            onClose={() => {
+              setEditing(null);
+              if (editId) replaceUrlQuery({ edit: null });
+            }}
+            target={dialog === 'new' ? null : dialog}
             targets={open}
             maxUsersLimit={read.platform_limits.max_users}
           />

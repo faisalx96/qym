@@ -20,11 +20,13 @@ import {
   Icon,
   InlineNotice,
   MultiSelect,
-  Pagination,
   SearchField,
   Select,
   type Column,
 } from '@/ui';
+import { Name } from '../shared/Name';
+import { useTableSize } from '../shared/columns';
+import { failureLabel } from '../run/answers';
 import { clock, count, secs } from '../../lib/format';
 import { platformCount, REASON_WORDS } from './words';
 import styles from './platform.module.css';
@@ -34,17 +36,18 @@ const errorCount = (errors: PlatformDashboardRow['errors_by_class']) =>
 const columns: Column<PlatformDashboardRow>[] = [
   {
     id: 'title',
+    priority: 1,
     header: 'Dashboard',
+    flex: true,
+    minWidth: 144,
     primary: true,
-    cell: (r) => (
-      <div className={styles.title}>
-        <span dir="auto">{r.title || String(r.dashboard_id)}</span>
-      </div>
-    ),
+    cell: (r) => <Name text={r.title || String(r.dashboard_id)} />,
   },
-  { id: 'opens', header: 'Opens', type: 'number', accessor: (r) => r.opens },
+  { id: 'opens', priority: 2, width: 66, header: 'Opens', type: 'number', accessor: (r) => r.opens },
   {
     id: 'p50',
+    priority: 2,
+    width: 88,
     header: 'Open p50',
     headerCase: 'as-written',
     type: 'number',
@@ -52,6 +55,8 @@ const columns: Column<PlatformDashboardRow>[] = [
   },
   {
     id: 'p95',
+    priority: 2,
+    width: 88,
     header: 'Open p95',
     headerCase: 'as-written',
     type: 'number',
@@ -59,6 +64,8 @@ const columns: Column<PlatformDashboardRow>[] = [
   },
   {
     id: 'filter',
+    priority: 2,
+    width: 106,
     header: 'Filter p95',
     headerCase: 'as-written',
     type: 'number',
@@ -66,27 +73,45 @@ const columns: Column<PlatformDashboardRow>[] = [
   },
   {
     id: 'errors',
+    priority: 2,
+    width: 72,
     header: 'Errors',
     type: 'number',
     cell: (r) => count(errorCount(r.errors_by_class)),
     hint: 'Recorded errors, not an error percentage.',
   },
-  { id: 'missing', header: 'Charts not loaded', type: 'number', accessor: (r) => r.charts_unusable },
+  {
+    id: 'missing',
+    priority: 2,
+    width: 164,
+    header: 'Charts not loaded',
+    type: 'number',
+    accessor: (r) => r.charts_unusable,
+  },
 ];
 const STEP_NAMES = { open: 'Dashboard open', filter: 'Filter change', error: 'Failed request' };
 const stepColumns: Column<PlatformStepRow>[] = [
-  { id: 'at', header: 'Time', type: 'date', cell: (r) => clock(r.at) },
-  { id: 'type', header: 'Step', cell: (r) => STEP_NAMES[r.type] },
-  { id: 'duration', header: 'Time taken', type: 'number', cell: (r) => secs(r.duration_ms) },
-  { id: 'level', header: 'Users', type: 'number', cell: (r) => r.level ?? '–' },
-  { id: 'user', header: 'User', type: 'number', accessor: (r) => r.user_number },
+  { id: 'at', priority: 1, width: 84, header: 'Time', type: 'date', cell: (r) => clock(r.at) },
+  { id: 'type', priority: 1, width: 115, header: 'Step', cell: (r) => STEP_NAMES[r.type] },
+  {
+    id: 'duration',
+    priority: 2,
+    width: 104,
+    header: 'Time taken',
+    type: 'number',
+    cell: (r) => (r.type === 'error' ? '–' : secs(r.duration_ms)),
+  },
+  { id: 'level', priority: 2, width: 62, header: 'Users', type: 'number', cell: (r) => r.level ?? '–' },
+  { id: 'user', priority: 2, width: 58, header: 'User', type: 'number', accessor: (r) => r.user_number },
   {
     id: 'detail',
+    priority: 2,
     header: 'Detail',
+    flex: true,
     wrap: true,
     cell: (r) =>
       r.type === 'error'
-        ? `${REASON_WORDS[r.error_class ?? ''] ?? 'Request failed'}${r.http_status ? ` ${r.http_status}` : ''}`
+        ? failureLabel(r.http_status, REASON_WORDS[r.error_class ?? ''])
         : r.type === 'filter'
           ? `Control: ${typeof r.control === 'object' ? JSON.stringify(r.control) : (r.control ?? '–')}`
           : `${count(r.charts_ok)} of ${platformCount(r.charts ?? 0, 'chart')} loaded`,
@@ -103,6 +128,7 @@ export function PlatformSteps({
   dashboard: PlatformId;
   active: boolean;
 }) {
+  const size = useTableSize();
   const [page, setPage] = useState(1);
   const [types, setTypes] = useState<Set<Key>>(new Set());
   const [levels, setLevels] = useState<Set<Key>>(new Set());
@@ -149,7 +175,7 @@ export function PlatformSteps({
           emptyMeansAll
           items={(query.data?.facets.error_classes ?? []).map((key) => ({
             key,
-            label: REASON_WORDS[key] ?? 'Other request error',
+            label: REASON_WORDS[key] ?? 'Failed',
           }))}
           value={errors}
           onChange={(keys) => select(setErrors, keys)}
@@ -204,22 +230,27 @@ export function PlatformSteps({
         aria-label="Dashboard steps"
         variant="embedded"
         rows={query.data?.rows ?? []}
-        columns={stepColumns}
+        columns={size === 'small' ? stepColumns.filter((c) => c.id !== 'user') : stepColumns}
         rowKey={(r) => r.seq}
         loading={query.isPending}
         error={query.error}
         errorTitle="Couldn’t load the steps"
         onRetry={() => void query.refetch()}
-        responsive="scroll"
+        responsive="cards"
+        verticalAlign="first-line-center"
+        fit="declared"
         empty={<EmptyState compact title="No matching steps" />}
-      />
-      <Pagination
-        total={query.data?.total ?? 0}
-        page={page}
-        pageSize={25}
-        onPageChange={setPage}
-        noun="steps"
-      />
+      >
+        <DataTable.Footer
+          pagination={{
+            total: query.data?.total ?? 0,
+            page,
+            pageSize: 25,
+            onPageChange: setPage,
+            noun: 'steps',
+          }}
+        />
+      </DataTable>
     </div>
   );
 }
@@ -233,6 +264,7 @@ export function PlatformDashboards({
   active: boolean;
 }) {
   const [search, setSearch] = useState('');
+  const size = useTableSize();
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<'title' | '-open_p95_ms'>('title');
   const [expanded, setExpanded] = useState<Set<Key>>(new Set());
@@ -252,7 +284,9 @@ export function PlatformDashboards({
         variant="embedded"
         stripe="report"
         rows={query.data?.rows ?? []}
-        columns={columns}
+        columns={
+          size === 'small' ? columns.filter((c) => !['p50', 'filter', 'missing'].includes(c.id)) : columns
+        }
         rowKey={(r) => platformCanonicalId(r.dashboard_id)}
         expanded={expanded}
         onExpandedChange={setExpanded}
@@ -264,7 +298,9 @@ export function PlatformDashboards({
         error={query.error}
         errorTitle="Couldn’t load the dashboards"
         onRetry={() => void query.refetch()}
-        responsive="scroll"
+        responsive="cards"
+        verticalAlign="first-line-center"
+        fit="declared"
         empty={
           <EmptyState
             compact

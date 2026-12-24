@@ -8,6 +8,7 @@ import {
   performanceRunStopped,
   performanceRunTokenNeeded,
 } from '@/features/dev/performanceFixtures';
+import { noAnswersSucceeded } from '../../components/run/answers';
 import { chartLevels } from '../../components/run/ChartsTab';
 import { levelRows } from '../../components/run/levels';
 import { OUTCOME_TONE, RUN_STATUS, isRunEnded, levelOutcomes, verdictWords } from '../status';
@@ -59,7 +60,77 @@ describe('the result of a test', () => {
   });
 });
 
+it.each([
+  [{ ok: 0 }, true],
+  [{ ok: 1, finished: 0, errors: 5, error_pct: 100 }, false],
+  [{ finished: 0 }, true],
+  [{ error_pct: 100 }, true],
+  [{ finished: 5, errors: 5 }, true],
+  [{ finished: 5, errors: 6, ok: null }, true],
+  [{ finished: 5, errors: 2 }, false],
+  [{ finished: null, errors: 5, error_pct: null }, false],
+  [{}, false],
+] as const)('knows whether no answers succeeded for %j', (counts, expected) => {
+  expect(noAnswersSucceeded(counts)).toBe(expected);
+});
+
 describe('the outcome of each level', () => {
+  it('keeps reported timings with missing counts and hides them when no answer succeeded', () => {
+    const progress = performanceRunRunning.progress!;
+    const [first, second, third] = progress.levels!;
+    const levels = [
+      { ...first!, answers: undefined, errors: null },
+      { ...second!, errors: undefined },
+      { ...third!, answers: 3, errors: 3 },
+    ];
+    const points = chartLevels({ progress: { ...progress, levels }, summary: null });
+    expect(points.map((point) => point.p95_ms)).toEqual([first!.p95_ms, second!.p95_ms, null]);
+
+    const summary = performanceRunBreakFound.summary!;
+    const final = { ...summary.levels[0]!, answers: null };
+    const result = [final, { ...summary.levels[1]!, answers: 0 }, { ...summary.levels[2]!, error_pct: 100 }];
+    const rows = levelRows({ ...performanceRunBreakFound, summary: { ...summary, levels: result } });
+    expect(rows.slice(0, 3).map((row) => row.p95_ms)).toEqual([final.p95_ms, null, null]);
+    expect(rows[0]!.p99_ms).toBe(final.p99_ms);
+  });
+
+  it('hides every level timing when only the run totals show that all answers failed', () => {
+    const progress = performanceRunRunning.progress!;
+    const live = {
+      ...performanceRunRunning,
+      progress: {
+        ...progress,
+        answers: { finished: 5, errors: 5 },
+        levels: progress.levels!.map((level) => ({
+          ...level,
+          answers: undefined,
+          errors: undefined,
+          error_pct: undefined,
+        })),
+      },
+    };
+    const summary = performanceRunBreakFound.summary!;
+    const finished = {
+      ...performanceRunBreakFound,
+      summary: {
+        ...summary,
+        headline: { ...summary.headline, answers_total: null, errors_total: null, error_rate_pct: 100 },
+        levels: summary.levels.map((level) => ({ ...level, answers: null, error_pct: null })),
+      },
+    };
+    const percentiles = { p50_ms: null, p95_ms: null, p99_ms: null };
+    const by_kind = { simple: null, medium: null, complex: null };
+    for (const read of [live, finished]) {
+      expect(levelRows(read)).toMatchObject(
+        read.config.plan.levels.map((level) => ({ level, ...percentiles, first_byte_ms: null, by_kind })),
+      );
+      const levels = read.summary?.levels ?? read.progress!.levels!;
+      expect(chartLevels(read)).toMatchObject(
+        levels.map(({ level }) => ({ level, ...percentiles, by_kind: null })),
+      );
+    }
+  });
+
   it('comes from the result once there is one, for the levels that have answers only', () => {
     expect(levelOutcomes(performanceRunBreakFound)).toEqual({
       10: 'pass',

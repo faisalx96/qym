@@ -7,6 +7,7 @@ import {
   performanceRunBreakFound,
   performanceRunRunning,
 } from '@/features/dev/performanceFixtures';
+import { ChatPathCheck } from '../components/run/answers';
 import { QUESTIONS_PAGE_SIZE, questionResult } from '../components/run/QuestionsTab';
 import { reads, setup } from './runHarness';
 
@@ -30,7 +31,20 @@ describe('the result of one answer', () => {
       'neutral',
       'No data',
     ],
-    ['a server error', { status: 'error', error_kind: 'server' }, 'danger', 'Server error'],
+    [
+      'a server error',
+      { status: 'error', error_kind: 'server', http_status: 502 },
+      'danger',
+      'Server error (502)',
+    ],
+    [
+      'a missing path',
+      { status: 'error', error_kind: 'server', http_status: 404 },
+      'danger',
+      'Not found (404)',
+    ],
+    ['a refusal', { status: 'error', error_kind: null, http_status: 422 }, 'danger', 'Rejected (422)'],
+    ['an unknown failure', { status: 'error', error_kind: null, http_status: 0 }, 'danger', 'Failed'],
     ['a timeout', { status: 'error', error_kind: 'network' }, 'danger', 'Timeout'],
     ['a sign-in error', { status: 'error', error_kind: 'auth' }, 'warning', 'Sign-in error'],
     [
@@ -43,6 +57,23 @@ describe('the result of one answer', () => {
   ])('%s', (_, patch, tone, word) => {
     expect(questionResult(row(patch), LIMIT)).toEqual([tone, word]);
   });
+});
+
+it('requires a nonempty run of 404s across every page, including new reports', async () => {
+  const check = new ChatPathCheck();
+  const pages =
+    (codes: number[], ok = 0) =>
+    async (after: number) => ({
+      facets: { ...performanceQuestionsPage.facets, statuses: { ok, error: codes.length, interrupted: 0 } },
+      rows: codes
+        .slice(after, after + 1)
+        .map((http_status) => row({ seq: after + 1, status: 'error', http_status })),
+    });
+  expect(await check.allNotFound(0, pages([]))).toBe(false);
+  expect(await check.allNotFound(2, pages([404, 404]))).toBe(true);
+  expect(await check.allNotFound(3, pages([404, 404, 500]))).toBe(false);
+  expect(await new ChatPathCheck().allNotFound(2, pages([404], 1))).toBe(false);
+  expect(await new ChatPathCheck().allNotFound(2, pages([404]))).toBe(false);
 });
 
 const lastRead = (fetch: ReturnType<typeof setup>['fetch']) => reads(fetch, '/questions').at(-1)!;

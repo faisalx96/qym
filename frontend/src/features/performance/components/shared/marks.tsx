@@ -36,6 +36,7 @@ export function Quantity({
   unit?: ReactNode;
   tight?: boolean;
 }) {
+  if (value == null || value === '–' || value === '—') return <>–</>;
   return (
     <span>
       {value}

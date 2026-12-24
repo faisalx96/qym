@@ -1,6 +1,7 @@
 /** New run, step 1: where the questions go (a target), and the sign-in the run uses there. */
 import { useState } from 'react';
 import type { PlatformTarget } from '@/api/performancePlatform';
+import { Name, Person } from '../shared/Name';
 import { TargetChoiceFacts } from '../platform/PlatformMarks';
 import {
   useSavePerformanceTargetToken,
@@ -9,7 +10,7 @@ import {
   type PerformanceTokenHint,
 } from '@/api/performance';
 import { formatTableDate } from '@/lib/dates';
-import { Button, Icon, InlineNotice, Skeleton, TextField, UserName } from '@/ui';
+import { Button, Icon, InlineNotice, Skeleton, TextField } from '@/ui';
 import { saveTokenErrorWords } from './errors';
 import { span } from '../../lib/format';
 import { OptionBox, OptionGroup, SignInTag } from './parts';
@@ -35,7 +36,7 @@ function TokenLine({ token }: { token: PerformanceTokenHint }) {
       )}
       {token.updated_by ? (
         <>
-          saved {when} by <UserName id={token.updated_by_user_id} name={token.updated_by} />
+          saved {when} by <Person id={token.updated_by_user_id} name={token.updated_by} />
         </>
       ) : (
         <>renewed {when} by the runner</>
@@ -104,7 +105,13 @@ function SignIn({
       <div className={`${styles.row} ${styles.between}`}>
         <span className={styles.row}>
           <SignInTag target={target} />
-          {token ? <TokenLine token={token} /> : <span>Paste both tokens to run against {target.name}.</span>}
+          {token ? (
+            <TokenLine token={token} />
+          ) : (
+            <span>
+              Paste both tokens to run against <Name text={target.name} />.
+            </span>
+          )}
         </span>
         {usable && !replacing ? (
           <Button

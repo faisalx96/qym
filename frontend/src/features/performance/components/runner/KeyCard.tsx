@@ -5,7 +5,8 @@ import { useSetPerformanceRunnerKey } from '@/api/performanceRunner';
 import { SettingsCard } from '@/features/shell/settings/SettingsCard';
 import { formatTableDate } from '@/lib/dates';
 import { errorSentence } from '@/lib/http';
-import { InlineNotice, Select, StateTag, UserName } from '@/ui';
+import { Button, InlineNotice, Select, StateTag } from '@/ui';
+import { Name, Person } from '../shared/Name';
 import { tagShape } from '../home/placeholders';
 import styles from './runner.module.css';
 
@@ -18,19 +19,9 @@ export const KEY_MANAGER_ONLY = 'Only a project manager can choose the runner ke
 /** The key card while the page loads: the same card, field and save row with skeleton values (§7). */
 export function KeyFrame() {
   return (
-    <SettingsCard
-      title={TITLE}
-      description={DESCRIPTION}
-      data-performance-block="runner-key"
-      save={{
-        dirty: false,
-        onSave: () => undefined,
-        isDisabled: true,
-        disabledReason: 'The page is loading',
-      }}
-    >
+    <SettingsCard title={TITLE} description={DESCRIPTION} data-performance-block="runner-key">
       <div className={styles.stack}>
-        <div className={styles.row}>
+        <div className={styles.keyRow}>
           <Select
             label="API key"
             width={320}
@@ -63,7 +54,7 @@ export function KeyCard({ slug, read }: { slug: string; read: PerformanceRunnerR
   const keys = saved && !listed.some((key) => key.id === saved.id) ? [...listed, saved] : listed;
 
   async function submit() {
-    if (!changed) return;
+    if (!changed || !read.can_manage || save.isPending) return;
     setRefusal(null);
     try {
       await save.mutateAsync(draft);
@@ -74,24 +65,15 @@ export function KeyCard({ slug, read }: { slug: string; read: PerformanceRunnerR
   }
 
   return (
-    <SettingsCard
-      title={TITLE}
-      description={DESCRIPTION}
-      data-performance-block="runner-key"
-      // One save row (§3.2): state text at the start only while something changed, Save at the end.
-      save={{
-        dirty: changed,
-        saving: save.isPending,
-        onSave: () => void submit(),
-        isDisabled: !read.can_manage,
-        disabledReason: read.can_manage ? undefined : KEY_MANAGER_ONLY,
-      }}
-    >
+    <SettingsCard title={TITLE} description={DESCRIPTION} data-performance-block="runner-key">
       <div className={styles.stack}>
-        <div className={styles.row}>
+        <div className={styles.keyRow}>
           <Select
             label="API key"
             width={320}
+            renderItem={(item) => <Name text={item.label} />}
+            renderValue={(item) => <Name text={item.label} />}
+            help={read.can_manage ? undefined : KEY_MANAGER_ONLY}
             items={keys.map((key) => ({ key: key.id, label: `${key.name} · ${key.prefix}` }))}
             value={value}
             placeholder="None chosen"
@@ -101,7 +83,19 @@ export function KeyCard({ slug, read }: { slug: string; read: PerformanceRunnerR
             }}
             isDisabled={!read.can_manage || save.isPending}
           />
-          {matches !== null && !changed ? (
+          {changed ? (
+            <span className={styles.row}>
+              <StateTag tone="warning">Unsaved changes</StateTag>
+              <Button
+                variant="primary"
+                loading={save.isPending}
+                isDisabled={!read.can_manage}
+                onPress={() => void submit()}
+              >
+                Save
+              </Button>
+            </span>
+          ) : matches !== null ? (
             <StateTag tone={matches ? 'success' : 'warning'}>
               {matches ? 'The runner uses this key' : 'The runner uses another key'}
             </StateTag>
@@ -114,7 +108,7 @@ export function KeyCard({ slug, read }: { slug: string; read: PerformanceRunnerR
             {saved.changed_by ? (
               <>
                 {' by '}
-                <UserName id={saved.changed_by_user_id} name={saved.changed_by} />
+                <Person id={saved.changed_by_user_id} name={saved.changed_by} />
               </>
             ) : null}
           </span>

@@ -300,6 +300,7 @@ function TargetDialogBody({
           <div className={styles.formPair}>
             <TextField
               label="Chat path"
+              help="Use the path from the browser’s chat request without the request ID, for example /api/chat or /change/api/chat."
               mono
               value={form.chatPath}
               onChange={(value) => set('chatPath', value)}

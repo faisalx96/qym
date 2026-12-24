@@ -15,13 +15,15 @@ import {
   EmptyState,
   MultiSelect,
   SearchField,
-  Section,
+  SectionHeader,
   Select,
   Text,
-  UserName,
   type Column,
 } from '@/ui';
+import { runsColumns, useTableSize } from '../shared/columns';
+import { Name, Person } from '../shared/Name';
 import { P95_HINT, TEST_NAME, count, secs, span } from '../../lib/format';
+import { noSuccess } from '../run/answers';
 import { RunStatus, TargetEnvironment, Verdict } from '../shared';
 import { RUNS_PAGE_SIZE } from './model';
 import { useSearchText } from './useSearchText';
@@ -41,7 +43,7 @@ export const ALL_TARGETS = 'all';
 function TargetName({ target }: { target: PerformanceRunRow['target'] }) {
   return (
     <span className={styles.row}>
-      <span>{target.name}</span>
+      <Name text={target.name} />
       {/* The area's one environment mark (as Live marks a source's environment, cv5 M2). */}
       <TargetEnvironment production={target.is_production} />
     </span>
@@ -69,7 +71,7 @@ function columns(active: PerformanceActiveRun | null): Column<PerformanceRunRow>
     {
       id: 'number',
       header: 'Run',
-      width: 64,
+      width: 52,
       mono: true,
       primary: true,
       cardTitle: true,
@@ -79,15 +81,15 @@ function columns(active: PerformanceActiveRun | null): Column<PerformanceRunRow>
     {
       id: 'started',
       header: 'Started',
-      width: 124,
+      width: 112,
       priority: 1,
       cell: (r) => <span className={styles.figures}>{formatTableDate(r.started_at ?? r.requested_at)}</span>,
     },
-    { id: 'test', header: 'Test', width: 92, priority: 2, cell: (r) => TEST_NAME[r.test_type] },
+    { id: 'test', header: 'Test', width: 80, priority: 2, cell: (r) => TEST_NAME[r.test_type] },
     {
       id: 'target',
       header: 'Target',
-      minWidth: 112,
+      width: 124,
       priority: 2,
       cell: (r) => <TargetName target={r.target} />,
     },
@@ -95,19 +97,17 @@ function columns(active: PerformanceActiveRun | null): Column<PerformanceRunRow>
       id: 'questions',
       header: 'Questions',
       // Room for the longest dataset tag of the sample with its version (the table still fits its box at 1440).
-      minWidth: 192,
-      wrap: true,
+      minWidth: 146,
       flex: true,
       priority: 3,
-      cell: (r) => <DatasetTag name={r.dataset.name} version={r.dataset.version} />,
+      cell: (r) => <DatasetTag truncate name={r.dataset.name} version={r.dataset.version} />,
     },
     {
       id: 'result',
       header: 'Result',
       hint: 'How far the run is, and what the test found.',
       // Below the width where the table fits its box, the column keeps the widest mark and tag on one line.
-      width: 230,
-      wrap: true,
+      width: 182,
       priority: 1,
       cell: (r) => <Result run={r} active={active} />,
     },
@@ -115,7 +115,7 @@ function columns(active: PerformanceActiveRun | null): Column<PerformanceRunRow>
       id: 'safe',
       header: 'Safe load',
       hint: 'The highest level that passed, in users.',
-      width: 88,
+      width: 94,
       align: 'center',
       mono: true,
       priority: 2,
@@ -137,17 +137,17 @@ function columns(active: PerformanceActiveRun | null): Column<PerformanceRunRow>
       // Percentiles are written lower case (§3.3); the header keeps its case through the column option (A3).
       headerCase: 'as-written',
       hint: `${P95_HINT} For a Breakpoint run it is measured at the safe load.`,
-      width: 88,
+      width: 64,
       align: 'center',
       mono: true,
       priority: 2,
-      cell: (r) => secs(r.p95_at_safe_load_ms ?? r.p95_ms),
+      cell: (r) => secs(noSuccess(r) ? null : (r.p95_at_safe_load_ms ?? r.p95_ms)),
     },
     {
       id: 'duration',
       header: 'Length',
       hint: 'How long the run took.',
-      width: 96,
+      width: 80,
       align: 'center',
       priority: 3,
       cell: (r) => <span className={styles.figures}>{span(r.duration_s)}</span>,
@@ -156,7 +156,7 @@ function columns(active: PerformanceActiveRun | null): Column<PerformanceRunRow>
       id: 'by',
       header: 'By',
       priority: 3,
-      cell: (r) => <UserName id={r.requested_by_user_id} name={r.requested_by} />,
+      cell: (r) => <Person id={r.requested_by_user_id} name={r.requested_by} />,
     },
   ];
 }
@@ -218,24 +218,21 @@ export function RunsTable({
   const narrowed = filtered || search !== '';
   // The one × Clear n counts the filters, plus one while the search has text (§3.4).
   const set = (tests.size > 0 ? 1 : 0) + (target !== ALL_TARGETS ? 1 : 0) + (search ? 1 : 0);
+  const size = useTableSize();
   const cols = useMemo(
     () =>
-      withPlaceholders(columns(active), {
+      withPlaceholders(runsColumns(columns(active), size), {
         shapes: { questions: tagShape(), result: tagShape(), by: tagShape() },
       }),
-    [active],
+    [active, size],
   );
   // While the rows are on their way the table draws placeholder rows through its own columns (§7).
   const shown: (PerformanceRunRow | Placeholder)[] =
     rows ?? (loading ? placeholderRows(loadingRowCount(expected, RUNS_PAGE_SIZE)) : []);
   return (
     // The p95 hint lives on its column header (`hint`), so the description stays one short line (C6).
-    <Section
-      title="Runs"
-      description="Every run of this project, newest first."
-      aria-label="Runs"
-      data-performance-block="runs"
-    >
+    <div aria-label="Runs" role="region" data-performance-block="runs">
+      <SectionHeader title="Runs" description="Every run of this project, newest first." wrap />
       <DataTable
         aria-label="Runs"
         columns={cols}
@@ -260,7 +257,8 @@ export function RunsTable({
         onRetry={onRetry}
         errorTitle="Couldn’t load the runs"
         responsive="cards"
-        minWidth={1160}
+        fit="declared"
+        verticalAlign="first-line-center"
       >
         <DataTable.Toolbar
           // The standard list search first (§3.4): 260px, "/" focuses it.
@@ -291,6 +289,7 @@ export function RunsTable({
               <Select
                 label="Target"
                 triggerVariant="bar"
+                renderItem={(item) => <Name text={item.label} />}
                 items={[
                   { key: ALL_TARGETS, label: 'All targets' },
                   ...targets.map((t) => ({ key: t.id, label: t.name })),
@@ -313,6 +312,6 @@ export function RunsTable({
           pagination={{ total, page, pageSize: RUNS_PAGE_SIZE, noun: 'runs', onPageChange: onPage }}
         />
       </DataTable>
-    </Section>
+    </div>
   );
 }

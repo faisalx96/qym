@@ -82,3 +82,17 @@
     min-width: 0;
   }
 }
+
+.header[data-wrap] .meta {
+  column-gap: var(--space-md);
+}
+
+.header[data-wrap] .metaItem {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+
+.header[data-wrap] .metaItem::before {
+  content: none;
+}

@@ -69,3 +69,13 @@ a.runName:focus-visible {
   flex: none;
   color: var(--tone-text);
 }
+
+.text[data-truncate] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.entity > svg:has(+ .text[data-truncate]) {
+  flex: none;
+}

@@ -20,14 +20,14 @@ import {
   KeyValueGrid,
   NumberField,
   Select,
-  StateTag,
   Stepper,
   Switch,
   TextField,
 } from '@/ui';
+import { Name } from '../shared/Name';
 import { StepBar, type NewRunInitial } from '../../NewRunPage';
 import type { StepNumber } from '../new/model';
-import { OptionGroup, OptionBox } from '../new/parts';
+import { SignInTag, OptionGroup, OptionBox } from '../new/parts';
 import { PlatformSignIn } from './SessionDialog';
 import { TargetChoiceFacts } from './PlatformMarks';
 import { TargetKindDialog } from './TargetKindDialog';
@@ -376,14 +376,15 @@ export function PlatformNewRun({
           {step === 5 ? (
             <div className={platformStyles.stack}>
               <p className={styles.text}>
-                {target.name} · Estishraf platform · {test === 'smoke' ? 'Smoke' : 'Breakpoint'}. {load}
+                <Name text={target.name} /> · Estishraf platform · {test === 'smoke' ? 'Smoke' : 'Breakpoint'}
+                . {load}
               </p>
               <div className={platformStyles.fields}>
                 <div className={platformStyles.stack}>
                   <KeyValueGrid
                     columns={1}
                     items={[
-                      { key: 'Target', value: target.name },
+                      { key: 'Target', value: <Name text={target.name} /> },
                       { key: 'Kind', value: 'Estishraf platform' },
                       { key: 'Address', value: target.base_url },
                       ...planFacts(plan).filter(
@@ -438,14 +439,14 @@ export function PlatformNewRun({
             <div className={platformStyles.stack}>
               <dl className={styles.facts}>
                 <dt>Target</dt>
-                <dd>{target.name}</dd>
+                <dd>
+                  <Name text={target.name} />
+                </dd>
                 <dt>Kind</dt>
                 <dd>Estishraf platform</dd>
                 <dt>Sign-in</dt>
                 <dd>
-                  <StateTag tone={target.sign_in_ready ? 'success' : 'warning'}>
-                    {target.sign_in_ready ? 'Saved' : 'Needed'}
-                  </StateTag>
+                  <SignInTag target={target} />
                 </dd>
                 <dt>Test</dt>
                 <dd>{test === 'smoke' ? 'Smoke' : 'Breakpoint'}</dd>

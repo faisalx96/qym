@@ -2,7 +2,9 @@
 import { isPerformanceRunActive, type PerformanceProgress, type PerformanceRunRead } from '@/api/performance';
 import { formatAgoSeconds, formatTime } from '@/lib/dates';
 import { clock, count, pct, secs, span } from '../../lib/format';
-import { limitWords } from './limitWords';
+import type { RunAnswerData } from './answers';
+import { hasTimings, heldPct } from './levels';
+import { limitWords, runThresholds } from './limitWords';
 
 /** The person a sentence names, so a page can draw them as a UserName where the name stands in `text`. */
 export interface NoticePerson {
@@ -34,9 +36,6 @@ const sentence = (text: string | null | undefined) => {
   return said ? `${/[.!?]$/.test(said) ? said : `${said}.`} ` : '';
 };
 
-/** How much of a hold ran, in whole percent, never rounded up to a full hold: 38.6 -> 38. */
-export const heldPct = (value: number) => Math.floor(value);
-
 /** Levels whose hold was cut short, said in words: "Level 30 ran 96% of its hold." */
 export function cutShortWords(read: Pick<PerformanceRunRead, 'summary'>): string {
   // A hold that began counts, also one with no answer inside it (a stop early in the hold).
@@ -58,7 +57,7 @@ export function cutShortWords(read: Pick<PerformanceRunRead, 'summary'>): string
  * What the result says, built from its fields. The suite's own sentence (`verdict_reason`) is never shown:
  * it is in the suite's words ("Breaks at 4 VUs (latency).").
  */
-export function resultWords(read: Pick<PerformanceRunRead, 'summary' | 'config'>): string {
+export function resultWords(read: Pick<PerformanceRunRead, 'summary' | 'progress' | 'config'>): string {
   const summary = read.summary;
   if (!summary) return '';
   const plan = read.config.plan;
@@ -70,9 +69,10 @@ export function resultWords(read: Pick<PerformanceRunRead, 'summary' | 'config'>
       const reason = headline.breaking_reason;
       const slow = reason ? reason !== 'errors' : Boolean(level?.latency_breach);
       const failing = reason ? reason !== 'latency' : Boolean(level?.error_breach);
-      const time = level?.p95_ms
-        ? `95% of them took up to ${secs(level.p95_ms)}, over the ${secs(plan.limit_ms, 0)} limit`
-        : '';
+      const time =
+        level?.p95_ms && hasTimings(level, read)
+          ? `95% of them took up to ${secs(level.p95_ms)}, over the ${secs(plan.limit_ms, 0)} limit`
+          : '';
       const errors = level
         ? `${pct(level.error_pct)} failed, over the ${plan.max_error_rate_pct}% limit`
         : '';
@@ -137,7 +137,7 @@ export function runNotice(read: PerformanceRunRead): RunNotice | null {
     return {
       tone: 'warning',
       lead: 'Needs a new token.',
-      text: `The refresh token was rejected at ${clock(progress?.auth.rejected_at)}. Users fail one by one as their sign-in runs out, and the level being measured will not be counted. Send a new token to keep the run going.`,
+      text: `The refresh token was rejected at ${clock(progress?.auth?.rejected_at)}. Users fail one by one as their sign-in runs out, and the level being measured will not be counted. Send a new token to keep the run going.`,
     };
   if (status === 'stopping')
     return named({
@@ -227,8 +227,8 @@ export function runNotice(read: PerformanceRunRead): RunNotice | null {
 }
 
 /** The whole-run limits the result marks broken, in the Limits table's words: "95% of answers within 4s, measured 4.4s". */
-function brokenRunLimits(read: Pick<PerformanceRunRead, 'summary'>): string[] {
-  return (read.summary?.thresholds ?? [])
+function brokenRunLimits(read: RunAnswerData): string[] {
+  return runThresholds(read)
     .filter((item) => !item.ok)
     .map(limitWords)
     .filter((words) => words.where === 'Whole run')
@@ -254,13 +254,15 @@ function nowWords(read: PerformanceRunRead, progress: PerformanceProgress): stri
     case 'baseline':
       return `Warming up with ${progress.users ?? progress.stage?.target_users ?? 'the first'} users`;
     case 'ramp':
-      return progress.stage ? `Going to ${progress.stage.target_users} users` : 'Adding users';
+      return progress.stage?.target_users != null
+        ? `Going to ${progress.stage.target_users} users`
+        : 'Adding users';
     case 'cooldown':
       return 'Winding down';
     case 'steady':
       return `${progress.users ?? read.config.plan.users ?? 1} users, steady`;
     default:
-      return progress.level === null
+      return progress.level == null
         ? 'Measuring'
         : `Level ${progress.level}${top ? ` of ${top}` : ''}: measuring`;
   }
@@ -269,7 +271,10 @@ function nowWords(read: PerformanceRunRead, progress: PerformanceProgress): stri
 function comingUp(read: PerformanceRunRead, progress: PerformanceProgress): string {
   const stage = progress.stage;
   if (progress.phase === 'stopping' || progress.phase === 'finishing' || !stage) return 'the result';
-  const left = span(Math.max(0, stage.end_s - progress.elapsed_s));
+  const left =
+    stage.end_s == null || progress.elapsed_s == null
+      ? '–'
+      : span(Math.max(0, stage.end_s - progress.elapsed_s));
   if (progress.phase === 'preflight') return 'the first users';
   if (progress.phase === 'baseline' || progress.phase === 'ramp') return `measuring starts in ${left}`;
   if (progress.phase === 'steady' || progress.phase === 'cooldown') return `the result in ${left}`;
@@ -297,8 +302,13 @@ export function statusLine(read: PerformanceRunRead, sinceReport: number | null)
     ['Now', nowWords(read, progress)],
     ['Coming up', comingUp(read, progress)],
     ['Elapsed', span(progress.elapsed_s)],
-    ['Time left', `up to ${span(Math.max(0, progress.planned_s - progress.elapsed_s))}`],
-    ...(progress.answers && progress.answers.in_flight !== null
+    [
+      'Time left',
+      progress.planned_s == null || progress.elapsed_s == null
+        ? '–'
+        : `up to ${span(Math.max(0, progress.planned_s - progress.elapsed_s))}`,
+    ],
+    ...(progress.answers?.in_flight != null
       ? ([
           [
             'In flight',

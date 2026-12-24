@@ -101,8 +101,8 @@ export interface DataTableProps<R> {
   density?: Density;
   /** Align the first text baselines at the top of multi-line rows; default rows stay vertically centred. */
   cellAlign?: 'middle' | 'first-line';
-  /** Top-align multiline rows with normal cell padding; other tables stay middle-aligned. */
-  verticalAlign?: 'middle' | 'top';
+  /** 'first-line-center' centres the first line in a density row and lets extra lines grow downwards. */
+  verticalAlign?: 'middle' | 'top' | 'first-line-center';
   /** The page fixes the density; hides the density menu. */
   densityLocked?: boolean;
   /** Stripes every second row; on by default ('auto' and true are the same); only false turns them off (D-01). */

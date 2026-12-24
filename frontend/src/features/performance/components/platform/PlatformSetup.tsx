@@ -1,4 +1,6 @@
 import { isPerformanceRunActive } from '@/api/performance';
+import { Name } from '../shared/Name';
+import { failureLabel } from '../run/answers';
 import { useState } from 'react';
 import {
   usePlatformDiscovery,
@@ -79,33 +81,35 @@ export function PlatformSetupTab({
   const columns: Column<PlatformDiscoveryRow>[] = [
     {
       id: 'dashboard',
+      priority: 1,
       header: 'Dashboard',
-      cell: (r) => (
-        <div className={styles.title}>
-          <span dir="auto">{r.title || String(r.id)}</span>
-        </div>
-      ),
+      flex: true,
+      minWidth: 150,
+      cell: (r) => <Name text={r.title || String(r.id)} />,
     },
     {
       id: 'usable',
+      priority: 2,
+      width: 135,
       header: 'Charts usable',
       type: 'number',
       cell: (r) => `${r.charts_usable} of ${r.charts_found}`,
     },
     {
       id: 'missing',
+      priority: 2,
       header: 'Charts not loaded',
-      wrap: true,
+      flex: true,
+      minWidth: 200,
       cell: (r) =>
         !r.detail_loaded ? (
-          'Dashboard details could not be loaded'
+          <span className={styles.failures}>Dashboard details could not be loaded</span>
         ) : r.charts_unusable.length ? (
-          <div className={styles.stack}>
+          <div className={styles.failures}>
             {r.charts_unusable.map((chart, i) => (
               <div key={i}>
                 Chart <span className={styles.number}>{JSON.stringify(chart.id)}</span>:{' '}
-                {REASON_WORDS[chart.reason_class] ?? 'Could not be loaded'}
-                {chart.http_status ? ` (${chart.http_status})` : ''}
+                {failureLabel(chart.http_status, REASON_WORDS[chart.reason_class])}
               </div>
             ))}
           </div>
@@ -178,7 +182,9 @@ export function PlatformSetupTab({
           rows={discovery.data?.rows ?? []}
           columns={columns}
           rowKey={(r) => JSON.stringify(r.id)}
-          responsive="scroll"
+          responsive="cards"
+          verticalAlign="first-line-center"
+          fit="declared"
           loading={discovery.isPending}
           error={discovery.error}
           errorTitle="Couldn’t load discovery"
@@ -198,7 +204,7 @@ export function PlatformSetupTab({
       <Card header={<CardTitle title="Target settings as started" />}>
         <KeyValueGrid
           items={[
-            { key: 'Target', value: read.config.target.name },
+            { key: 'Target', value: <Name text={read.config.target.name} /> },
             { key: 'Kind', value: 'Estishraf platform' },
             { key: 'Address', value: read.config.target.base_url },
             { key: 'Production', value: read.config.target.is_production ? 'Yes' : 'No' },

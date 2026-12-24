@@ -33,9 +33,11 @@ import {
   type Column,
   type RowAction,
 } from '@/ui';
+import { levelsColumns, runsColumns, targetColumns, useTableSize } from './components/shared/columns';
 import homeStyles from './components/home/home.module.css';
 import newStyles from './components/new/newRun.module.css';
 import runStyles from './components/run/run.module.css';
+import { StatusFrame } from './components/runner/RunnerFacts';
 import runnerStyles from './components/runner/runner.module.css';
 import sharedStyles from './components/shared/shared.module.css';
 import targetsStyles from './components/targets/targets.module.css';
@@ -93,24 +95,6 @@ function PlotCardFrame({
         {children}
       </div>
     </Card>
-  );
-}
-
-/** shared/marks.tsx Legend. */
-function LegendFrame({ items }: { items: { label: string; tone: string; line?: boolean }[] }) {
-  return (
-    <div className={sharedStyles.legend}>
-      {items.map((item) => (
-        <span key={item.label} className={sharedStyles.legendItem}>
-          <span
-            className={sharedStyles.swatch}
-            data-tone={item.tone}
-            data-shape={item.line ? 'line' : undefined}
-          />
-          {item.label}
-        </span>
-      ))}
-    </div>
   );
 }
 
@@ -179,14 +163,7 @@ function CapacityFrame() {
       <PlotCardFrame
         title="Capacity over time"
         caption={<>{line()} · users · one point per Breakpoint run that gave a result, in date order</>}
-        legend={
-          <LegendFrame
-            items={[
-              { label: 'Safe load', tone: 'success' },
-              { label: 'Breaks at', tone: 'danger', line: true },
-            ]}
-          />
-        }
+        legend={line()}
       >
         <Bone block w="100%" h={190} />
       </PlotCardFrame>
@@ -196,17 +173,17 @@ function CapacityFrame() {
 
 /** home/RunsTable.tsx columns. */
 const RUN_COLUMNS = boneColumns([
-  { id: 'number', header: 'Run', width: 64, mono: true, primary: true, cardTitle: true, priority: 1 },
-  { id: 'started', header: 'Started', width: 124, priority: 1 },
-  { id: 'test', header: 'Test', width: 92, priority: 2 },
-  { id: 'target', header: 'Target', minWidth: 112, priority: 2 },
-  { id: 'questions', header: 'Questions', minWidth: 192, wrap: true, flex: true, priority: 3, shape: tag() },
+  { id: 'number', header: 'Run', width: 52, mono: true, primary: true, cardTitle: true, priority: 1 },
+  { id: 'started', header: 'Started', width: 112, priority: 1 },
+  { id: 'test', header: 'Test', width: 80, priority: 2 },
+  { id: 'target', header: 'Target', width: 124, priority: 2 },
+  { id: 'questions', header: 'Questions', minWidth: 146, flex: true, priority: 3, shape: tag() },
   {
     id: 'result',
     header: 'Result',
     hint: 'How far the run is, and what the test found.',
-    width: 230,
-    wrap: true,
+    width: 182,
+
     priority: 1,
     shape: tag(),
   },
@@ -214,7 +191,7 @@ const RUN_COLUMNS = boneColumns([
     id: 'safe',
     header: 'Safe load',
     hint: 'The highest level that passed, in users.',
-    width: 88,
+    width: 94,
     align: 'center',
     mono: true,
     priority: 2,
@@ -233,7 +210,7 @@ const RUN_COLUMNS = boneColumns([
     header: 'p95',
     headerCase: 'as-written',
     hint: `${P95_HINT} For a Breakpoint run it is measured at the safe load.`,
-    width: 88,
+    width: 64,
     align: 'center',
     mono: true,
     priority: 2,
@@ -242,7 +219,7 @@ const RUN_COLUMNS = boneColumns([
     id: 'duration',
     header: 'Length',
     hint: 'How long the run took.',
-    width: 96,
+    width: 80,
     align: 'center',
     priority: 3,
   },
@@ -250,22 +227,20 @@ const RUN_COLUMNS = boneColumns([
 ]);
 
 function RunsTableFrame() {
+  const size = useTableSize();
   return (
-    <Section
-      title="Runs"
-      description="Every run of this project, newest first."
-      aria-label="Runs"
-      data-performance-block="runs"
-    >
+    <div data-performance-block="runs">
+      <SectionHeader title="Runs" description="Every run of this project, newest first." wrap />
       <div {...INERT} style={{ display: 'contents' }}>
         <DataTable
           aria-label="Runs"
-          columns={RUN_COLUMNS}
+          columns={runsColumns(RUN_COLUMNS, size)}
           rows={ROWS}
           rowKey={String}
           rowProps={placeholderProps}
           responsive="cards"
-          minWidth={1160}
+          fit="declared"
+          verticalAlign="first-line-center"
         >
           <DataTable.Toolbar
             search={
@@ -310,7 +285,7 @@ function RunsTableFrame() {
           />
         </DataTable>
       </div>
-    </Section>
+    </div>
   );
 }
 
@@ -318,6 +293,7 @@ function HomeSkeleton({ slug }: { slug: string }) {
   return (
     <div className={`${fullWidth} ${homeStyles.page}`} data-performance-block="content">
       <PageHeader
+        wrap
         title="Performance"
         description={HOME_DESCRIPTION}
         actions={
@@ -499,6 +475,7 @@ function StepBarFrame() {
           </BarButton>
           <BarButton
             part="bar-continue"
+            variant="primary"
             data-action="continue"
             className={barStyles.primary}
             isDisabled
@@ -520,6 +497,7 @@ function NewRunSkeleton() {
     <div className={fullWidth}>
       <div className={newStyles.page} data-performance-block="content" data-performance-page="new-run">
         <PageHeader
+          wrap
           title="New run"
           description="Set up a load test, look at the plan, then start it. Nothing runs until you confirm."
         />
@@ -559,7 +537,6 @@ const RUN_CELLS = ['a', 'b', 'c', 'd', 'e', 'f'].map((key) => ({
   key,
   label: tag('5em'),
   value: tag('3em'),
-  sub: tag('7em'),
 }));
 
 /** run/ProgressTab.tsx levelFrameColumns. */
@@ -635,6 +612,7 @@ const LEVEL_COLUMNS = (() => {
 const LEVEL_ROWS = [1, 2, 3, 4, 5, 6];
 
 function RunSkeleton() {
+  const size = useTableSize();
   return (
     <div
       className={`${fullWidth} ${runStyles.page}`}
@@ -642,6 +620,7 @@ function RunSkeleton() {
       data-performance-frame=""
     >
       <PageHeader
+        wrap
         title="Run"
         meta={[tag('9em'), tag('5em'), tag('14em'), tag('16em'), tag('9em')]}
         actions={control('8em')}
@@ -651,7 +630,13 @@ function RunSkeleton() {
           <Bone w="min(40em, 100%)" h="1em" style={{ verticalAlign: 'middle' }} />
         </InlineNotice>
         <div data-performance-block="numbers">
-          <StatStrip variant="compact-header" aria-label="The run in numbers" items={RUN_CELLS} />
+          <StatStrip
+            variant="compact-header"
+            stacked
+            pairs
+            aria-label="The run in numbers"
+            items={RUN_CELLS}
+          />
         </div>
         <div {...INERT}>
           <Tabs fitNarrow label="Run sections" selected="progress" onSelect={noop} items={RUN_TABS}>
@@ -675,13 +660,13 @@ function RunSkeleton() {
                     aria-label="Levels"
                     variant="embedded"
                     stripe="report"
-                    columns={LEVEL_COLUMNS}
+                    columns={levelsColumns(LEVEL_COLUMNS, size)}
                     rows={LEVEL_ROWS}
                     rowKey={String}
-                    responsive="scroll"
+                    responsive="cards"
+                    verticalAlign="first-line-center"
                     fit="declared"
                     stickyHeader={false}
-                    minWidth={1122}
                   />
                 </Card>
               </div>
@@ -697,56 +682,6 @@ function RunSkeleton() {
 
 const RUNNER_DESCRIPTION =
   'The program that sends the load. It asks this project for a run, runs it and reports back.';
-const STATE_LABELS = ['Runner', 'Doing', 'Last report', 'Problems in the last hour'];
-const FACT_LABELS = [
-  'Name',
-  'Runs in',
-  'Host',
-  'Runner version',
-  'Test suite version',
-  'Connected since',
-  'Counts as connected',
-  'A run is ended',
-  'A queued run waits',
-  'A late result is taken',
-];
-
-/** runner/StatusCard.tsx StatusFrame. */
-function StatusFrame() {
-  return (
-    <Card
-      as="section"
-      aria-label="Status"
-      header={<CardTitle title="Status" />}
-      data-performance-block="runner-status"
-    >
-      <div className={runnerStyles.stack}>
-        <StatStrip
-          variant="compact"
-          pairs
-          aria-label="Runner status"
-          items={STATE_LABELS.map((label) => ({
-            key: label,
-            label,
-            value: label === 'Runner' ? tag() : <Bone w="4em" h="1lh" style={{ verticalAlign: 'middle' }} />,
-          }))}
-        />
-        <div className={runnerStyles.rule}>
-          <KeyValueGrid
-            columns={4}
-            aria-label="About the runner"
-            items={FACT_LABELS.map((label) => ({
-              key: label,
-              label,
-              value: <Bone w="4em" h="1em" style={{ verticalAlign: 'middle' }} />,
-            }))}
-          />
-        </div>
-      </div>
-    </Card>
-  );
-}
-
 /** runner/KeyCard.tsx KeyFrame. */
 function KeyFrame() {
   return (
@@ -755,10 +690,9 @@ function KeyFrame() {
         title="Runner key"
         description="The API key the runner signs in with. Only this key receives the sign-in tokens of the targets. Only a manager can change it."
         data-performance-block="runner-key"
-        save={{ dirty: false, onSave: noop, isDisabled: true, disabledReason: 'The page is loading' }}
       >
         <div className={runnerStyles.stack}>
-          <div className={runnerStyles.row}>
+          <div className={runnerStyles.keyRow}>
             <Select
               label="API key"
               width={320}
@@ -792,21 +726,14 @@ function ConnectFrame() {
       }
     >
       <KeyValueGrid
-        columns={2}
+        columns={1}
         aria-label="Settings for the runner"
         items={[
           { key: 'project', label: 'Project id', value: control('36ch') },
           {
             key: 'path',
             label: 'Address path',
-            value: (
-              <span className={runnerStyles.column}>
-                <span className={runnerStyles.pathBone}>
-                  <Bone block w="100%" h="100%" />
-                </span>
-                <Bone block w="var(--control-height)" h="var(--control-height)" />
-              </span>
-            ),
+            value: control('100%'),
           },
         ]}
       />
@@ -821,7 +748,7 @@ const EVENT_COLUMNS = boneColumns([
   {
     id: 'message',
     header: 'What happened',
-    minWidth: 280,
+    minWidth: 132,
     flex: true,
     wrap: true,
     primary: true,
@@ -833,12 +760,9 @@ const EVENT_COLUMNS = boneColumns([
 
 function EventsFrame() {
   return (
-    <section
-      className={runnerStyles.stack}
-      aria-label="Problems and notes"
-      data-performance-block="runner-events"
-    >
+    <section aria-label="Problems and notes" data-performance-block="runner-events">
       <SectionHeader
+        wrap
         title="Problems and notes"
         description="What the runner and this project noted about runs, newest first."
       />
@@ -850,7 +774,8 @@ function EventsFrame() {
           rowKey={String}
           rowProps={placeholderProps}
           responsive="cards"
-          minWidth={760}
+          verticalAlign="first-line-center"
+          fit="declared"
         >
           <DataTable.Toolbar
             search={
@@ -893,7 +818,7 @@ function EventsFrame() {
 function RunnerSkeleton() {
   return (
     <div className={`${fullWidth} ${runnerStyles.page}`} data-performance-block="content">
-      <PageHeader title="Runner" description={RUNNER_DESCRIPTION} />
+      <PageHeader wrap title="Runner" description={RUNNER_DESCRIPTION} />
       <SkeletonFrame className={runnerStyles.body} label="Loading the runner">
         <StatusFrame />
         <KeyFrame />
@@ -910,34 +835,40 @@ const TARGETS_DESCRIPTION =
   'The systems a run can test. A project manager adds, changes, archives and restores them.';
 
 /** targets/TargetsTable.tsx columns. */
-const TARGET_COLUMNS = boneColumns([
-  { id: 'name', header: 'Target', width: 180, maxWidth: 180, wrap: true, primary: true, cardTitle: true },
-  { id: 'address', header: 'Address', minWidth: 200, flex: true, wrap: true },
-  {
-    id: 'limits',
-    header: 'Limits',
-    hint: 'The most a run may ask of this target. The platform has its own limits on top.',
-    width: 130,
-    maxWidth: 130,
-    wrap: true,
-  },
-  {
-    id: 'sign-in',
-    header: 'Sign-in',
-    width: 230,
-    maxWidth: 230,
-    wrap: true,
-    // The sign-in tag, then the saved-token line: it runs to two lines, the second with the person's disc.
-    shape: (
-      <span className={targetsStyles.lines}>
-        {tag()}
-        <Bone block w="100%" h="calc(1lh + var(--badge-height))" />
-      </span>
-    ),
-  },
-  { id: 'last-run', header: 'Last run', width: 120, maxWidth: 120, wrap: true, shape: tag() },
-  { id: 'changed', header: 'Added and changed', width: 180, maxWidth: 180, wrap: true },
-]);
+const TARGET_COLUMNS = (compact: boolean) =>
+  boneColumns([
+    {
+      id: 'name',
+      header: 'Target',
+      minWidth: 136,
+      flex: true,
+      primary: true,
+      cardTitle: true,
+      priority: 1,
+      shape: (
+        <span className={targetsStyles.lines}>
+          {line()}
+          {line()}
+          {line()}
+        </span>
+      ),
+    },
+    { id: 'status', header: 'Status', width: 94, priority: 1, shape: tag() },
+    {
+      id: 'sign-in',
+      header: 'Sign-in',
+      width: compact ? 200 : 230,
+      priority: 2,
+      shape: (
+        <span className={targetsStyles.lines}>
+          {tag()}
+          {tag()}
+        </span>
+      ),
+    },
+    { id: 'limits', header: 'Limits', width: 116, priority: 2 },
+    { id: 'last-run', header: 'Last run', width: 118, priority: 2, shape: tag() },
+  ]);
 
 const TARGET_ACTIONS: RowAction<number>[] = ['edit', 'archive'].map((id) => ({
   id,
@@ -951,9 +882,11 @@ const TARGET_ACTIONS: RowAction<number>[] = ['edit', 'archive'].map((id) => ({
 }));
 
 function TargetsSkeleton() {
+  const size = useTableSize();
   return (
     <div className={`${fullWidth} ${targetsStyles.page}`} data-performance-block="content">
       <PageHeader
+        wrap
         title="Targets"
         description={TARGETS_DESCRIPTION}
         actions={
@@ -974,13 +907,14 @@ function TargetsSkeleton() {
         <div {...INERT} style={{ display: 'contents' }}>
           <DataTable
             aria-label="Targets"
-            columns={TARGET_COLUMNS}
+            columns={targetColumns(TARGET_COLUMNS(size === 'small'), size)}
             rows={ROWS}
             rowKey={String}
             rowActions={() => TARGET_ACTIONS}
             rowProps={placeholderProps}
             responsive="cards"
-            minWidth={1160}
+            fit="declared"
+            verticalAlign="first-line-center"
           />
         </div>
         <p className={targetsStyles.note}>

@@ -13,6 +13,7 @@ import {
   performanceRunStopping,
   performanceRunTokenNeeded,
 } from '@/features/dev/performanceFixtures';
+import { noSuccessfulAnswers } from '../components/run/answers';
 import { block, refusal, setup } from './runHarness';
 
 // The run page in each of its states, from the sample run of the design (run 24, breaks at 50 users).
@@ -70,6 +71,35 @@ it('shows a running run: state, where it is, six numbers, and Progress as the op
   expect(screen.getByRole('button', { name: 'Stop run' })).toBeEnabled();
   expect(screen.queryByRole('button', { name: 'Send a new token' })).toBeNull();
   expect(screen.queryByRole('link', { name: 'Download report' })).toBeNull();
+});
+
+it('renders a live report without answers or dropped counts as unknown', async () => {
+  const read = {
+    ...performanceRunRunning,
+    progress: {
+      ...performanceRunRunning.progress!,
+      answers: undefined,
+      dropped: undefined,
+      errors_by_kind: null,
+      levels: null,
+    },
+  };
+  expect(noSuccessfulAnswers(read)).toBe(false);
+  setup(read);
+  expect(await screen.findByRole('heading', { name: 'Run 24' })).toBeInTheDocument();
+  expect(screen.getByRole('tab', { name: 'Progress' })).toHaveAttribute('aria-selected', 'true');
+  inOrder(cells(), ['Users now', '30', 'Answers', 'p95 whole run', '87.5s', 'Errors']);
+  expect(within(block('numbers')!).getAllByText('–')).toHaveLength(4);
+  expect(notice()).toBeNull();
+});
+
+it('hides the whole-run p95 when every live answer failed and the OK count is missing', async () => {
+  setup({
+    ...performanceRunRunning,
+    progress: { ...performanceRunRunning.progress!, answers: { finished: 5, errors: 5 }, p95_ms: 87_500 },
+  });
+  await screen.findByRole('heading', { name: 'Run 24' });
+  inOrder(cells(), ['p95 whole run', '–', 'Errors']);
 });
 
 it('shows the level being measured with its share of the hold, and when the next levels start', async () => {

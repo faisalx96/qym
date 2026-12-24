@@ -665,9 +665,9 @@ export interface PerformanceProgressLevel {
   level: number;
   state: 'running' | 'done';
   hold_elapsed_pct: number;
-  answers: number;
-  errors: number;
-  error_pct: number;
+  answers?: number | null;
+  errors?: number | null;
+  error_pct?: number | null;
   auth_errors: number;
   interrupted: number;
   p50_ms: number | null;
@@ -691,33 +691,33 @@ export interface PerformanceProgress {
   step?: 'dataset' | 'sign_in' | 'plan_check' | 'starting_k6' | null;
   elapsed_s: number;
   planned_s: number;
-  stage: (PerformancePlanStage & { index: number; of: number }) | null;
+  stage?: (PerformancePlanStage & { index: number; of: number }) | null;
   /** The level being held; null outside a hold. */
   level: number | null;
   users: number | null;
   users_max: number | null;
-  answers: {
+  answers?: {
     /** Null when the suite does not write a line for a sent question. */
-    sent: number | null;
-    finished: number;
-    ok: number;
-    errors: number;
-    interrupted: number;
-    in_flight: number | null;
+    sent?: number | null;
+    finished?: number | null;
+    ok?: number | null;
+    errors?: number | null;
+    interrupted?: number | null;
+    in_flight?: number | null;
     /** Age of the oldest answer in flight. */
-    oldest_in_flight_s: number | null;
-    follow_ups: number;
-    warmup: number;
-  };
-  errors_by_kind: Record<PerformanceErrorKind, number>;
+    oldest_in_flight_s?: number | null;
+    follow_ups?: number | null;
+    warmup?: number | null;
+  } | null;
+  errors_by_kind?: Partial<Record<PerformanceErrorKind, number>> | null;
   /** Over all finished answers so far, all levels mixed. */
   p95_ms: number | null;
   ttfb_p95_ms: number | null;
   quality_mean: number | null;
   no_data_pct: number | null;
   /** One entry per level whose hold has begun; empty for Smoke and Soak. */
-  levels: PerformanceProgressLevel[];
-  auth: {
+  levels?: PerformanceProgressLevel[] | null;
+  auth?: {
     state: 'ok' | 'rejected' | 'recovered';
     /** The version of each token the runner holds. */
     token_versions: Partial<Record<PerformanceTokenName, number>>;
@@ -727,9 +727,9 @@ export interface PerformanceProgress {
     users_recovered: number;
     rejected_at: string | null;
     recovered_at: string | null;
-  };
+  } | null;
   waiting_for_token: PerformanceTokenName | null;
-  dropped: { questions: number; log_lines: number };
+  dropped?: { questions?: number | null; log_lines?: number | null } | null;
 }
 
 /** One level of the result (protocol 4.7). */

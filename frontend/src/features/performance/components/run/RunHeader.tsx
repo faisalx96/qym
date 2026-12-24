@@ -1,14 +1,13 @@
+import { Name, Person } from '../shared/Name';
 import { PerformanceDownload } from '../PerformanceDownload';
 /** Performance run page: the header (state, test, target, who and when, dataset) and its actions. */
 import { isPerformanceRunActive, performanceDownloadUrl, type PerformanceRunRead } from '@/api/performance';
 import { performancePath } from '@/app/routes';
 import { formatTableDate, formatTime } from '@/lib/dates';
-import { Button, DatasetTag, Icon, LinkButton, PageHeader, UserName } from '@/ui';
+import { Button, DatasetTag, Icon, LinkButton, PageHeader } from '@/ui';
 import { TEST_NAME } from '../../lib/format';
 import { RunStatus, TargetEnvironment, Verdict } from '../shared';
 import styles from './run.module.css';
-
-const host = (baseUrl: string) => baseUrl.replace(/^https?:\/\//, '');
 
 export function RunHeader({
   slug,
@@ -29,17 +28,20 @@ export function RunHeader({
     read.effective_status === 'stopped' || read.summary?.ended_by === 'stop' ? run.stop_requested_by : null;
   return (
     <PageHeader
+      wrap
       title={`Run ${run.number}`}
       meta={[
         <span key="state" className={styles.inline}>
           <RunStatus status={read.effective_status} />
           <Verdict run={run} />
         </span>,
-        TEST_NAME[config.test_type],
+        <span key="test" className={styles.inline}>
+          {TEST_NAME[config.test_type]}
+        </span>,
         <span key="target" className={styles.inline}>
-          {config.target.name}
+          <Name text={config.target.name} />
           <TargetEnvironment production={config.target.is_production} />
-          <span className={styles.host}>{host(config.target.base_url)}</span>
+          <span className={styles.host}>{config.target.base_url}</span>
         </span>,
         <span key="by" className={styles.inline}>
           <span className={styles.figures}>
@@ -49,7 +51,7 @@ export function RunHeader({
             by
           </span>
           <span className={styles.joined}>
-            <UserName id={run.requested_by_user_id} name={run.requested_by} />
+            <Person id={run.requested_by_user_id} name={run.requested_by} />
             {run.finished_at ? (
               <span className={styles.figures}>
                 , ended {formatTime(run.finished_at)}
@@ -57,11 +59,13 @@ export function RunHeader({
               </span>
             ) : null}
             {run.finished_at && stoppedBy ? (
-              <UserName id={run.stop_requested_by_user_id} name={stoppedBy} />
+              <Person id={run.stop_requested_by_user_id} name={stoppedBy} />
             ) : null}
           </span>
         </span>,
-        <DatasetTag key="dataset" name={config.dataset.name} version={config.dataset.version} />,
+        <span key="dataset" className={styles.inline}>
+          <DatasetTag truncate name={config.dataset.name} version={config.dataset.version} />
+        </span>,
       ]}
       actions={
         done ? (

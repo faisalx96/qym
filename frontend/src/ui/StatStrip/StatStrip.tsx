@@ -46,6 +46,8 @@ export interface StatStripProps {
   live?: boolean;
   /** Keep each label/value on one line; put supporting text below. */
   inlineLabels?: boolean;
+  /** Stack labels above values in a compact header with longer facts. */
+  stacked?: boolean;
   /**
    * The strip answers to its own width (a container query), not the viewport: one row of cells, and under 600px of
    * width two cells to a row, so four cells read 2 x 2, never 3 + 1 (an odd last cell fills its row). For a `band` or
@@ -169,6 +171,7 @@ export function StatStrip({
   variant = 'band',
   live = false,
   pairs = false,
+  stacked = false,
   inlineLabels = false,
   ...rest
 }: StatStripProps) {
@@ -205,6 +208,7 @@ export function StatStrip({
     <div
       className={styles.strip}
       data-variant={variant}
+      data-stacked={stacked ? '' : undefined}
       data-inline-labels={inlineLabels ? '' : undefined}
       data-pairs={pairs ? '' : undefined}
       role="group"

@@ -19,9 +19,9 @@ import {
   StaleBanner,
   Tabs,
   TabPanel,
-  UserName,
   type StatStripItem,
 } from '@/ui';
+import { Name, Person } from '../shared/Name';
 import { Quantity, RunStatus, TargetEnvironment } from '../shared';
 import { LogTab } from '../run/LogTab';
 import { useSecondsSince } from '../run/hooks';
@@ -70,7 +70,7 @@ export function PlatformRun({
   const coverage = summary?.coverage ?? progress?.coverage ?? run.coverage;
   const waiting =
     active && (read.token_needed === 'session_cookie' || progress?.waiting_for_token === 'session_cookie');
-  const deadline = progress?.auth.wait_deadline_at;
+  const deadline = progress?.auth?.wait_deadline_at;
   const secondsLeft = deadline
     ? Math.max(0, (Date.parse(deadline) - Date.parse(read.server_time)) / 1000 - age)
     : null;
@@ -175,24 +175,19 @@ export function PlatformRun({
       data-performance-state={read.effective_status}
     >
       <PageHeader
+        wrap
         title={`Run ${run.number}`}
         meta={[
           <div key="facts" className={platformStyles.metadata} data-platform-meta="">
-            <span>
-              <RunStatus status={read.effective_status} />
-            </span>
+            <RunStatus status={read.effective_status} />
             <span>{TEST_NAME[run.test_type]}</span>
             <span>Estishraf platform</span>
-            <span>{run.target.name}</span>
-            {run.target.is_production ? (
-              <span>
-                <TargetEnvironment production />
-              </span>
-            ) : null}
+            <Name text={run.target.name} />
+            <TargetEnvironment production={run.target.is_production} />
             <span>{run.target.base_url}</span>
             <span>
               Started {formatTableDate(run.started_at ?? run.requested_at)} by{' '}
-              <UserName id={run.requested_by_user_id} name={run.requested_by} />
+              <Person id={run.requested_by_user_id} name={run.requested_by} />
               {run.finished_at ? `, ended ${formatTableDate(run.finished_at)}` : ''}
             </span>
           </div>,
@@ -297,7 +292,7 @@ export function PlatformRun({
         ) : null}
         {coverage === 'incomplete' && counts && (read.discovery || progress?.discovery_ready || summary) ? (
           <InlineNotice tone="warning" lead="Coverage incomplete.">
-            {platformCount(counts.charts_unusable, 'chart')} could not be loaded. {counts.charts_usable} of{' '}
+            {platformCount(counts.charts_unusable, 'chart')} could not be loaded. {counts.charts_usable ?? '–'} of{' '}
             {platformCount(counts.charts_found, 'chart')} {counts.charts_usable === 1 ? 'is' : 'are'} usable
             across {platformCount(counts.dashboards_selected, 'dashboard')}.{' '}
             {counts.dashboards_unexercised
@@ -313,14 +308,15 @@ export function PlatformRun({
         {read.report_expired ? (
           <InlineNotice tone="neutral">The report has expired. The summary is still available.</InlineNotice>
         ) : null}
-        {summary?.measurements.source_complete === false || progress?.measurement.complete === false ? (
+        {summary?.measurements.source_complete === false || progress?.measurement?.complete === false ? (
           <InlineNotice tone="warning">
             Some measurement records are missing. Unavailable timings are shown as –.
           </InlineNotice>
         ) : null}
         <StatStrip
-          inlineLabels
           variant="compact-header"
+          stacked
+          pairs
           aria-label="The run in numbers"
           live={active}
           items={items}

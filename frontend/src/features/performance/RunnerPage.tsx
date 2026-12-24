@@ -31,7 +31,8 @@ import {
 import { EVENTS_PAGE_SIZE, EventsTable } from './components/runner/EventsTable';
 import { SwitchedOff } from './components/home/SwitchedOff';
 import { KeyCard, KeyFrame } from './components/runner/KeyCard';
-import { StatusCard, StatusFrame } from './components/runner/StatusCard';
+import { StatusFrame } from './components/runner/RunnerFacts';
+import { StatusCard } from './components/runner/StatusCard';
 import { cachedRunnerState } from './lib/cached';
 import { span } from './lib/format';
 import styles from './components/runner/runner.module.css';
@@ -56,15 +57,17 @@ function ConnectCard({ read }: { read?: PerformanceRunnerRead }) {
       }
     >
       <KeyValueGrid
-        columns={2}
+        columns={1}
         aria-label="Settings for the runner"
         items={[
           {
             key: 'project',
             label: 'Project id',
             value: read ? (
-              <span className={styles.row}>
-                <span className={styles.number}>{read.connect.project_id}</span>
+              <span className={styles.copyLine}>
+                <span className={styles.copyValue} title={read.connect.project_id}>
+                  {read.connect.project_id}
+                </span>
                 <CopyButton text={read.connect.project_id} label="Copy the project id" />
               </span>
             ) : (
@@ -81,23 +84,19 @@ function ConnectCard({ read }: { read?: PerformanceRunnerRead }) {
             key: 'path',
             label: 'Address path',
             value: read ? (
-              <span className={styles.row}>
-                <span className={styles.host}>{read.connect.runner_path}</span>
+              <span className={styles.copyLine}>
+                <span className={styles.copyValue} title={read.connect.runner_path}>
+                  {read.connect.runner_path}
+                </span>
                 <CopyButton text={read.connect.runner_path} label="Copy the address path" />
               </span>
             ) : (
-              // The address path runs to two lines (three in a phone column), its copy button under it.
-              <span className={styles.column}>
-                <span className={styles.pathBone}>
-                  <Skeleton kind="chart" height="100%" width="100%" label="Loading: Address path" />
-                </span>
-                <Skeleton
-                  kind="chart"
-                  height="var(--control-height)"
-                  width="var(--control-height)"
-                  label="Loading"
-                />
-              </span>
+              <Skeleton
+                kind="value"
+                height="var(--control-height)"
+                width="100%"
+                label="Loading: Address path"
+              />
             ),
           },
         ]}
@@ -147,7 +146,7 @@ export function RunnerPage({ slug }: { slug: string }) {
   if (query.isError && isPerformanceSwitchedOff(query.error))
     return (
       <div className={`${fullWidth} ${styles.page}`} data-performance-block="content">
-        <PageHeader title="Runner" description={DESCRIPTION} />
+        <PageHeader wrap title="Runner" description={DESCRIPTION} />
         <div className={styles.body}>
           <SwitchedOff />
         </div>
@@ -156,7 +155,7 @@ export function RunnerPage({ slug }: { slug: string }) {
   if (!read)
     return (
       <div className={`${fullWidth} ${styles.page}`} data-performance-block="content">
-        <PageHeader title="Runner" description={DESCRIPTION} />
+        <PageHeader wrap title="Runner" description={DESCRIPTION} />
         <div className={styles.body}>
           {query.isError ? (
             // The first read failed: nothing was shown yet, so the page is the error (§3.7).
@@ -170,7 +169,7 @@ export function RunnerPage({ slug }: { slug: string }) {
             <div className={styles.frame} data-performance-loading="runner">
               {offline ? (
                 // A cached read says the runner is silent: the loaded page opens with this notice, so keep its line.
-                <InlineNotice tone="danger" lead="Not reporting.">
+                <InlineNotice tone="danger" lead="Not connected.">
                   <Bone w="min(60ch, 70%)" />
                 </InlineNotice>
               ) : null}
@@ -201,7 +200,7 @@ export function RunnerPage({ slug }: { slug: string }) {
   const stale = query.isError || (events.isError && events.data !== undefined);
   return (
     <div className={`${fullWidth} ${styles.page}`} data-performance-block="content">
-      <PageHeader title="Runner" description={DESCRIPTION} />
+      <PageHeader wrap title="Runner" description={DESCRIPTION} />
       <div className={styles.body}>
         {/* A refresh that fails after the page was shown keeps the last read, dimmed, under the banner (§3.7). */}
         {stale ? (
@@ -216,7 +215,7 @@ export function RunnerPage({ slug }: { slug: string }) {
         ) : null}
         {runner && !runner.fresh ? (
           // From the moment the runner no longer counts as connected; the stronger words once a run would be ended.
-          <InlineNotice tone="danger" lead="Not reporting." data-testid="performance-runner-notice">
+          <InlineNotice tone="danger" lead="Not connected." data-testid="performance-runner-notice">
             The runner has not reported
             {runner.seconds_since_heartbeat === null
               ? ''

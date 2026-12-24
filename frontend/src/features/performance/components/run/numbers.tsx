@@ -8,7 +8,10 @@ import { Fragment } from 'react';
 import type { PerformanceRunRead } from '@/api/performance';
 import type { StatStripItem } from '@/ui';
 import { P95_HINT, count, pct, secs, span } from '../../lib/format';
+import { noSuccessfulAnswers } from './answers';
+import { hasTimings } from './levels';
 import { Quantity } from '../shared';
+import styles from './run.module.css';
 
 /** A time value with its unit glyph on the number, smaller and muted (§3.3 stat value, C2): "48.0s". */
 const time = (ms: number | null | undefined, digits = 1) =>
@@ -36,7 +39,7 @@ export function liveStrip(read: PerformanceRunRead): StatStripItem[] {
   const { progress, config } = read;
   const limit = config.plan.limit_ms;
   const top = config.plan.max_users ?? config.plan.users;
-  const now = progress?.levels.find((item) => item.state === 'running');
+  const now = progress?.levels?.find((item) => item.state === 'running');
   const answers = progress?.answers;
   const kinds = progress?.errors_by_kind;
   return [
@@ -47,7 +50,7 @@ export function liveStrip(read: PerformanceRunRead): StatStripItem[] {
         ? `${config.plan.step_users} more users at each level.`
         : 'The users stay the same for the whole run.',
       value:
-        progress && progress.users !== null ? (
+        progress?.users != null ? (
           <Quantity value={progress.users} unit={top ? `of ${top}` : undefined} />
         ) : (
           '–'
@@ -67,25 +70,25 @@ export function liveStrip(read: PerformanceRunRead): StatStripItem[] {
       help: answers
         ? `${count(answers.ok)} of ${count(answers.finished)} answers were OK.`
         : 'The share of answers that were OK.',
-      value: answers?.finished ? pct((answers.ok / answers.finished) * 100) : '–',
+      value: answers?.finished && answers.ok != null ? pct((answers.ok / answers.finished) * 100) : '–',
     },
     {
       key: 'level-p95',
       label: 'p95 this level',
       help: `${P95_HINT} The limit is ${secs(limit, 0)}.`,
-      value: time(now?.p95_ms),
+      value: time(now && hasTimings(now, read) ? now.p95_ms : null),
     },
     {
       key: 'run-p95',
       label: 'p95 whole run',
       help: `All levels together. ${P95_HINT}`,
-      value: time(progress?.p95_ms),
+      value: time(noSuccessfulAnswers(read) ? null : progress?.p95_ms),
     },
     {
       key: 'errors',
       label: 'Errors',
       help: kinds
-        ? `Server ${kinds.server} · Timeout ${kinds.network} · Sign-in ${kinds.auth} · Rate limit ${kinds.rate_limit}`
+        ? `Server ${kinds.server ?? '–'} · Timeout ${kinds.network ?? '–'} · Sign-in ${kinds.auth ?? '–'} · Rate limit ${kinds.rate_limit ?? '–'}`
         : 'Answers that failed.',
       value: count(answers?.errors),
     },
@@ -105,7 +108,7 @@ export function finalStrip(read: PerformanceRunRead): StatStripItem[] {
         key: 'p95',
         label: 'p95',
         help: `${P95_HINT} The limit is ${secs(limit, 0)}.`,
-        value: time(headline.p95_ms),
+        value: time(noSuccessfulAnswers(read) ? null : headline.p95_ms),
       },
       {
         key: 'answers',
@@ -133,8 +136,11 @@ export function finalStrip(read: PerformanceRunRead): StatStripItem[] {
       },
       runLength,
     ];
+  const safeLevel = summary.levels.find((item) => item.level === headline.safe_load_users);
   const users = (value: number | null) =>
     value === null ? '–' : <Quantity value={value} unit={value === 1 ? 'user' : 'users'} />;
+  const noBreak =
+    read.effective_status === 'finished' && summary.verdict === 'not_reached' && summary.ended_by === 'plan';
   return [
     {
       key: 'safe',
@@ -152,7 +158,11 @@ export function finalStrip(read: PerformanceRunRead): StatStripItem[] {
           : headline.safe_load_users === null
             ? 'No level passed, and none broke a limit.'
             : `No level broke a limit up to ${headline.safe_load_users} users.`,
-      value: headline.breaking_level_users ? users(headline.breaking_level_users) : 'Not found',
+      value: headline.breaking_level_users ? (
+        users(headline.breaking_level_users)
+      ) : (
+        <span className={styles.words}>{noBreak ? 'Not reached' : 'Not found'}</span>
+      ),
     },
     {
       key: 'recommended',
@@ -164,7 +174,7 @@ export function finalStrip(read: PerformanceRunRead): StatStripItem[] {
       key: 'p95',
       label: 'p95 at safe load',
       help: `${P95_HINT} The limit is ${secs(limit, 0)}.`,
-      value: time(headline.p95_at_safe_load_ms),
+      value: time(hasTimings(safeLevel, read) ? headline.p95_at_safe_load_ms : null),
     },
     {
       key: 'measured',

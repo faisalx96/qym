@@ -5,18 +5,8 @@ import type { PerformanceDataset, PerformanceMix, PerformanceTier } from '@/api/
 import { projectPath } from '@/app/routes';
 import { formatShortDay } from '@/lib/dates';
 import { textDirAttrs } from '@/lib/text';
-import {
-  Button,
-  DatasetTag,
-  ErrorState,
-  Icon,
-  Select,
-  Skeleton,
-  Slider,
-  StatusMark,
-  TextLink,
-  UserName,
-} from '@/ui';
+import { Button, DatasetTag, ErrorState, Icon, Select, Skeleton, Slider, StatusMark, TextLink } from '@/ui';
+import { Person } from '../shared/Name';
 import { KINDS, KIND_NAME, count } from '../../lib/format';
 import { KindTag } from '../shared';
 import { SINGLE_KIND_MIX, mixPresets, plural, sameMix, sampleCounts, shiftMix } from './model';
@@ -51,7 +41,7 @@ function DatasetOption({ slug, item }: { slug: string; item: PerformanceDataset 
     >
       <span className={`${styles.row} ${styles.between}`}>
         <span className={styles.optionTitle}>
-          <DatasetTag name={item.name} version={tag} />
+          <DatasetTag truncate name={item.name} version={tag} />
         </span>
         {draft ? <StatusMark tone="warning" shape="dot" label="Draft" /> : null}
       </span>
@@ -75,7 +65,7 @@ function DatasetOption({ slug, item }: { slug: string; item: PerformanceDataset 
         {item.updated_by ? (
           <>
             {' '}
-            by <UserName id={item.updated_by_user_id} name={item.updated_by} />
+            by <Person id={item.updated_by_user_id} name={item.updated_by} />
           </>
         ) : null}
       </span>

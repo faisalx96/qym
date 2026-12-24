@@ -57,7 +57,7 @@ export const REASON_WORDS: Record<string, string> = {
   auth: 'Sign-in was not accepted',
   timeout: 'Request timed out',
   server_error: 'Server error',
-  client_error: 'Request was refused',
+  client_error: 'Rejected',
   wrapper_invalid: 'Chart page could not be read',
   layout_invalid: 'Chart layout could not be read',
   dependencies_invalid: 'Chart filters could not be read',

@@ -10,12 +10,14 @@ export interface PageHeaderProps {
   tabs?: ReactNode;
   /** Identicon / icon before the title. */
   leading?: ReactNode;
+  /** Wrap the description and separate metadata with gaps so lines never start with a dot. */
+  wrap?: boolean;
 }
 
 /** Page anatomy: title → description → meta line → tabs (DESIGN_LANGUAGE §4). */
-export function PageHeader({ title, description, meta, actions, tabs, leading }: PageHeaderProps) {
+export function PageHeader({ title, description, meta, actions, tabs, leading, wrap }: PageHeaderProps) {
   return (
-    <header className={styles.header} data-page-header>
+    <header className={styles.header} data-page-header data-wrap={wrap ? '' : undefined}>
       <div className={styles.row}>
         <div className={styles.titleBlock}>
           {leading ? <div className={styles.leading}>{leading}</div> : null}
@@ -24,7 +26,7 @@ export function PageHeader({ title, description, meta, actions, tabs, leading }:
               {title}
             </Text>
             {description ? (
-              <Text variant="base" tone="muted" className={styles.description} truncate>
+              <Text variant="base" tone="muted" className={styles.description} truncate={!wrap}>
                 {description}
               </Text>
             ) : null}
