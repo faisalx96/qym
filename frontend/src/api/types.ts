@@ -104,7 +104,7 @@ export interface LlmConnection {
   is_default: boolean;
   available_for_experiments: boolean;
   created_at: string;
-  updated_at: string;
+  updated_at: string | null;
 }
 
 export interface AnalysisPrompts {

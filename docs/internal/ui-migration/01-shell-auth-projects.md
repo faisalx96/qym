@@ -187,7 +187,7 @@ Auth for every route below: session cookie (`require_ui_principal`, `auth.py:235
 | DELETE | `/v1/projects/{id}/api-keys/{key_id}` | — | `{ok,id}` / `400 already revoked` | settings | `projects.py:1308` |
 | GET/POST/DELETE | `/v1/projects/{id}/dataset-read-tokens[/{token_id}]` | POST `{name?}` | `{tokens:[Token]}` / `{...Token, token}` / `{ok,id}`; admin only | settings | `projects.py:1358-1414` |
 | GET | `/v1/projects/{id}/llm-connections` | — | `{connections: Connection[]}` | settings | `projects.py:557` |
-| POST / PUT | `/v1/projects/{id}/llm-connections[/{cid}]` | `{name, llm_base_url, llm_model, llm_api_key:""|"__KEEP__"|key, available_for_experiments?}` | `Connection` | settings | `projects.py:571-627` |
+| POST / PUT | `/v1/projects/{id}/llm-connections[/{cid}]` | `{name, llm_base_url, llm_model, llm_api_key:""|"__KEEP__"|key, available_for_experiments?}` plus optional `expected_updated_at` on PUT from the connection’s `updated_at` | `Connection` or `409 connection_changed` on a stale PUT | settings | `projects.py:638-766` |
 | DELETE | `…/llm-connections/{cid}` | — | `{ok}` | settings | `projects.py:629` |
 | POST | `…/llm-connections/{cid}/set-default` | — | `Connection` | settings | `projects.py:657` |
 | POST | `…/llm-connections/{cid}/test` | — | `{ok,model,response}` / `400 {detail}` | settings | `projects.py:677` |

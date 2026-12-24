@@ -1,6 +1,9 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
+import { settingsKeys, type LlmConnectionBody } from '@/api/projectSettings';
+import type { LlmConnection } from '@/api/types';
+import { vizKeys } from '@/api/vizAgent';
 import {
   liveWorkerRead,
   liveWorkerPending,
@@ -10,10 +13,15 @@ import {
 import { setup, writes, openField, refetchWorker, response } from './workerHarness';
 
 // Live worker page: saving settings, drafts, versions and worker actions.
-vi.mock('@/features/shell/ProjectContext', () => ({
-  useProjectContext: () => ({ project: { name: 'Demo project' }, slug: 'demo' }),
-  useOptionalProject: () => ({ project: { name: 'Demo project' }, slug: 'demo' }),
-}));
+vi.mock('@/features/shell/ProjectContext', () => {
+  const project = () => ({
+    project: { id: 'p1', name: 'Demo project' },
+    slug: 'demo',
+    canManage: true,
+    readOnly: false,
+  });
+  return { useProjectContext: project, useOptionalProject: project };
+});
 
 it.each([
   ['2026-11-04', '2026-11-04', 'Nov 4'],
@@ -49,6 +57,195 @@ it('posts values, only the typed secret and note, then clears secrets and toasts
   expect(screen.getByLabelText('Langfuse secret key')).toHaveValue('');
   expect(screen.getByRole('textbox', { name: 'Note' })).toHaveValue('');
 });
+it('edits the judge gateway with a new key and refreshes the connection without saving the worker draft', async () => {
+  const view = setup();
+  const user = userEvent.setup();
+  const gateway = liveWorkerRead.connections.find(
+    (c) => c.id === liveWorkerRead.settings!.values.models.connection_id,
+  )!;
+  const nextUrl = 'https://new-gateway.example.com/v1';
+  const connection = {
+    id: gateway.id,
+    name: gateway.name,
+    llm_base_url: gateway.base_url,
+    llm_api_key_set: true,
+    llm_model: 'judge-model',
+    available_for_experiments: true,
+    updated_at: '2026-11-04T10:00:00Z',
+  };
+  const path = '/v1/projects/p1/llm-connections';
+  view.client.setQueryData(vizKeys.settings('demo'), { connections: [gateway] });
+  vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
+    const { pathname } = new URL(input, 'http://localhost');
+    if (pathname === path && init?.method === 'GET') return response({ connections: [connection] });
+    if (pathname === `${path}/${gateway.id}` && init?.method === 'PUT') {
+      const body = JSON.parse(String(init.body)) as LlmConnectionBody;
+      if (body.llm_api_key !== 'replacement') return response({ detail: 'API key required' }, 400);
+      connection.llm_base_url = body.llm_base_url;
+      connection.updated_at = '2026-11-04T10:01:00Z';
+      view.setRead({
+        ...liveWorkerRead,
+        connections: [{ ...gateway, base_url: body.llm_base_url }],
+      });
+      return response(connection);
+    }
+    return view.fetch(input, init);
+  });
+
+  const judge = await openField('Models', 'Judge A');
+  fireEvent.change(judge, { target: { value: 'unsaved-judge' } });
+  expect(screen.getByText(gateway.base_url)).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Edit connection' }));
+  const url = await screen.findByRole('textbox', { name: /Base URL/ });
+  expect(url).toHaveValue(gateway.base_url);
+  const dialog = within(screen.getByRole('dialog', { name: 'Edit connection' }));
+  const key = dialog.getByLabelText(/API key/);
+  expect(key).toHaveAttribute('type', 'password');
+  expect(key).toHaveValue('');
+  fireEvent.change(url, { target: { value: nextUrl } });
+  expect(key).toBeRequired();
+  const save = dialog.getByRole('button', { name: 'Save' });
+  expect(save).toBeDisabled();
+  expect(dialog.getByRole('button', { name: 'Test connection' })).toBeDisabled();
+  fireEvent.change(key, { target: { value: 'replacement' } });
+  await user.click(save);
+
+  expect(await screen.findByText(nextUrl)).toBeVisible();
+  expect(screen.getByLabelText('Judge A')).toHaveValue('unsaved-judge');
+  expect(screen.getByRole('button', { name: 'Save as v4' })).toBeEnabled();
+  expect(writes(view.fetch)).toHaveLength(0);
+  expect(view.client.getQueryData(settingsKeys.llm('p1'))).toMatchObject({
+    connections: [{ llm_base_url: nextUrl }],
+  });
+  expect(view.client.getQueryState(vizKeys.settings('demo'))?.isInvalidated).toBe(true);
+});
+
+function setupConnection(firstRead?: Promise<void>) {
+  const view = setup();
+  const connection = {
+    id: liveWorkerRead.settings!.values.models.connection_id,
+    name: 'Current gateway',
+    llm_base_url: 'https://current.example.com/v1',
+    llm_model: 'current-model',
+    llm_api_key_set: true,
+    llm_api_key_hint: '1234',
+    available_for_experiments: false,
+    updated_at: '2026-11-04T10:00:00Z' as LlmConnection['updated_at'],
+  };
+  const path = '/v1/projects/p1/llm-connections';
+  const puts: (LlmConnectionBody & { expected_updated_at: LlmConnection['updated_at'] })[] = [];
+  const requests: string[] = [];
+  vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
+    const { pathname } = new URL(input, 'http://localhost');
+    if (pathname === path && init?.method === 'GET') {
+      requests.push('GET');
+      await firstRead;
+      return response({ connections: [connection] });
+    }
+    if (pathname === `${path}/${connection.id}` && init?.method === 'PUT') {
+      requests.push('PUT');
+      const body = JSON.parse(String(init.body)) as (typeof puts)[number];
+      puts.push(body);
+      if (body.expected_updated_at !== connection.updated_at) {
+        const error = {
+          code: 'connection_changed',
+          message: 'Someone else changed this connection while you were editing.',
+        };
+        return response({ error, detail: error }, 409);
+      }
+      connection.updated_at = '2026-11-04T10:03:00Z';
+      return response(connection);
+    }
+    return view.fetch(input, init);
+  });
+  return { client: view.client, connection, puts, requests };
+}
+
+it('waits for the server before showing and saving a connection even with a cached row', async () => {
+  let release!: () => void;
+  const { client, connection, puts } = setupConnection(new Promise<void>((resolve) => (release = resolve)));
+  const user = userEvent.setup();
+  const queryKey = settingsKeys.llm('p1');
+  client.setQueryDefaults(queryKey, { staleTime: 30_000 });
+  client.setQueryData(queryKey, {
+    connections: [
+      {
+        ...connection,
+        name: 'Old gateway',
+        llm_base_url: 'https://old.example.com/v1',
+        llm_model: 'old-model',
+        available_for_experiments: true,
+        updated_at: '2026-11-04T09:00:00Z',
+      },
+    ],
+  });
+  await openField('Models', 'Judge A');
+  await user.click(screen.getByRole('button', { name: 'Edit connection' }));
+  expect(within(screen.getByRole('dialog')).queryByRole('textbox')).toBeNull();
+  release();
+  expect(await screen.findByRole('textbox', { name: /Base URL/ })).toHaveValue(connection.llm_base_url);
+  const dialog = within(screen.getByRole('dialog'));
+  expect(dialog.getByRole('textbox', { name: /Name/ })).toHaveValue(connection.name);
+  expect(dialog.getByRole('textbox', { name: /Model/ })).toHaveValue(connection.llm_model);
+  expect(dialog.getByRole('checkbox', { name: /Available for experiments/ })).not.toBeChecked();
+  await user.click(dialog.getByRole('button', { name: 'Save' }));
+  await screen.findByText('Connection updated');
+  expect(puts).toEqual([
+    {
+      name: connection.name,
+      llm_base_url: connection.llm_base_url,
+      llm_model: connection.llm_model,
+      llm_api_key: '__KEEP__',
+      available_for_experiments: false,
+      expected_updated_at: '2026-11-04T10:00:00Z',
+    },
+  ]);
+});
+
+it.each([
+  { change: 'changed the open connection', sameHint: false },
+  { change: 'rotated the key with the same hint', sameHint: true },
+])('keeps the draft after a conflicting PUT when another manager $change', async ({ sameHint }) => {
+  const { client, connection, puts, requests } = setupConnection();
+  if (sameHint) connection.updated_at = null;
+  const baseline = connection.updated_at;
+  const user = userEvent.setup();
+  await openField('Models', 'Judge A');
+  await user.click(screen.getByRole('button', { name: 'Edit connection' }));
+  await screen.findByRole('textbox', { name: /Base URL/ });
+  const dialog = within(screen.getByRole('dialog'));
+  const model = dialog.getByRole('textbox', { name: /Model/ });
+  const key = dialog.getByLabelText(/API key/);
+  fireEvent.change(model, { target: { value: 'my-draft' } });
+  if (sameHint) fireEvent.change(key, { target: { value: 'my-new-key' } });
+  else connection.llm_api_key_hint = '5678';
+  connection.updated_at = '2026-11-04T10:01:00Z';
+  await act(() => client.invalidateQueries({ queryKey: settingsKeys.llm('p1') }));
+  expect(model).toHaveValue('my-draft');
+  if (!sameHint) {
+    connection.llm_model = 'server-model';
+    connection.updated_at = '2026-11-04T10:02:00Z';
+  }
+  const beforeSave = requests.length;
+  await user.click(dialog.getByRole('button', { name: 'Save' }));
+  expect(await dialog.findByText(/Someone else changed this connection/)).toBeVisible();
+  expect(model).toHaveValue('my-draft');
+  if (sameHint) expect(key).toHaveValue('my-new-key');
+  expect(requests.slice(beforeSave)).toEqual(['PUT', 'GET']);
+  expect(puts).toMatchObject([{ llm_model: 'my-draft' }]);
+  expect(puts[0]).toHaveProperty('expected_updated_at', baseline);
+  await user.click(dialog.getByRole('button', { name: 'Load latest' }));
+  const reloaded = within(screen.getByRole('dialog', { name: 'Edit connection' }));
+  expect(reloaded.getByRole('textbox', { name: /Model/ })).toHaveValue(
+    sameHint ? 'current-model' : 'server-model',
+  );
+  expect(reloaded.getByLabelText(/API key/)).toHaveValue('');
+  const latest = connection.updated_at;
+  await user.click(reloaded.getByRole('button', { name: 'Save' }));
+  await screen.findByText('Connection updated');
+  expect(puts[1]).toMatchObject({ expected_updated_at: latest, llm_api_key: '__KEEP__' });
+});
+
 it('preserves the draft on a new version and loads it only when requested', async () => {
   const view = setup();
   const user = userEvent.setup();

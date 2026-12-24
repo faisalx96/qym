@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { LlmConnection } from '@/api/types';
-import { ConnectionForm } from '../LlmConnectionsTab';
+import { ConnectionForm } from '../ConnectionForm';
 
 const saved: LlmConnection = {
   id: 'c1',
