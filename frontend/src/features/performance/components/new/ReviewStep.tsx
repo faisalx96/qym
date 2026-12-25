@@ -7,12 +7,13 @@ import type {
   PerformanceTestType,
 } from '@/api/performance';
 import { formatTime } from '@/lib/dates';
-import { Button, Card, CardTitle, ConfirmDialog, Skeleton, StatStrip, UserName } from '@/ui';
+import { Button, Card, CardTitle, ConfirmDialog, Skeleton, StatStrip } from '@/ui';
+import { Name, Person } from '../shared/Name';
 import { TEST_NAME } from '../../lib/format';
 import { stageStartUsers, type ComputedPlan } from '../../lib/plan';
 import { Stepladder, TargetEnvironment } from '../shared';
 import { mixWords, planWords, plural, type RunCheck, type StepNumber } from './model';
-import { Checks, MixBar, SignInTag, hostOf } from './parts';
+import { Checks, MixBar, SignInTag } from './parts';
 import styles from './newRun.module.css';
 
 /** Everything the summary, the review and the Start dialog say about the run as it is set now. */
@@ -51,10 +52,10 @@ function TargetWords({ target }: { target: PerformanceSetupTarget }) {
   return (
     <span className={styles.tight}>
       <span className={styles.row}>
-        {target.name}
+        <Name text={target.name} />
         <TargetEnvironment production={target.is_production} />
       </span>
-      <span className={styles.host}>{hostOf(target.base_url)}</span>
+      <span className={styles.host}>{target.base_url}</span>
     </span>
   );
 }
@@ -86,7 +87,7 @@ export function SoFar({
         {step >= 3 ? <Picture computed={computed} height={140} /> : null}
         <dl className={styles.facts}>
           <dt>Target</dt>
-          <dd>{target ? target.name : none}</dd>
+          <dd>{target ? <Name text={target.name} /> : none}</dd>
           <dt>Sign-in</dt>
           <dd>{target ? <SignInTag target={target} /> : none}</dd>
           <dt>Test</dt>
@@ -99,7 +100,16 @@ export function SoFar({
           <dd>{later(3, words.answers)}</dd>
           <dt>Questions</dt>
           <dd>
-            {later(4, dataset ? `${datasetWords(dataset)}, ${plural(dataset.item_count, 'question')}` : none)}
+            {later(
+              4,
+              dataset ? (
+                <>
+                  <Name text={datasetWords(dataset)!} />, {plural(dataset.item_count, 'question')}
+                </>
+              ) : (
+                none
+              ),
+            )}
           </dd>
           <dt>Mix</dt>
           <dd>{later(4, dataset ? mixWords(mix) : none)}</dd>
@@ -192,7 +202,17 @@ export function ReviewStep({ summary, onGo }: { summary: RunSummary; onGo: (step
     ['Load', words.load, 3],
     ['Limits', words.limits, null],
     ['Also', words.also, null],
-    ['Questions', dataset ? `${datasetWords(dataset)}, ${plural(dataset.item_count, 'question')}` : none, 4],
+    [
+      'Questions',
+      dataset ? (
+        <>
+          <Name text={datasetWords(dataset)!} />, {plural(dataset.item_count, 'question')}
+        </>
+      ) : (
+        none
+      ),
+      4,
+    ],
     [
       'Mix',
       dataset ? (
@@ -205,7 +225,7 @@ export function ReviewStep({ summary, onGo }: { summary: RunSummary; onGo: (step
       ),
       null,
     ],
-    ['Started by', person ? <UserName key="by" id={person.id} name={person.name} /> : 'You', null],
+    ['Started by', person ? <Person key="by" id={person.id} name={person.name} /> : 'You', null],
   ];
   return (
     <div className={styles.stack}>
@@ -289,11 +309,11 @@ function PlanFacts({ summary }: { summary: RunSummary }) {
       </dd>
       <dt>Questions</dt>
       <dd>
-        {datasetWords(dataset)}
+        {dataset ? <Name text={datasetWords(dataset)!} /> : null}
         {dataset ? `, ${mixWords(mix)}` : null}
       </dd>
       <dt>Started by</dt>
-      <dd>{person ? <UserName id={person.id} name={person.name} /> : 'You'}</dd>
+      <dd>{person ? <Person id={person.id} name={person.name} /> : 'You'}</dd>
     </dl>
   );
 }

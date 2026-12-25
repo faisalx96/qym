@@ -1,16 +1,17 @@
 import { useParams } from 'react-router-dom';
-import { useVizQuestions, useVizRun, vizExportUrl, vizRunActive } from '@/api/vizAgent';
+import { useVizQuestions, useVizRun, vizExportUrl, vizReportUrl, vizRunActive } from '@/api/vizAgent';
 import { projectPath, vizAgentPath } from '@/app/routes';
+import { Name, Person } from '@/features/performance/components/shared/Name';
 import { useDocumentTitle, fullWidth, useProjectContext } from '@/features/shell';
 import { useCrumbLabel } from '@/lib/crumb-label';
 import { formatElapsed, formatTableDate, toDate } from '@/lib/dates';
-import { Icon, InlineNotice, LinkButton, PageHeader, StatStrip, TextLink, UserName } from '@/ui';
+import { DatasetTag, Icon, InlineNotice, LinkButton, PageHeader, StatStrip, TextLink } from '@/ui';
 import { LoadError } from './components/LoadError';
 import { QuestionResults } from './components/QuestionResults';
-import { DatasetTag, RunProgress, RunState } from './components/RunProgress';
+import { RunProgress, RunState } from './components/RunProgress';
 import { ToolTag } from './components/shared';
 import { useVizFilters } from './filters';
-import { times, versionLabel } from './results';
+import { chartThemeLabel, times, versionLabel } from './results';
 import type { RunDetail } from './types';
 import { VizRouteSkeleton, VizRowsSkeleton } from './VizSkeleton';
 import s from './viz.module.css';
@@ -23,104 +24,92 @@ function RunFacts({ run }: { run: RunDetail }) {
   const end = toDate(run.finished_at);
   const duration = start && end ? formatElapsed((end.getTime() - start.getTime()) / 1000) : null;
   return (
-    <div className={s.facts}>
-      <StatStrip
-        pairs
-        variant="compact"
-        aria-label="Run details"
-        items={[
-          {
-            label: 'Environment',
-            value: (
-              <span className={s.words} dir="auto">
-                {run.environment.name}
+    <StatStrip
+      pairs
+      stacked
+      variant="compact-header"
+      aria-label="Run details"
+      items={[
+        {
+          label: 'Environment',
+          value: <Name text={run.environment.name} />,
+        },
+        {
+          label: 'Questions',
+          value: (
+            <span className={s.words}>
+              {run.questions_total}, asked {times(run.asks)}
+            </span>
+          ),
+          sub: <DatasetTag name={run.dataset.name} version={run.dataset.version} truncate />,
+        },
+        {
+          label: 'Charts found',
+          value: (
+            <span className={s.tools}>
+              {run.tools.length ? (
+                run.tools.map((tool, i) => (
+                  <ToolTag
+                    key={tool.key}
+                    tool={tool}
+                    series={run.tools.length > 1 ? (i ? 2 : 1) : undefined}
+                  />
+                ))
+              ) : (
+                <span className={s.words}>{active ? 'None yet' : 'None'}</span>
+              )}
+            </span>
+          ),
+          sub: run.steady
+            .filter((count) => count.total)
+            .map((count) => (
+              <span className={s.steady} key={count.tool}>
+                {run.tools.length > 1 &&
+                  `${run.tools.find((t) => t.key === count.tool)?.name ?? count.tool} · `}
+                Same type for {count.same} of {count.total}
               </span>
-            ),
-          },
-          {
-            label: 'Questions',
-            value: (
-              <span className={s.row}>
-                {run.questions_total} <DatasetTag dataset={run.dataset} />
-              </span>
-            ),
-          },
-          {
-            label: 'Charts found',
-            value: (
-              <span className={s.row}>
-                {run.tools.length ? (
-                  run.tools.map((tool, i) => (
-                    <ToolTag
-                      key={tool.key}
-                      tool={tool}
-                      series={run.tools.length > 1 ? (i ? 2 : 1) : undefined}
-                    />
-                  ))
-                ) : (
-                  <span className={s.words}>{active ? 'None yet' : 'None'}</span>
-                )}
-              </span>
-            ),
-          },
-          {
-            label: 'Asked',
-            value: <span className={s.words}>{run.asks === 1 ? 'Once' : times(run.asks)}</span>,
-            sub: run.steady
-              .filter((count) => count.total)
-              .map((count) => (
-                <span className={s.steady} key={count.tool}>
-                  {run.tools.length > 1 &&
-                    `${run.tools.find((t) => t.key === count.tool)?.name ?? count.tool} · `}
-                  Same type for {count.same} of {count.total}
-                </span>
-              )),
-          },
-        ]}
-      />
-      <StatStrip
-        pairs
-        variant="compact"
-        aria-label="Run settings"
-        items={[
-          {
-            label: 'Judge model',
-            value: run.judge.model || (
-              <span className={s.words}>
-                {!run.judge.enabled ? 'No judge' : noCharts ? 'Not used' : 'Not reported'}
-              </span>
-            ),
-            sub: run.judge.enabled
-              ? `The judge reads each chart ${times(run.judge.readings)}`
-              : 'Code checks only',
-          },
-          {
-            label: 'Started by',
-            value: run.requested_by ? (
-              <UserName id={run.requested_by.id} name={run.requested_by.name} wrap />
-            ) : (
-              'Unknown'
-            ),
-            sub: formatTableDate(run.started_at ?? run.requested_at),
-          },
-          {
-            label: 'Duration',
-            value: <span className={s.words}>{duration ?? (active ? 'In progress' : 'Not recorded')}</span>,
-          },
-          {
-            label: 'Settings version',
-            value: (
-              <TextLink
-                to={`${vizAgentPath(slug, 'settings')}?version=${run.settings_version}&run=${run.number}`}
-                arrow={false}
-              >
-                v{run.settings_version}
-              </TextLink>
-            ),
-          },
-        ]}
-      />
-    </div>
+            )),
+        },
+        {
+          label: 'Chart colours',
+          value: <span className={s.words}>{chartThemeLabel[run.chart_theme ?? 'default']}</span>,
+        },
+        {
+          label: 'Judge model',
+          value: run.judge.model ? (
+            <Name text={run.judge.model} />
+          ) : (
+            <span className={s.words}>
+              {!run.judge.enabled ? 'No judge' : noCharts ? 'Not used' : 'Not reported'}
+            </span>
+          ),
+          sub: run.judge.enabled
+            ? `The judge reads each chart ${times(run.judge.readings)}`
+            : 'Code checks only',
+        },
+        {
+          label: 'Started by',
+          value: run.requested_by ? <Person {...run.requested_by} /> : '—',
+          sub: (
+            <>
+              {formatTableDate(run.started_at ?? run.requested_at)}
+              <span className={s.steady}>Duration {duration ?? (active ? 'in progress' : '—')}</span>
+            </>
+          ),
+        },
+        {
+          label: 'Settings version',
+          value: (
+            <TextLink
+              to={`${vizAgentPath(slug, 'settings')}?version=${run.settings_version}&run=${run.number}`}
+              arrow={false}
+            >
+              v{run.settings_version}
+            </TextLink>
+          ),
+        },
+      ]}
+    />
   );
 }
 
@@ -149,13 +138,18 @@ export function VizRunPage() {
   return (
     <div className={`${fullWidth} ${s.page}`}>
       <PageHeader
+        wrap
         title={title}
         meta={[
           ...(!active ? [<RunState status={run.status} />] : []),
-          ...(run.name && run.name !== title ? [<bdi>{run.name}</bdi>] : []),
+          ...(run.name && run.name !== title ? [<Name text={run.name} />] : []),
           `${reviewed} of ${run.questions_total} reviewed by people`,
           `${run.people.agree} agree with the ${run.judge.enabled ? 'judge' : 'result'}`,
-        ]}
+        ].map((item, index) => (
+          <span key={index} className={s.runMetaItem}>
+            {item}
+          </span>
+        ))}
         actions={
           <>
             {!active && tool && (
@@ -173,6 +167,16 @@ export function VizRunPage() {
               icon={<Icon name="download" size={12} />}
             >
               Export CSV
+            </LinkButton>
+            <LinkButton
+              variant="accent"
+              href={vizReportUrl(slug, run.id)}
+              download
+              icon={<Icon name="download" size={12} />}
+              isDisabled={active}
+              disabledReason="Available when the run ends"
+            >
+              Download report
             </LinkButton>
             <LinkButton to={vizAgentPath(slug)} icon={<Icon name="chevron-left" size={12} />}>
               All runs
@@ -194,7 +198,7 @@ export function VizRunPage() {
         <RunFacts run={run} />
         {newer && (
           <InlineNotice tone="info">
-            {run.dataset.name} {versionLabel(newer.version)} is newer. This run used{' '}
+            <Name text={run.dataset.name} /> {versionLabel(newer.version)} is newer. This run used{' '}
             {versionLabel(run.dataset.version)}.{' '}
             <TextLink to={projectPath(slug, 'datasets')}>See datasets</TextLink>
           </InlineNotice>

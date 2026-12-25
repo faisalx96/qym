@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from qym_platform.api.performance_ingest import answers_refusals
 from qym_platform.api.viz_agent import BASE, Context, _member, _reader
 from qym_platform.deps import get_db
+from qym_platform.services import viz_agent_report
 from qym_platform.services import viz_agent_results as results
 from qym_platform.services import viz_agent_runs as runs
 from qym_platform.services import viz_agent_workers as workers
@@ -120,6 +121,23 @@ def export_csv(
         headers={
             "Content-Disposition": f'attachment; filename="viz-agent-run-{run.number}.csv"',
             "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store",
+        },
+    )
+
+
+@viz_agent_results_router.get("/runs/{run_id}/report")
+@answers_refusals
+def report(
+    run_id: str, context: Context = Depends(_reader), db: Session = Depends(get_db),
+) -> StreamingResponse:
+    scope = runs.visible_runs(db, context.project.id, context.principal)
+    run = runs.get_run(db, context.project.id, run_id, scope=scope)
+    return StreamingResponse(
+        viz_agent_report.export_report(db, run), media_type="text/html; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="viz-agent-run-{run.number}-report.html"',
+            "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store",
+            "Content-Security-Policy": "sandbox allow-scripts allow-modals",
         },
     )
 

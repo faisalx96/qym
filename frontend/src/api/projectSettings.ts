@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api } from '@/lib/http';
+import { api, ApiError } from '@/lib/http';
+import { liveWorkersKey } from './liveWorker';
 import { meKey } from './me';
+import { vizKeys } from './vizAgent';
 import type {
   AnalysisPrompts,
   ApiKey,
@@ -137,11 +139,19 @@ export function useRevokeReadToken(projectId: string) {
   });
 }
 
-export function useLlmConnections(projectId: string | undefined) {
+function fetchLlmConnections(projectId: string, signal?: AbortSignal) {
+  return api.get<{ connections: LlmConnection[] }>(`/v1/projects/${projectId}/llm-connections`, {
+    cache: 'no-store',
+    signal,
+  });
+}
+
+export function useLlmConnections(projectId: string | undefined, { freshOnMount = false } = {}) {
   return useQuery({
     queryKey: k.llm(projectId ?? ''),
-    queryFn: () => api.get<{ connections: LlmConnection[] }>(`/v1/projects/${projectId}/llm-connections`),
+    queryFn: ({ signal }) => fetchLlmConnections(projectId!, signal),
     enabled: Boolean(projectId),
+    ...(freshOnMount ? { refetchOnMount: 'always' as const, retry: false } : {}),
     select: (d) => d.connections,
   });
 }
@@ -154,14 +164,45 @@ export interface LlmConnectionBody {
   available_for_experiments?: boolean;
 }
 
-export function useSaveLlmConnection(projectId: string) {
+export class ConnectionChangedError extends Error {
+  constructor(readonly latest: LlmConnection) {
+    super('Someone else changed this connection while you were editing.');
+  }
+}
+
+export function useSaveLlmConnection(projectId: string, slug: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, body }: { id?: string; body: LlmConnectionBody }) =>
-      id
-        ? api.put<LlmConnection>(`/v1/projects/${projectId}/llm-connections/${id}`, body)
-        : api.post<LlmConnection>(`/v1/projects/${projectId}/llm-connections`, body),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: k.llm(projectId) }),
+    mutationFn: async ({ baseline, body }: { baseline: LlmConnection | null; body: LlmConnectionBody }) => {
+      const path = `/v1/projects/${projectId}/llm-connections`;
+      if (!baseline) return api.post<LlmConnection>(path, body);
+
+      const missing = 'This connection no longer exists.';
+      try {
+        return await api.put<LlmConnection>(`${path}/${baseline.id}`, {
+          ...body,
+          expected_updated_at: baseline.updated_at,
+        });
+      } catch (error) {
+        if (!(error instanceof ApiError)) throw error;
+        if (error.status === 404) throw new Error(missing);
+        if (error.status !== 409 || error.code !== 'connection_changed') throw error;
+      }
+
+      const { connections } = await fetchLlmConnections(projectId).catch(() => {
+        throw new Error('Someone else changed this connection. Couldn’t load the latest values. Try again.');
+      });
+      const latest = connections.find((c) => c.id === baseline.id);
+      if (!latest) throw new Error(missing);
+      throw new ConnectionChangedError(latest);
+    },
+    // Both settings pages embed connection details in their own slug-scoped reads.
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: k.llm(projectId) }),
+        qc.invalidateQueries({ queryKey: liveWorkersKey(slug) }),
+        qc.invalidateQueries({ queryKey: vizKeys.all(slug) }),
+      ]),
   });
 }
 

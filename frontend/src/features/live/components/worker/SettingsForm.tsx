@@ -7,6 +7,8 @@ import {
   type LiveWorkerSecrets,
   type LiveWorkerValues,
 } from '@/api/liveWorker';
+import { useOptionalProject } from '@/features/shell/ProjectContext';
+import { ConnectionDialog } from '@/features/shell/settings/ConnectionForm';
 import { SaveFooter } from '@/features/shell/settings/SettingsCard';
 import { actionErrorMessage, ApiError, errorSentence, fieldErrorsOf } from '@/lib/http';
 import { textDirAttrs } from '@/lib/text';
@@ -16,7 +18,9 @@ import {
   ErrorState,
   InlineNotice,
   NumberField,
+  Row,
   Select,
+  Stack,
   StateTag,
   StatusMark,
   Switch,
@@ -172,6 +176,9 @@ export function SettingsForm({
   busyKey?: boolean;
   modelIndex?: Record<string, number> | null;
 } & Pick<WorkerCallbacks, 'onSave' | 'onKey'>) {
+  const project = useOptionalProject();
+  const canEditConnection = project?.canManage && !project.readOnly;
+  const [editingConnection, setEditingConnection] = useState<string | null>(null);
   const [values, setValues] = useState(() => normalizeWorkerValues(read.settings?.values));
   const [loaded, setLoaded] = useState(() => ({ version: read.settings?.version, values }));
   const [seenVersion, setSeenVersion] = useState(read.settings?.version);
@@ -204,6 +211,7 @@ export function SettingsForm({
     typedSecret ||
     sections.some((section) => sectionChanged(section, values, latest.values));
   const evaluation = values.evaluation;
+  const connection = read.connections.find((item) => item.id === values.models.connection_id);
   const summaries: Record<keyof LiveWorkerValues, string> = {
     evaluation: `Chart vision ${evaluation.chart_vision_enabled ? 'on' : 'off'} · Dataiku replay ${evaluation.dataiku_execution ? 'on' : 'off'} · ${evaluation.parallel_turns} lanes · poll every ${evaluation.poll_interval_s}s · look back ${evaluation.lookback_hours}h`,
     models: `Judge A ${values.models.judge_a || '—'} · Judge B ${values.models.judge_b || '—'} · vision judge ${values.models.vision_judge || '—'}`,
@@ -432,22 +440,36 @@ export function SettingsForm({
           ))}
         </SettingsSection>
         <SettingsSection section="models" title="Models" read={read} {...sectionProps('models')}>
-          <Select
-            label="Connection"
-            items={read.connections.map((connection) => ({
-              key: connection.id,
-              label: `${connection.name} · …${connection.api_key_last4}`,
-            }))}
-            value={values.models.connection_id || null}
-            onChange={(id) => update('models', 'connection_id', String(id ?? ''))}
-            errorMessage={fieldError('models', 'connection_id')}
-            wrapValue
-            renderValue={(item) => (
-              <span className={styles.wrap} dir="auto">
-                {item.label}
-              </span>
-            )}
-          />
+          <Stack gap="sm" style={{ gridColumn: '1 / -1' }}>
+            <Select
+              label="Connection"
+              items={read.connections.map(({ id, name }) => ({ key: id, label: name }))}
+              value={values.models.connection_id || null}
+              onChange={(id) => update('models', 'connection_id', String(id ?? ''))}
+              errorMessage={fieldError('models', 'connection_id')}
+              wrapValue
+              renderValue={(item) => (
+                <span className={styles.wrap} dir="auto" title={item.label}>
+                  {item.label}
+                </span>
+              )}
+            />
+            {connection ? (
+              <Row gap="sm" wrap justify="space-between">
+                <Stack gap="xs">
+                  <span className={fieldStyles.label}>Base URL</span>
+                  <Text mono dir="ltr" className={styles.wrap}>
+                    {connection.base_url || '—'}
+                  </Text>
+                </Stack>
+                {canEditConnection ? (
+                  <Button type="button" onPress={() => setEditingConnection(connection.id)}>
+                    Edit connection
+                  </Button>
+                ) : null}
+              </Row>
+            ) : null}
+          </Stack>
           {(
             [
               ['judge_a', 'Judge A'],
@@ -593,6 +615,9 @@ export function SettingsForm({
           />
         ) : null}
       </form>
+      {canEditConnection && editingConnection ? (
+        <ConnectionDialog connectionId={editingConnection} onClose={() => setEditingConnection(null)} />
+      ) : null}
     </WorkerBlock>
   );
 }

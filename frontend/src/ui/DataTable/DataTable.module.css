@@ -527,6 +527,38 @@
   text-align: center;
 }
 
+/* Keep a single line centred at each density. Extra lines, including an optional secondary value,
+   add their own height below it instead of reserving a second line throughout the table. */
+.table[data-vertical-align='first-line-center'] > .tbody > .tr > .td {
+  --first-line: var(--badge-height);
+
+  height: var(--row-h);
+  vertical-align: top;
+  padding-block: calc((var(--row-h) - var(--first-line) - 1px) / 2);
+  line-height: var(--first-line);
+}
+
+.table[data-vertical-align='first-line-center'] > .tbody > .tr > .td[data-pseudo='expand'] {
+  --first-line: var(--control-height);
+}
+
+.table[data-vertical-align='first-line-center'] > .tbody > .tr > .td[data-pseudo='actions'] {
+  --first-line: var(--tile-size);
+
+  padding-inline: var(--space-sm);
+}
+
+.table[data-vertical-align='first-line-center'] > .tbody > .tr > .td > .cell,
+.table[data-vertical-align='first-line-center'] > .tbody > .tr > .td > .cell > .twoLine {
+  line-height: inherit;
+}
+
+.table[data-vertical-align='first-line-center'] > .tbody > .tr > .td > *,
+.table[data-vertical-align='first-line-center'] > .tbody > .tr > .td > .cell > *,
+.table[data-vertical-align='first-line-center'] > .tbody > .tr > .td > .cell > .twoLine > .primaryLine > * {
+  vertical-align: top;
+}
+
 /* The reserved select column while select mode is off (C020): in the table, 0px wide, empty. */
 .th[data-collapsed],
 .td[data-collapsed] {

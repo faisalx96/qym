@@ -58,7 +58,7 @@ function columns(slug: string, active: PerformanceActiveRun | null): Column<Perf
     {
       id: 'message',
       header: 'What happened',
-      minWidth: 280,
+      minWidth: 132,
       flex: true,
       wrap: true,
       primary: true,
@@ -143,8 +143,9 @@ export function EventsTable({
   const filtered = levels.size > 0;
   const narrowed = filtered || search !== '';
   return (
-    <section className={styles.stack} aria-label="Problems and notes" data-performance-block="runner-events">
+    <section aria-label="Problems and notes" data-performance-block="runner-events">
       <SectionHeader
+        wrap
         title="Problems and notes"
         description="What the runner and this project noted about runs, newest first."
       />
@@ -170,7 +171,8 @@ export function EventsTable({
         onRetry={onRetry}
         errorTitle="Couldn’t load the problems and notes"
         responsive="cards"
-        minWidth={760}
+        verticalAlign="first-line-center"
+        fit="declared"
       >
         <DataTable.Toolbar
           // The standard list search first (§3.4): 260px, "/" focuses it.

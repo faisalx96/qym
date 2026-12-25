@@ -491,6 +491,10 @@ class LlmConnectionRequest(BaseModel):
     available_for_experiments: Optional[bool] = None
 
 
+class UpdateLlmConnectionRequest(LlmConnectionRequest):
+    expected_updated_at: Optional[str] = None
+
+
 class AnalysisPromptSettingsRequest(BaseModel):
     """Editable system prompts for the three analysis agents."""
 
@@ -677,30 +681,89 @@ def _judge_in_use() -> HTTPException:
     return HTTPException(409, "Stop the active Viz agent run before changing its judge connection.")
 
 
+def _connection_changed() -> HTTPException:
+    return HTTPException(
+        status_code=409,
+        detail={
+            "code": "connection_changed",
+            "message": "Someone else changed this connection while you were editing.",
+        },
+    )
+
+
+def _claim_connection(
+    db: Session, conn: ProjectLlmConnection, expected_updated_at: str | None
+) -> None:
+    if to_api_timestamp(conn.updated_at) != expected_updated_at:
+        raise _connection_changed()
+
+    project_id, connection_id = conn.project_id, conn.id
+    # Lock the version we read until commit. Suppress onupdate because a timestamp
+    # change signals a live worker restart, even if the form changes nothing.
+    matched = (
+        db.query(ProjectLlmConnection)
+        .filter(
+            ProjectLlmConnection.id == connection_id,
+            ProjectLlmConnection.project_id == project_id,
+            ProjectLlmConnection.updated_at.is_(None)
+            if conn.updated_at is None
+            else ProjectLlmConnection.updated_at == conn.updated_at,
+        )
+        .update(
+            {ProjectLlmConnection.updated_at: ProjectLlmConnection.updated_at},
+            synchronize_session=False,
+        )
+    )
+    if not matched:
+        db.rollback()
+        _get_connection(db, project_id, connection_id)  # 404 if it was deleted
+        raise _connection_changed()
+    # Re-encryption can replace the stored ciphertext without changing updated_at.
+    db.refresh(conn)
+
+
 @router.put("/v1/projects/{project_id}/llm-connections/{connection_id}")
 def update_llm_connection(
     project_id: str,
     connection_id: str,
-    req: LlmConnectionRequest,
+    req: UpdateLlmConnectionRequest,
     db: Session = Depends(get_db),
     principal: Principal = Depends(require_ui_principal),
 ) -> Dict[str, Any]:
     _require_project_manager(db, principal, project_id)
     require_project_writable(db, project_id)
     settings = PlatformSettings()
-    pinned = _pinned_judge(db, project_id, connection_id)
-    conn = _get_connection(db, project_id, connection_id)
-    before = (conn.llm_base_url, conn.llm_api_key_encrypted, conn.available_for_experiments)
-    _apply_connection_key(conn, req, is_new=False, settings=settings)
-    if pinned and before != (conn.llm_base_url, conn.llm_api_key_encrypted, conn.available_for_experiments):
-        raise _judge_in_use()
     try:
+        pinned = _pinned_judge(db, project_id, connection_id)
+        conn = _get_connection(db, project_id, connection_id)
+        if "expected_updated_at" in req.model_fields_set:
+            _claim_connection(db, conn, req.expected_updated_at)
+        before = (
+            conn.llm_base_url,
+            conn.llm_api_key_encrypted,
+            conn.available_for_experiments,
+        )
+        _apply_connection_key(conn, req, is_new=False, settings=settings)
+        if pinned and before != (
+            conn.llm_base_url,
+            conn.llm_api_key_encrypted,
+            conn.available_for_experiments,
+        ):
+            raise _judge_in_use()
+        if db.is_modified(conn, include_collections=False):
+            now = utc_now_naive()
+            if conn.updated_at is not None and conn.updated_at >= now:
+                now = conn.updated_at + timedelta(microseconds=1)
+            conn.updated_at = now
         db.commit()
     except IntegrityError:
         db.rollback()
         raise HTTPException(
             status_code=400, detail="A connection with that name already exists"
         )
+    except Exception:
+        db.rollback()
+        raise
     db.refresh(conn)
     logger.info("LLM connection %s saved in project %s", conn.id, project_id)
     return _serialize_connection(conn)

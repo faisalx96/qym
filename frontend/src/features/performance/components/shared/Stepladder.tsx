@@ -3,6 +3,8 @@ import type { PerformancePlanStage } from '@/api/performance';
 import { Mark, TipBody } from '@/ui/Chart';
 import { span } from '../../lib/format';
 import { OUTCOME_TONE, OUTCOME_WORDS, type LevelOutcome } from '../../lib/status';
+import { axisScale } from './axis';
+import { Legend } from './marks';
 import { Plot } from './Plot';
 import styles from './shared.module.css';
 
@@ -33,6 +35,31 @@ export interface StepladderProps {
   compact?: boolean;
 }
 
+const isHold = (stage: PerformancePlanStage) => stage.role === 'hold' || stage.role === 'steady';
+
+/** A missing outcome is a waiting hold only if that hold actually appears in the plan. */
+export function StepladderLegend({
+  stages,
+  outcomes,
+  done,
+}: Pick<StepladderProps, 'stages'> & { outcomes: Record<number, LevelOutcome>; done?: boolean }) {
+  const shown = new Set(stages.filter(isHold).map((hold) => outcomes[hold.target_users] ?? 'waiting'));
+  if (!shown.size) return null;
+  const order: LevelOutcome[] = ['pass', 'break', 'not_counted', 'measuring', 'not_finished', 'waiting'];
+  const words = { ...OUTCOME_WORDS };
+  if (done !== undefined) {
+    words.measuring = 'Measuring';
+    words.waiting = done ? 'Not reached' : 'Waiting';
+  }
+  return (
+    <Legend
+      items={order
+        .filter((key) => shown.has(key))
+        .map((key) => ({ label: words[key], tone: OUTCOME_TONE[key] }))}
+    />
+  );
+}
+
 /** A hold label's digit width and height at the small font, and its distance from the marker line, in px. */
 const LABEL_CHAR = 7;
 const LABEL_HEIGHT = 10;
@@ -51,8 +78,12 @@ export function Stepladder({
   compact = false,
 }: StepladderProps) {
   const total = stages[stages.length - 1]?.end_s ?? 0;
-  const top = Math.max(baseline, 1, ...stages.map((stage) => stage.target_users));
-  const holds = stages.filter((stage) => stage.role === 'hold' || stage.role === 'steady');
+  const scale = axisScale(
+    stages.map((stage) => stage.target_users),
+    baseline,
+    true,
+  );
+  const holds = stages.filter(isHold);
   const m = compact ? { l: 4, r: 4, t: 18, b: 4 } : { l: 34, r: 12, t: 22, b: 24 };
   const marker = endedS ?? nowS;
   const until = marker === undefined ? undefined : Math.min(Math.max(marker, 0), total);
@@ -64,7 +95,9 @@ export function Stepladder({
       {(width) => {
         if (!total) return null;
         const x = (second: number) => m.l + (second / total) * (width - m.l - m.r);
-        const y = (users: number) => height - m.b - (users / (top * 1.15)) * (height - m.t - m.b);
+        // Reserve the label itself before applying the scale's headroom, including in New run's preview.
+        const plotHeight = height - m.t - m.b - (compact ? 0 : LABEL_HEIGHT);
+        const y = (users: number) => height - m.b - (users / scale.max) * plotHeight;
         const points = (limit: number) => {
           const list: [number, number][] = [[0, baseline]];
           for (const stage of stages) {
@@ -76,9 +109,18 @@ export function Stepladder({
           }
           return list.map(([second, users]) => `${x(second).toFixed(1)},${y(users).toFixed(1)}`).join(' ');
         };
-        const stepMin = total > 5400 ? 30 : total > 2400 ? 10 : total > 900 ? 5 : 1;
+        const available = Math.max(1, Math.floor((width - m.l - m.r) / 44));
+        const stepMin = Math.max(1, Math.ceil(total / 60 / available));
         const minutes = Array.from({ length: Math.floor(total / 60 / stepMin) + 1 }, (_, i) => i * stepMin);
         const mx = until === undefined ? undefined : x(until);
+        // A lower hold can fall just below an integer tick. Lift its label clear of the grid
+        // before cutting the live marker, so both lines respect the same label box.
+        const labelY = (users: number, lift = 0) => {
+          const base = y(users) - 5 - lift;
+          if (compact) return base;
+          const near = scale.ticks.find((tick) => y(tick) >= base - LABEL_HEIGHT - 2 && y(tick) <= base + 3);
+          return near === undefined ? base : y(near) - 5;
+        };
         // A hold's label never sits under the marker line: it moves beside the line inside its hold, or, when
         // the hold is too narrow for that, the line is broken around it.
         let cut: [number, number] | undefined;
@@ -87,7 +129,7 @@ export function Stepladder({
           const left = x(hold.start_s);
           const wide = x(hold.end_s) - left;
           const mid = left + wide / 2;
-          if (mx === undefined || wide <= 18) continue;
+          if (mx === undefined || wide < String(hold.target_users).length * LABEL_CHAR + LABEL_GAP) continue;
           const half = (String(hold.target_users).length * LABEL_CHAR) / 2;
           if (Math.abs(mx - mid) >= half + LABEL_GAP) continue;
           const before = mx - LABEL_GAP - left;
@@ -100,7 +142,7 @@ export function Stepladder({
           } else {
             // Too narrow: the label stays centred, a little higher so it also clears the "now" dot, and the
             // line leaves a gap as tall as the label's whole box.
-            const base = y(hold.target_users) - 5 - LABEL_LIFT;
+            const base = labelY(hold.target_users, LABEL_LIFT);
             labels.set(hold.start_s, { x: mid, anchor: 'middle', lift: LABEL_LIFT });
             cut = [base - LABEL_HEIGHT - 4, base + 4];
           }
@@ -109,7 +151,7 @@ export function Stepladder({
           <>
             {compact
               ? null
-              : [...new Set([0, Math.round(top / 2), top])].map((users) => (
+              : scale.ticks.map((users) => (
                   <g key={users}>
                     <line className={styles.gridLine} x1={m.l} x2={width - m.r} y1={y(users)} y2={y(users)} />
                     <text className={styles.tick} x={m.l - 6} y={y(users) + 4} textAnchor="end">
@@ -125,7 +167,7 @@ export function Stepladder({
                     className={styles.tick}
                     x={x(minute * 60)}
                     y={height - 6}
-                    textAnchor={minute ? 'middle' : 'start'}
+                    textAnchor={minute === 0 ? 'start' : x(minute * 60) > width - 28 ? 'end' : 'middle'}
                   >
                     {minute}m
                   </text>
@@ -157,12 +199,12 @@ export function Stepladder({
                       />
                     }
                   />
-                  {wide > 18 ? (
+                  {wide >= String(hold.target_users).length * LABEL_CHAR + LABEL_GAP ? (
                     <text
                       className={styles.holdLabel}
                       data-tone={tone}
                       x={labels.get(hold.start_s)?.x ?? left + wide / 2}
-                      y={y(hold.target_users) - 5 - (labels.get(hold.start_s)?.lift ?? 0)}
+                      y={labelY(hold.target_users, labels.get(hold.start_s)?.lift)}
                       textAnchor={labels.get(hold.start_s)?.anchor ?? 'middle'}
                     >
                       {hold.target_users}

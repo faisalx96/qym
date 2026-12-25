@@ -124,6 +124,7 @@ use `kind: recorded`, a null target ID and no tokens.
 Use the run's asks and readings (1, 3 or 5) over the defaults in settings.
 Settings contain judge, instructions, scoring, drawing, chart_types, answers
 and asking. Null text or contract selects the worker's built-in values.
+`drawing.theme` sets the new tool's chart colours (`default` | `gold` | `executive`). Missing means `default`.
 The model list starts empty. Judging requires a connection and one to five
 model names. Try them in order. Divide point settings and weights by 100.
 For chat, renew at `auth_server` (or `base_url` if null) plus `auth_path`.

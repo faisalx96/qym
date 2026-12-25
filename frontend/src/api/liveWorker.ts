@@ -199,7 +199,8 @@ export interface CreateWorkerJob {
   redo?: ('failed' | 'inconclusive' | 'all')[];
 }
 
-const workerKey = (slug: string, source: string) => ['project', slug, 'live', 'worker', source];
+export const liveWorkersKey = (slug: string) => ['project', slug, 'live', 'worker'] as const;
+const workerKey = (slug: string, source: string) => [...liveWorkersKey(slug), source];
 function livePath(
   slug: string,
   source: string,

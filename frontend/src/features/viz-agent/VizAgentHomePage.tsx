@@ -2,11 +2,13 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useVizHome, useVizRuns, vizRunActive, type VizRunsPage } from '@/api/vizAgent';
 import { projectPath, vizAgentPath, vizRunPath } from '@/app/routes';
-import { fullWidth, useDocumentTitle, useMediaQuery, useProjectContext } from '@/features/shell';
+import { Name, Person } from '@/features/performance/components/shared/Name';
+import { fullWidth, useDocumentTitle, useProjectContext } from '@/features/shell';
 import { formatTableDate } from '@/lib/dates';
 import { useSearchParamsState } from '@/lib/url-state';
 import {
   Checkbox,
+  DatasetTag,
   DataTable,
   EmptyState,
   Icon,
@@ -18,9 +20,10 @@ import {
   TextLink,
   type Column,
 } from '@/ui';
+import { useRunColumns } from './components/columns';
 import { LoadError } from './components/LoadError';
 import { ResultBar } from './components/ResultsSummary';
-import { DatasetTag, ProgressBar, RunProgress, RunState } from './components/RunProgress';
+import { ProgressBar, RunProgress, RunState } from './components/RunProgress';
 import { ToolTag, WorkerStrip } from './components/shared';
 import { pageSize } from './filters';
 import { questions, resultCounts, times } from './results';
@@ -32,7 +35,7 @@ function RunResultCell({ run }: { run: RunSummary }) {
   const active = vizRunActive(run.status);
   const counts = run.result ? resultCounts(run.result) : [];
   return (
-    <div className={s.cell}>
+    <div className={s.resultCell}>
       {active && <ProgressBar run={run} />}
       {run.status !== 'finished' && <RunState status={run.status} />}
       {run.status === 'failed' && <div>{run.error || run.status_reason?.replaceAll('_', ' ')}</div>}
@@ -45,12 +48,13 @@ function RunResultCell({ run }: { run: RunSummary }) {
       ) : counts.length ? (
         <>
           <ResultBar counts={counts} />
-          {counts.map(({ label, key, count }, i) => (
-            <span key={key}>
-              {i ? ' · ' : ''}
-              {label} <strong>{count}</strong>
-            </span>
-          ))}
+          <div className={s.counts}>
+            {counts.map(({ label, key, count }) => (
+              <span key={key}>
+                {label} <strong>{count}</strong>
+              </span>
+            ))}
+          </div>
         </>
       ) : (
         'No results'
@@ -59,11 +63,36 @@ function RunResultCell({ run }: { run: RunSummary }) {
   );
 }
 
+function Started({ run }: { run: RunSummary }) {
+  return (
+    <div className={s.cell}>
+      <div>{formatTableDate(run.started_at ?? run.requested_at)}</div>
+      {run.requested_by ? <Person {...run.requested_by} /> : '—'}
+    </div>
+  );
+}
+
+function Charts({ run }: { run: RunSummary }) {
+  return (
+    <div className={s.cell}>
+      {run.tools.length
+        ? run.tools.map((tool, i) => (
+            <div key={tool.key}>
+              <ToolTag tool={tool} series={run.tools.length > 1 ? (i ? 2 : 1) : undefined} />
+            </div>
+          ))
+        : vizRunActive(run.status)
+          ? 'None yet'
+          : 'None'}
+    </div>
+  );
+}
+
 function RunList({ data, page }: { data: VizRunsPage; page: number }) {
   const { slug } = useProjectContext();
   const { get, replaceUrlQuery } = useSearchParamsState();
   const [selected, setSelected] = useState<RunSummary[]>([]);
-  const narrow = useMediaQuery('(min-width: 640px) and (max-width: 1199px)');
+  const layout = useRunColumns();
   const environment = get('environment');
   const [before, after] = selected;
   const compare = new URLSearchParams();
@@ -74,12 +103,10 @@ function RunList({ data, page }: { data: VizRunsPage; page: number }) {
   const columns: Column<RunSummary>[] = [
     {
       id: 'select',
-      header: 'Compare',
-      priority: 1,
-      width: 44,
+      ...layout.select,
       hideLabel: true,
       grow: false,
-      cell: (run) => {
+      cell: (run, { card }) => {
         if (!run.tools.length || vizRunActive(run.status)) return null;
         const picked = selected.some((r) => r.id === run.id);
         return (
@@ -94,122 +121,97 @@ function RunList({ data, page }: { data: VizRunsPage; page: number }) {
                   : items.filter((item) => item.id !== run.id),
               )
             }
-          />
+          >
+            {card && 'Compare'}
+          </Checkbox>
         );
       },
     },
     {
       id: 'run',
-      header: 'Run',
-      priority: 1,
-      cardTitle: true,
-      width: narrow ? 96 : 132,
+      ...layout.run,
       cell: (run) => (
         <div className={s.cell}>
           <Link data-link="name" className={s.name} to={vizRunPath(slug, run.id)}>
             Run {run.number}
           </Link>
-          {run.name && run.name !== `Run ${run.number}` && <div dir="auto">{run.name}</div>}
-          {narrow && (
+          {run.name && run.name !== `Run ${run.number}` && (
             <div>
-              {formatTableDate(run.started_at ?? run.requested_at)}
-              <div dir="auto">{run.requested_by?.name}</div>
+              <Name text={run.name} />
             </div>
           )}
+          {!layout.environment && (
+            <div>
+              <Name text={run.environment.name} />
+            </div>
+          )}
+          {!layout.started && <Started run={run} />}
         </div>
       ),
     },
   ];
-  if (!narrow)
+  if (layout.started)
     columns.push({
       id: 'started',
-      header: 'Started',
-      priority: 2,
-      width: 78,
-      cell: (run) => (
-        <div className={s.cell}>
-          {formatTableDate(run.started_at ?? run.requested_at)}
-          <div dir="auto">{run.requested_by?.name}</div>
-        </div>
-      ),
+      ...layout.started,
+      cell: (run) => <Started run={run} />,
     });
-  columns.push(
-    {
+  if (layout.environment)
+    columns.push({
       id: 'environment',
-      header: 'Environment',
-      priority: 2,
-      width: 100,
-      cell: (run) => (
-        <div className={s.cell} dir="auto">
-          {run.environment.name}
+      ...layout.environment,
+      cell: (run) => <Name text={run.environment.name} />,
+    });
+  columns.push({
+    id: 'questions',
+    ...layout.questions,
+    cell: (run) => (
+      <div className={s.cell}>
+        <DatasetTag name={run.dataset.name} version={run.dataset.version} truncate />
+        <div>
+          {questions(run.questions_total)}, asked {times(run.asks)}
         </div>
-      ),
-    },
-    {
-      id: 'questions',
-      header: 'Questions',
-      priority: 2,
-      width: 94,
-      cell: (run) => (
-        <div className={s.cell}>
-          <DatasetTag dataset={run.dataset} />
-          <div>
-            {questions(run.questions_total)}, asked {times(run.asks)}
-          </div>
-        </div>
-      ),
-    },
-    {
+        {!layout.charts && <Charts run={run} />}
+      </div>
+    ),
+  });
+  if (layout.charts)
+    columns.push({
       id: 'charts',
-      header: 'Charts',
-      priority: 2,
-      width: 96,
-      cell: (run) => (
-        <div className={s.cell}>
-          {run.tools.length
-            ? run.tools.map((tool, i) => (
-                <div key={tool.key}>
-                  <ToolTag tool={tool} series={run.tools.length > 1 ? (i ? 2 : 1) : undefined} />
-                </div>
-              ))
-            : vizRunActive(run.status)
-              ? 'None yet'
-              : 'None'}
-          {narrow && <Judge run={run} />}
-        </div>
-      ),
-    },
-    { id: 'result', header: 'Result', priority: 2, width: 100, cell: (run) => <RunResultCell run={run} /> },
-  );
-  if (!narrow)
+      ...layout.charts,
+      cell: (run) => <Charts run={run} />,
+    });
+  columns.push({
+    id: 'result',
+    ...layout.result,
+    cell: (run) => <RunResultCell run={run} />,
+  });
+  if (layout.judge)
     columns.push({
       id: 'judge',
-      header: 'Judge',
-      priority: 2,
-      width: 108,
+      ...layout.judge,
       cell: (run) => (
         <div className={s.cell}>
           <Judge run={run} />
         </div>
       ),
     });
-  columns.push({
-    id: 'people',
-    header: 'People',
-    priority: 2,
-    width: 76,
-    cell: (run) => (
-      <div className={s.cell}>
-        {run.people.reviewed ? (
-          <>
-            {run.people.agree} of {run.people.reviewed} agree<div>{run.people.reviewed} reviewed</div>
-          </>
-        ) : (
-          'Not reviewed'
-        )}
-      </div>
-    ),
-  });
+  if (layout.people)
+    columns.push({
+      id: 'people',
+      ...layout.people,
+      cell: (run) => (
+        <div className={s.cell}>
+          {run.people.reviewed ? (
+            <>
+              {run.people.agree} of {run.people.reviewed} agree<div>{run.people.reviewed} reviewed</div>
+            </>
+          ) : (
+            'Not reviewed'
+          )}
+        </div>
+      ),
+    });
   return (
     <section className={s.section}>
       <SectionHeader
@@ -224,6 +226,8 @@ function RunList({ data, page }: { data: VizRunsPage; page: number }) {
         rowKey={(r) => r.id}
         rowHref={(r) => vizRunPath(slug, r.id)}
         columns={columns.map((col) => ({ ...col, resizable: false }))}
+        responsive="cards"
+        verticalAlign="first-line-center"
         fit="declared"
         densityLocked
         columnMenu={false}
@@ -237,7 +241,8 @@ function RunList({ data, page }: { data: VizRunsPage; page: number }) {
                 label="Environment"
                 hideLabel
                 width="min(100%, 184px)"
-                wrapValue
+                renderItem={(item) => <Name text={item.label} />}
+                renderValue={(item) => <Name text={item.label} />}
                 value={environment || ''}
                 items={[
                   { key: '', label: 'All environments' },
@@ -257,7 +262,6 @@ function RunList({ data, page }: { data: VizRunsPage; page: number }) {
           }
         />
         <DataTable.Footer
-          layout="spread"
           pagination={{
             total: data.total,
             page,
@@ -265,7 +269,6 @@ function RunList({ data, page }: { data: VizRunsPage; page: number }) {
             noun: 'runs',
             onPageChange: (next) => replaceUrlQuery({ page: next }),
           }}
-          trailing="Newest first"
         />
       </DataTable>
     </section>
@@ -275,7 +278,11 @@ function RunList({ data, page }: { data: VizRunsPage; page: number }) {
 function Judge({ run }: { run: RunSummary }) {
   return run.judge.enabled ? (
     <div>
-      {run.judge.model && <strong>{run.judge.model}</strong>}
+      {run.judge.model && (
+        <strong>
+          <Name text={run.judge.model} />
+        </strong>
+      )}
       <div>
         {run.judge.readings} {run.judge.readings === 1 ? 'reading' : 'readings'} per chart
       </div>
@@ -301,45 +308,49 @@ export function VizAgentHomePage() {
   return (
     <div className={`${fullWidth} ${s.page}`}>
       <PageHeader
+        wrap
         title="Viz agent"
-        meta={['Each run checks the charts drawn for your questions. A judge can also read the pictures.']}
+        description="Each run checks the charts drawn for your questions. A judge can also read the pictures."
         actions={
-          <>
-            <LinkButton to={vizAgentPath(slug, 'compare')} icon={<Icon name="split" size={12} />}>
-              Compare runs
+          data?.can.start &&
+          !readOnly && (
+            <LinkButton
+              to={vizAgentPath(slug, 'new')}
+              variant="primary"
+              icon={<Icon name="plus" size={12} />}
+              isDisabled={!!data.active || data.worker.state !== 'connected'}
+              disabledReason={
+                data.worker.state !== 'connected'
+                  ? 'Connect the worker before starting a run.'
+                  : 'Wait for the active run to finish.'
+              }
+            >
+              New run
             </LinkButton>
-            {data?.can.start && !readOnly && (
-              <LinkButton
-                to={vizAgentPath(slug, 'new')}
-                variant="primary"
-                icon={<Icon name="plus" size={12} />}
-                isDisabled={!!data.active}
-                disabledReason="Wait for the active run to finish."
-              >
-                New run
-              </LinkButton>
-            )}
-          </>
+          )
         }
       />
       <div className={s.stack}>
         <LoadError query={home} />
         {data && (
           <>
-            <div className={s.worker}>
-              <WorkerStrip worker={data.worker} />
-              <div className={s.row}>
-                <TextLink to={projectPath(slug, 'datasets')}>Datasets</TextLink>
-                <TextLink to={vizAgentPath(slug, 'environments')}>Environments</TextLink>
-                <TextLink to={vizAgentPath(slug, 'settings')}>Settings</TextLink>
-              </div>
-            </div>
+            <WorkerStrip
+              worker={data.worker}
+              links={
+                <>
+                  <TextLink to={projectPath(slug, 'datasets')}>Datasets</TextLink>
+                  <TextLink to={vizAgentPath(slug, 'environments')}>Environments</TextLink>
+                  <TextLink to={vizAgentPath(slug, 'settings')}>Settings</TextLink>
+                </>
+              }
+            />
             {data.active && <RunProgress key={data.active.id} run={data.active} home />}
             <LoadError query={runs} />
           </>
         )}
+        {data &&
+          (runs.isPending ? <VizRowsSkeleton home /> : runs.data && <RunList data={runs.data} page={page} />)}
       </div>
-      {data && (runs.isPending ? <VizRowsSkeleton /> : runs.data && <RunList data={runs.data} page={page} />)}
     </div>
   );
 }

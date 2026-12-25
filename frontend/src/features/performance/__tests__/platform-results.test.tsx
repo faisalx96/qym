@@ -1,7 +1,8 @@
 import { expect, it, vi } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { PerformanceVerdict } from '@/api/performance';
+import { performanceTargetSummaries } from '@/features/dev/performanceFixtures';
 import { MixedHome } from '../components/platform/PlatformHome';
 import { PlatformRun } from '../components/platform/PlatformRun';
 import { PlatformCharts } from '../components/platform/PlatformProgress';
@@ -125,6 +126,30 @@ it('stops a platform run from Home with a reason and preserves the measured resu
       { reason: 'Load window ended' },
     ]),
   );
+});
+it('falls back from an archived chat target and keeps it out of both capacity pickers', async () => {
+  const home = platformHome();
+  const chat = { ...performanceTargetSummaries[0]!, name: 'Chat' };
+  const archived = { ...chat, id: 'old-chat', name: 'Old chat', archived: true };
+  home.targets = [archived, chat, { ...platformTarget, name: 'Platform' }];
+  const chatCard = {
+    target: chat,
+    kind: 'chat',
+    metric: 'answer_p95',
+    label: 'Answer p95 at safe load',
+    result: null,
+  } as const;
+  home.capacity_cards.unshift({ ...chatCard, target: archived }, chatCard);
+  setup(<MixedHome slug="demo" home={home} staleSince={null} onRetry={vi.fn()} />, {
+    path: `/projects/demo/performance?capacity=${archived.id}`,
+    server: { reads: { '/runs': () => ({ ...home.runs, total: 0, rows: [] }) } },
+  });
+  const picker = () => within(screen.getByRole('radiogroup', { name: 'Target' }));
+  expect(picker().getByRole('radio', { name: chat.name })).toBeChecked();
+  expect(picker().queryByRole('radio', { name: archived.name })).toBeNull();
+  await userEvent.click(picker().getByRole('radio', { name: 'Platform' }));
+  expect(picker().getByRole('radio', { name: 'Platform' })).toBeChecked();
+  expect(picker().queryByRole('radio', { name: archived.name })).toBeNull();
 });
 it('keeps platform Home controls hidden for a viewer', () => {
   const home = platformHome('running');

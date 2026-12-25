@@ -1,3 +1,4 @@
+import { chartThemeLabel } from '../../results';
 import type { SettingsValues } from '../../types';
 
 export const titles = {
@@ -169,7 +170,7 @@ export function summaries(v: SettingsValues): Record<Section, string> {
         ? 'Built-in instructions'
         : `Custom instructions · ${v.instructions.text.length} characters`,
     scoring: `Answers ${w.answers}, type ${w.type}, numbers ${w.numbers}, clarity ${w.clear}, title ${w.title} · better by over ${scoring.better_by} points`,
-    drawing: `Text under ${drawing.tiny_text_px} px · map places under ${drawing.map_min_area_px2} px² · ${drawing.width} px wide, ${drawing.mode}`,
+    drawing: `Text under ${drawing.tiny_text_px} px · map places under ${drawing.map_min_area_px2} px² · ${drawing.width} px wide, ${drawing.mode} · ${chartThemeLabel[drawing.theme]}`,
     chart_types: `${types.same.length} matching pair${types.same.length === 1 ? '' : 's'} · ${types.names.length} extra names · type lists ${types.use_lists ? 'on' : 'off'}`,
     answers: `${v.answers.contract === null ? 'Built-in' : 'Custom'} event and field names for answers`,
     asking: `Ask each question ${asking.asks === 1 ? 'once' : asking.asks + ' times'} · ${asking.parallel} at a time · ${asking.timeout_s}s limit · ${asking.pause_s}s pause`,

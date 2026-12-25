@@ -5,6 +5,8 @@
  */
 import type { PerformanceThreshold } from '@/api/performance';
 import { count, pct, secs } from '../../lib/format';
+import type { RunAnswerData } from './answers';
+import { hasTimings } from './levels';
 
 export interface LimitWords {
   /** What was allowed: "95% of answers within 4s". */
@@ -51,10 +53,24 @@ function metricName(metric: string): string {
   return words ? words[0]!.toUpperCase() + words.slice(1) : 'Limit';
 }
 
+const LEVEL_SCOPE = /^level[\s:_-]*(\d+)$/i;
+
 function whereWords(scope: string): string {
   if (/^run$/i.test(scope.trim())) return 'Whole run';
-  const level = /^level[\s:_-]*(\d+)$/i.exec(scope.trim());
+  const level = LEVEL_SCOPE.exec(scope.trim());
   return level ? `Level ${level[1]}` : scope;
+}
+
+/** Keep the configured limit and verdict even when there is no successful answer to time. */
+export function runThresholds(read: RunAnswerData): PerformanceThreshold[] {
+  const summary = read.summary;
+  if (!summary) return [];
+  return summary.thresholds.map((item) => {
+    if (!TIME.includes(item.metric)) return item;
+    const scope = LEVEL_SCOPE.exec((item.scope ?? '').trim());
+    const level = scope ? summary.levels.find((row) => row.level === Number(scope[1])) : undefined;
+    return hasTimings(level, read) ? item : { ...item, measured: null };
+  });
 }
 
 /** An expression this page does not know, still in words: "Checks: share above 90%". */

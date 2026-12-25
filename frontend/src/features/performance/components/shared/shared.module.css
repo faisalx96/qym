@@ -38,7 +38,7 @@
 .swatch[data-shape='line'] {
   inline-size: var(--space-md);
   block-size: 0;
-  border-block-start: 2px dashed var(--tone);
+  border-block-start: 2px dashed var(--tone-fill, var(--tone));
   border-radius: 0;
   background: none;
 }
@@ -112,6 +112,14 @@
   fill: color-mix(in srgb, var(--tone-fill, var(--tone)) var(--tint-strong), transparent);
 }
 
+.tick[data-caption],
+.holdLabel {
+  paint-order: stroke;
+  stroke: var(--card-bg);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
 .holdLabel {
   font-size: var(--font-sm);
   font-weight: 600;
@@ -124,19 +132,14 @@
 }
 
 .limitLine {
-  stroke: var(--error);
+  stroke: var(--error-fill);
   stroke-width: 1;
   stroke-dasharray: 4 3;
 }
 
-.limitText {
-  font-size: var(--font-sm);
-  fill: var(--error-text);
-}
-
 .seriesLine {
   fill: none;
-  stroke: var(--tone);
+  stroke: var(--tone-fill, var(--tone));
   stroke-width: 2;
   stroke-linejoin: round;
 }
@@ -165,4 +168,24 @@
 .emptyPlot {
   display: grid;
   place-items: center;
+}
+
+.name,
+.person {
+  display: inline-flex;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  vertical-align: middle;
+  font-family: var(--font-sans);
+}
+
+.name > span {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.personValue {
+  max-inline-size: 100%;
 }

@@ -3,18 +3,14 @@ import { useQueryClient } from '@tanstack/react-query';
 import { isPerformanceSwitchedOff, type PerformanceTarget } from '@/api/performance';
 import { isPlatformTarget, useMixedPerformanceTargets } from '@/api/performancePlatform';
 import { useVizWorker, vizKeys } from '@/api/vizAgent';
-import {
-  DEFAULT_REFRESH_COOKIE_NAME,
-  TargetDialog,
-} from '@/features/performance/components/new/TargetDialog';
+import { DEFAULT_REFRESH_COOKIE_NAME } from '@/features/performance/components/new/TargetDialog';
 import { SignInTag } from '@/features/performance/components/new/parts';
-import { MANAGER_ONLY } from '@/features/performance/components/targets/TargetsTable';
+import { Name, Person } from '@/features/performance/components/shared/Name';
 import styles from '@/features/performance/components/targets/targets.module.css';
 import { useDocumentTitle } from '@/features/shell/hooks';
 import { fullWidth } from '@/features/shell/layout';
 import { useProjectContext } from '@/features/shell/ProjectContext';
 import { formatTableDate } from '@/lib/dates';
-import { textDirAttrs } from '@/lib/text';
 import {
   Button,
   Card,
@@ -28,10 +24,14 @@ import {
   StateTag,
   type Column,
 } from '@/ui';
+import { useEnvironmentColumns } from './components/columns';
+import { EnvironmentDialog } from './components/environments/EnvironmentDialog';
 import { TokenHelp } from './components/SetupHelp';
 import { SignInDialog } from './components/environments/SignInDialog';
 import local from './components/environments/environments.module.css';
 import { VizEnvironmentsSkeleton } from './VizSkeleton';
+
+const MANAGER_ONLY = 'Only a project manager can change environments.';
 
 type EnvironmentRow = { id: string; name: string; target: PerformanceTarget | null };
 
@@ -43,9 +43,13 @@ function SignIn({ target }: { target: PerformanceTarget }) {
         <SignInTag target={target} />
       </span>
       {refresh ? (
-        <span className={styles.muted}>
-          v{refresh.version} · Saved {formatTableDate(refresh.updated_at)}
-          {refresh.updated_by ? ` by ${refresh.updated_by}` : ''}
+        <span className={styles.saved} title={`Sign-in version ${refresh.version}`}>
+          <span>saved {formatTableDate(refresh.updated_at)}</span>
+          {refresh.updated_by && (
+            <span className={styles.savedBy}>
+              by <Person id={refresh.updated_by_user_id} name={refresh.updated_by} />
+            </span>
+          )}
         </span>
       ) : null}
     </span>
@@ -70,52 +74,42 @@ export function VizEnvironmentsPage() {
   if (worker.data?.recorded_questions)
     rows.unshift({ id: 'recorded', name: 'Recorded answers', target: null });
   const refresh = () => void client.invalidateQueries({ queryKey: vizKeys.setup(slug) });
+  const layout = useEnvironmentColumns();
   const columns: Column<EnvironmentRow>[] = [
     {
       id: 'name',
       resizable: false,
-      priority: 1,
-      header: 'Name',
-      width: 140,
+      ...layout.name,
       primary: true,
-      cardTitle: true,
-      wrap: true,
       cell: ({ name, target }) => (
-        <span className={styles.row}>
-          <strong {...textDirAttrs(name)}>{name}</strong>
-          {target?.is_production ? <StateTag tone="danger">Production</StateTag> : null}
-        </span>
+        <div className={styles.lines}>
+          <div className={styles.row}>
+            <Name text={name} />
+            {target?.is_production && <StateTag tone="danger">Production</StateTag>}
+          </div>
+          {target ? (
+            <span className={styles.host} dir="ltr">
+              {target.base_url}
+            </span>
+          ) : (
+            <span className={styles.muted}>Saved answers. Nothing is sent.</span>
+          )}
+        </div>
       ),
-    },
-    {
-      id: 'address',
-      resizable: false,
-      priority: 2,
-      header: 'Address',
-      flex: true,
-      minWidth: 150,
-      wrap: true,
-      cell: ({ target }) =>
-        target ? <span className={styles.host}>{target.base_url}</span> : 'Saved answers. Nothing is sent.',
     },
     {
       id: 'sign-in',
       resizable: false,
-      priority: 2,
-      header: 'Sign-in',
-      width: 190,
-      wrap: true,
+      ...layout.signIn,
       cell: ({ target }) => (target ? <SignIn target={target} /> : 'Not needed'),
     },
     {
       id: 'actions',
       resizable: false,
-      priority: 2,
-      header: 'Actions',
-      width: 170,
-      wrap: true,
-      cell: ({ target }) =>
-        target && !readOnly ? (
+      ...layout.actions,
+      cell: ({ target }, { card }) => {
+        if (!target || readOnly) return card ? <span className={styles.muted}>—</span> : null;
+        return (
           <Row gap="sm" wrap>
             <Button onPress={() => setEditing(target)} isDisabled={!manage} disabledReason={MANAGER_ONLY}>
               Edit
@@ -132,19 +126,17 @@ export function VizEnvironmentsPage() {
               {target.tokens.length ? 'Replace tokens' : 'Sign in'}
             </Button>
           </Row>
-        ) : null,
+        );
+      },
     },
   ];
   if (query.isPending || worker.isPending) return <VizEnvironmentsSkeleton />;
   return (
     <div className={`${fullWidth} ${styles.page}`}>
       <PageHeader
+        wrap
         title="Environments"
-        description={
-          <span className={local.intro}>
-            These are the same environments as in Performance. One sign-in works for both.
-          </span>
-        }
+        description="These are the same environments as in Performance. One sign-in works for both."
         actions={
           read && !readOnly ? (
             <Button
@@ -186,16 +178,19 @@ export function VizEnvironmentsPage() {
         ) : null}
         <div className={local.layout}>
           {rows.length ? (
-            <Card flush footer={`${rows.length} environment${rows.length === 1 ? '' : 's'}`}>
-              <DataTable
-                aria-label="Environments"
-                columns={columns}
-                rows={rows}
-                rowKey={(row) => row.id}
-                responsive="cards"
-                minWidth={660}
-              />
-            </Card>
+            <DataTable
+              aria-label="Environments"
+              columns={readOnly ? columns.filter((column) => column.id !== 'actions') : columns}
+              rows={rows}
+              rowKey={(row) => row.id}
+              responsive="cards"
+              verticalAlign="first-line-center"
+              fit="declared"
+              columnMenu={false}
+              densityLocked
+            >
+              <DataTable.Footer filterNote={`${rows.length} environment${rows.length === 1 ? '' : 's'}`} />
+            </DataTable>
           ) : !worker.isError && (read || off) ? (
             <Card>No environments yet.</Card>
           ) : null}
@@ -203,16 +198,15 @@ export function VizEnvironmentsPage() {
         </div>
       </Stack>
       {manage && editing ? (
-        <TargetDialog
+        <EnvironmentDialog
+          key={editing === 'new' ? editing : editing.id}
           slug={slug}
-          open
-          onOpenChange={(open) => {
-            if (!open) setEditing(null);
-          }}
+          onClose={() => setEditing(null)}
           target={editing === 'new' ? null : editing}
           targets={targets}
           maxUsersLimit={read?.platform_limits.max_users}
           onSaved={(saved) => {
+            setEditing(null);
             refresh();
             if (!saved.sign_in_ready && saved.can_save_tokens && read?.encryption_ready) setSigning(saved);
           }}

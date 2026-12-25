@@ -89,6 +89,7 @@ class Drawing(Values):
     map_name_limit: int = Field(default=7, ge=0, le=1000)
     shortened_weight: Points = 50
     shortened_cap: Points = 50
+    theme: Literal["default", "gold", "executive"] = "default"
 
 
 class TypeName(Values):
@@ -142,6 +143,14 @@ class SaveSettings(Values):
 
 def defaults() -> dict[str, Any]:
     return SettingsValues().model_dump(mode="json")
+
+
+def stored_values(values: dict[str, Any]) -> dict[str, Any]:
+    """Supply the theme for older versions and runs without rewriting their JSON."""
+    drawing = values.get("drawing", {})
+    if "theme" in drawing:
+        return values
+    return {**values, "drawing": {**drawing, "theme": Drawing().theme}}
 
 
 def current(db: Session, project_id: str) -> Optional[VizAgentSettings]:
@@ -218,16 +227,18 @@ def save(
 def version_payload(
     row: VizAgentSettings, previous: dict, names: dict, *, include_values: bool
 ) -> dict:
+    values = stored_values(row.values)
+    previous = stored_values(previous)
     result = {
         "version": row.version, "note": row.note,
         "created_at": to_api_timestamp(row.created_at),
         "created_by": names.get(row.created_by_user_id),
         "changed_sections": [
-            key for key in SettingsValues.model_fields if row.values.get(key) != previous.get(key)
+            key for key in SettingsValues.model_fields if values.get(key) != previous.get(key)
         ],
     }
     if include_values:
-        result["values"] = row.values
+        result["values"] = values
     return result
 
 
@@ -261,7 +272,7 @@ def page(db: Session, project_id: str, access: Access, now: datetime) -> dict:
         )
         for i, row in enumerate(rows)
     ]
-    latest = {**history[0], "values": rows[0].values} if rows else {
+    latest = {**history[0], "values": stored_values(rows[0].values)} if rows else {
         "version": 0, "created_at": "", "created_by": None, "note": None,
         "changed_sections": [], "values": defaults(),
     }

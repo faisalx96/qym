@@ -2,6 +2,7 @@
  * New run: the small pieces several steps share (the checks list, the three-part bar, the kind and environment
  * tags, the sign-in tag, and the option boxes).
  */
+import type { PlatformTarget } from '@/api/performancePlatform';
 import type { ReactNode } from 'react';
 import { Radio, RadioGroup as AriaRadioGroup, type RadioProps } from 'react-aria-components';
 import type { PerformanceCheckTone, PerformanceSetupTarget, PerformanceTier } from '@/api/performance';
@@ -68,22 +69,15 @@ export function MixBar({ mix, unit = '' }: { mix: Record<PerformanceTier, number
 }
 
 /** Whether the run can sign in on a target: the same words and tones on every step and page. */
-export function SignInTag({ target }: { target: PerformanceSetupTarget }) {
-  const expired = target.tokens.some((token) => token.name === 'refresh_token' && token.expired);
+export function SignInTag({ target }: { target: PerformanceSetupTarget | PlatformTarget }) {
+  const expired = target.tokens.some(
+    (token) => (token.name === 'refresh_token' || token.name === 'session_cookie') && token.expired,
+  );
   return (
     <StateTag tone={target.sign_in_ready ? 'success' : 'warning'}>
       {target.sign_in_ready ? 'Sign-in saved' : expired ? 'Sign-in ran out' : 'No sign-in saved'}
     </StateTag>
   );
-}
-
-/** 'https://host.example.org' -> 'host.example.org': the host of an address, for display. */
-export function hostOf(baseUrl: string): string {
-  try {
-    return new URL(baseUrl).host;
-  } catch {
-    return baseUrl.replace(/^[a-z]+:\/\//i, '');
-  }
 }
 
 /**

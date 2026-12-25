@@ -35,7 +35,10 @@ from qym_platform.services import viz_agent_verdicts as rules
 from qym_platform.services.performance_runs import PerformanceError
 from qym_platform.services.performance_views import Access, csv_safe
 from qym_platform.services.viz_agent_runs import run_summary
+from qym_platform.services.viz_agent_settings import stored_values
 from qym_platform.services.viz_agent_workers import ACTIVE
+
+_THEME_LABELS = {"default": "Insightor default", "gold": "Gold", "executive": "Executive"}
 
 _LABELS = {
     "bar": "Bars",
@@ -639,7 +642,7 @@ def _filter(
     )
 
 
-def _run_questions(
+def run_questions(
     db: Session, run: Run, user_id: str, filters: Filters, current: Optional[str] = None,
 ) -> Questions:
     tools = _tools(run)
@@ -651,7 +654,7 @@ def _run_questions(
 
 
 def question_page(db: Session, run: Run, user_id: str, filters: Filters) -> dict:
-    questions = _run_questions(db, run, user_id, filters)
+    questions = run_questions(db, run, user_id, filters)
     return {
         "items": [
             {
@@ -694,20 +697,29 @@ def _compare_with(db: Session, run: Run, scope: ColumnElement[bool]) -> Optional
 
 
 def run_detail(
-    db: Session, run: Run, access: Access, user_id: str, scope: ColumnElement[bool],
+    db: Session, run: Run, access: Access, user_id: str, scope: Optional[ColumnElement[bool]],
+    *, questions: Optional[Questions] = None,
 ) -> dict:
-    tools = _tools(run)
-    rows = _load(db, run, tools, user_id, header=True)
-    complete = [q for q in rows.values() if not q.pending]
-    questions = _filter(
-        complete, tools, _labels(db, run.project_id), Filters(sort="seq"), _margin(run),
-    )
-    votes = [q.votes for q in complete if q.votes["agree"] or q.votes["disagree"]]
+    """The report already has the unfiltered questions and needs no comparison suggestion."""
+    if questions is None:
+        tools = _tools(run)
+        rows = _load(db, run, tools, user_id, header=True)
+        questions = _filter(
+            [q for q in rows.values() if not q.pending], tools, _labels(db, run.project_id),
+            Filters(sort="seq"), _margin(run),
+        )
+    votes = [
+        q.votes for q in questions.rows
+        if not q.pending and (q.votes["agree"] or q.votes["disagree"])
+    ]
     people = {"reviewed": len(votes), "agree": sum(v["agree"] > v["disagree"] for v in votes)}
-    outcome = _result(tools, questions.counts()), people
+    outcome = _result(questions.tools, questions.counts()), people
     summary = run_summary(db, run, access, outcome=outcome)
-    suggestion = None if run.status in ACTIVE else _compare_with(db, run, scope)
-    return {**summary, **questions.totals(steady=True), "compare_with": suggestion}
+    suggestion = None if scope is None or run.status in ACTIVE else _compare_with(db, run, scope)
+    return {
+        **summary, **questions.totals(steady=True), "compare_with": suggestion,
+        "chart_theme": stored_values(run.settings)["drawing"]["theme"],
+    }
 
 
 def _judge(chart: Chart) -> Optional[dict]:
@@ -770,7 +782,7 @@ def _chart(
     }
 
 
-def _details(db: Session, slug: str, runs: Sequence[Run], q: Question, labels: dict) -> list[dict]:
+def question_sides(db: Session, slug: str, runs: Sequence[Run], q: Question, labels: dict) -> list[dict]:
     charts = defaultdict(list)
     query = (
         select(Chart, Picture.width, Picture.height, Picture.sha256)
@@ -792,11 +804,11 @@ def _details(db: Session, slug: str, runs: Sequence[Run], q: Question, labels: d
 def question_detail(
     db: Session, run: Run, summary: dict, slug: str, user_id: str, key: str, filters: Filters,
 ) -> dict:
-    questions = _run_questions(db, run, user_id, filters, current=key)
+    questions = run_questions(db, run, user_id, filters, current=key)
     q, neighbours = questions.question(db, key)
     return {
         **q.metadata(questions.labels), "run": summary, "neighbours": neighbours,
-        "sides": _details(db, slug, [run] * len(q.sides), q, questions.labels),
+        "sides": question_sides(db, slug, [run] * len(q.sides), q, questions.labels),
         "revision": _revision(run, (pair for side in q.sides for pair in side.chart_revisions)),
         "complete": not q.pending, "people": people(db, run, key, user_id),
     }
@@ -818,6 +830,7 @@ def settings_differ(a: Run, b: Run) -> list[str]:
         differences.append(
             f"The judge read each chart {_times(a.readings)} before and {_times(b.readings)} after."
         )
+    before, after = stored_values(a.settings), stored_values(b.settings)
     for section, message in (
         ("judge", "The judge settings changed."),
         ("instructions", "The judge received different instructions."),
@@ -828,7 +841,7 @@ def settings_differ(a: Run, b: Run) -> list[str]:
     ):
         if section in ("judge", "instructions") and not (a.judge_enabled and b.judge_enabled):
             continue
-        old, new = dict(a.settings.get(section, {})), dict(b.settings.get(section, {}))
+        old, new = dict(before.get(section, {})), dict(after.get(section, {}))
         if section == "judge":
             # The actual model and readings are recorded on the runs. Scheduling,
             # retries and the connection do not change how a chart is scored.
@@ -836,6 +849,12 @@ def settings_differ(a: Run, b: Run) -> list[str]:
             if not (a.judge_model and b.judge_model):
                 keys.add("models")
             old, new = ({k: cfg.get(k) for k in keys} for cfg in (old, new))
+        elif section == "drawing":
+            old_theme, new_theme = old.pop("theme"), new.pop("theme")
+            if old_theme != new_theme:
+                differences.append(
+                    f"Chart colours changed from {_THEME_LABELS[old_theme]} to {_THEME_LABELS[new_theme]}."
+                )
         if old != new:
             differences.append(message)
     return differences
@@ -899,7 +918,7 @@ def compare(
         return {
             "a": a, "b": b, "key": key, "question": q.question,
             "group_label": _label(q.group, labels) if q.group else None,
-            "sides": _details(db, slug, runs, q, labels),
+            "sides": question_sides(db, slug, runs, q, labels),
             "result": q.result, "data_changed": q.data_changed, "neighbours": neighbours,
         }
     counts = questions.counts()

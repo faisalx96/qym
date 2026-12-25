@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import sys
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -53,7 +54,10 @@ def session_factory(monkeypatch):
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
-    Base.metadata.create_all(engine)
+    # Migration 0021 allows NULL here, but the ORM infers NOT NULL from Mapped[datetime].
+    with monkeypatch.context() as schema:
+        schema.setattr(ProjectLlmConnection.__table__.c.updated_at, "nullable", True)
+        Base.metadata.create_all(engine)
     SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     with SessionLocal() as session:
         # Admins have access to every project, so no membership rows are needed.
@@ -145,6 +149,106 @@ def test_update_toggles_and_omission_keeps_value(client, session_factory) -> Non
     assert on["available_for_experiments"] is True
     with session_factory() as session:
         assert session.get(ProjectLlmConnection, conn_id).available_for_experiments
+
+
+def test_update_checks_the_expected_timestamp_only_when_supplied(
+    client, session_factory
+) -> None:
+    created = _create(client, "original")
+    conn_id = created["id"]
+    baseline = created["updated_at"]
+    unchanged = _update(client, conn_id, name="original", expected_updated_at=baseline)
+    assert unchanged["updated_at"] == baseline
+
+    saved = _update(client, conn_id, name="current", expected_updated_at=baseline)
+    assert saved["name"] == "current"
+    assert saved["updated_at"] != baseline
+    with session_factory() as session:
+        stored_key = session.get(ProjectLlmConnection, conn_id).llm_api_key_encrypted
+
+    stale = client.put(
+        f"{CONNECTIONS_URL}/{conn_id}",
+        headers=_headers(),
+        json={
+            "name": "stale",
+            "llm_base_url": "https://other.example.com/v1",
+            "llm_model": "other-model",
+            "llm_api_key": "sk-replacement-5678",
+            "expected_updated_at": baseline,
+        },
+    )
+    assert stale.status_code == 409
+    error = stale.json()["error"]
+    assert error["code"] == "connection_changed"
+    assert error["message"] == (
+        "Someone else changed this connection while you were editing."
+    )
+    assert "sk-replacement" not in stale.text and stored_key not in stale.text
+    with session_factory() as session:
+        conn = session.get(ProjectLlmConnection, conn_id)
+        assert conn.name == saved["name"]
+        assert conn.llm_base_url == saved["llm_base_url"]
+        assert conn.llm_model == saved["llm_model"]
+        assert conn.llm_api_key_encrypted == stored_key
+
+    assert _update(client, conn_id, name="legacy")["name"] == "legacy"
+
+
+def test_update_with_a_null_timestamp(client, session_factory) -> None:
+    conn_id = _create(client, "original")["id"]
+    legacy_id = _create(client, "legacy")["id"]
+    with session_factory() as session:
+        for row_id in (conn_id, legacy_id):
+            session.get(ProjectLlmConnection, row_id).updated_at = None
+        session.commit()
+
+    fields = {"name": "current", "llm_api_key": "__KEEP__", "expected_updated_at": None}
+    saved = _update(client, conn_id, **fields)
+    assert saved["name"] == "current"
+    assert saved["updated_at"] is not None
+
+    stale = client.put(f"{CONNECTIONS_URL}/{conn_id}", headers=_headers(), json=fields)
+    assert stale.status_code == 409
+    assert stale.json()["error"]["code"] == "connection_changed"
+
+    unchecked = _update(client, legacy_id, name="renamed")
+    assert unchecked["name"] == "renamed"
+    assert unchecked["updated_at"] is not None
+
+
+def test_update_rejects_a_change_between_read_and_claim(
+    client, session_factory, monkeypatch
+) -> None:
+    from qym_platform.api import projects as projects_api
+
+    created = _create(client, "original")
+    get_connection = projects_api._get_connection
+
+    def read_then_change(db, project_id, connection_id):
+        conn = get_connection(db, project_id, connection_id)
+        # Inject once, before the claim. The missing-row check must read normally.
+        monkeypatch.setattr(projects_api, "_get_connection", get_connection)
+        with session_factory() as other:
+            winner = other.get(ProjectLlmConnection, connection_id)
+            winner.name = "other manager"
+            winner.updated_at = conn.updated_at + timedelta(seconds=1)
+            other.commit()
+        return conn
+
+    monkeypatch.setattr(projects_api, "_get_connection", read_then_change)
+    result = client.put(
+        f"{CONNECTIONS_URL}/{created['id']}",
+        headers=_headers(),
+        json={
+            "name": "late save",
+            "llm_api_key": "__KEEP__",
+            "expected_updated_at": created["updated_at"],
+        },
+    )
+    assert result.status_code == 409
+    assert result.json()["error"]["code"] == "connection_changed"
+    with session_factory() as session:
+        assert session.get(ProjectLlmConnection, created["id"]).name == "other manager"
 
 
 def test_list_endpoint_filters_by_availability(client) -> None:

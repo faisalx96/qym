@@ -1,14 +1,9 @@
 /* Environments: the targets list beside sign-in help. */
-.intro {
-  display: block;
-  white-space: normal;
-}
-
 .layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(18rem, 28.5%);
   align-items: start;
-  gap: var(--space-md);
+  gap: var(--space-lg);
   overflow-wrap: anywhere;
 }
 
@@ -26,7 +21,7 @@
   margin-block-start: var(--space-sm);
 }
 
-@container (width < 980px) {
+@media (width < 1280px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);
   }

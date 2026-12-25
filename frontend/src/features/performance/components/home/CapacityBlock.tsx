@@ -20,28 +20,59 @@ import {
   Skeleton,
   StatStrip,
   StateTag,
-  UserName,
 } from '@/ui';
+import { Name, Person } from '../shared/Name';
 import { P95_HINT, secs } from '../../lib/format';
-import { Legend, LineChart, PlotCard, Quantity } from '../shared';
+import { LineChart, LineLegend, PlotCard, Quantity, type LineSeries } from '../shared';
+import { noSuccess } from '../run/answers';
 import { Seconds } from './Seconds';
 import { tagShape } from './placeholders';
-import {
-  axisTop,
-  capacityFilters,
-  latestResult,
-  leftOut,
-  trendNames,
-  trendOf,
-  type TrendPoint,
-} from './model';
+import { capacityFilters, latestResult, leftOut, trendNames, trendOf, type TrendPoint } from './model';
 import { INERT } from '@/features/shell/skeletons/parts';
 import styles from './home.module.css';
 
-/** Above this many targets the switch becomes a list. */
-const SWITCH_LIMIT = 5;
+type Choice = { id: string; name: string };
+
+export function TargetPicker({
+  targets,
+  value,
+  onChange,
+}: {
+  targets: Choice[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  const long =
+    targets.some((item) => item.name.length > 18) || targets.reduce((n, t) => n + t.name.length, 0) > 32;
+  if (targets.length > 3 || long)
+    return (
+      <Select
+        label="Target"
+        hideLabel
+        width="var(--search-width)"
+        items={targets.map((item) => ({ key: item.id, label: item.name }))}
+        renderItem={(item) => <Name text={item.label} />}
+        renderValue={(item) => <Name text={item.label} />}
+        value={value}
+        onChange={(key) => {
+          if (key !== null) onChange(String(key));
+        }}
+      />
+    );
+  return (
+    <SegmentedControl
+      label="Target"
+      className={styles.switcher}
+      options={targets.map((item) => ({ value: item.id, label: <Name text={item.name} /> }))}
+      value={value}
+      onChange={onChange}
+    />
+  );
+}
 
 function breakWords(run: PerformanceRunRow): string {
+  if (run.breaking_level_users === null && run.safe_load_users === null && run.max_users === null)
+    return 'no level broke a limit';
   if (run.breaking_level_users === null)
     return `no break up to ${run.safe_load_users ?? run.max_users} users`;
   if (run.breaking_reason === 'errors') return 'too many errors at this level';
@@ -87,7 +118,11 @@ function Numbers({
           key: 'breaks',
           label: 'Breaks at',
           value: latest ? (
-            <Quantity value={latest.breaking_level_users ?? '–'} unit="users" />
+            latest.breaking_level_users == null ? (
+              <span className={styles.words}>Not reached</span>
+            ) : (
+              <Quantity value={latest.breaking_level_users} unit="users" />
+            )
           ) : (
             pending('Breaks at')
           ),
@@ -107,7 +142,11 @@ function Numbers({
           key: 'p95',
           label: 'p95 at the safe load',
           help: P95_HINT,
-          value: latest ? <Seconds ms={latest.p95_at_safe_load_ms} /> : pending('p95 at the safe load'),
+          value: latest ? (
+            <Seconds ms={noSuccess(latest) ? null : latest.p95_at_safe_load_ms} />
+          ) : (
+            pending('p95 at the safe load')
+          ),
           sub: latest ? `time limit ${secs(latest.limit_ms, 0)}` : pending('time limit'),
         },
         {
@@ -125,7 +164,7 @@ function Numbers({
                 </Link>
                 {latest.requested_by ? (
                   <span className={styles.row}>
-                    by <UserName id={latest.requested_by_user_id} name={latest.requested_by} />
+                    by <Person id={latest.requested_by_user_id} name={latest.requested_by} />
                   </span>
                 ) : null}
               </span>
@@ -139,15 +178,16 @@ function Numbers({
   );
 }
 
-function TrendLegend() {
-  return (
-    <Legend
-      items={[
-        { label: 'Safe load', tone: 'success' },
-        { label: 'Breaks at', tone: 'danger', line: true },
-      ]}
-    />
-  );
+export function capacitySeries(points: TrendPoint[]): LineSeries[] {
+  return [
+    { name: 'Safe load', tone: 'success', values: points.map((point) => point.safe_load_users) },
+    {
+      name: 'Breaks at',
+      tone: 'danger',
+      dash: true,
+      values: points.map((point) => point.breaking_level_users),
+    },
+  ];
 }
 
 function Trend({
@@ -159,29 +199,22 @@ function Trend({
   points: TrendPoint[];
   skipped: string[];
 }) {
-  const highest = Math.max(
-    ...points.map((point) => Math.max(point.safe_load_users, point.breaking_level_users ?? 0)),
-  );
+  const series = capacitySeries(points);
   return (
     <PlotCard
       title="Capacity over time"
-      caption={`${target.name} · users · one point per Breakpoint run that gave a result, in date order`}
-      legend={<TrendLegend />}
+      caption={
+        <>
+          <Name text={target.name} /> · users · one point per Breakpoint run that gave a result, in date order
+        </>
+      }
+      legend={<LineLegend series={series} />}
     >
       <LineChart
         label={`Safe load and breaking level of ${target.name} over time`}
         xs={trendNames(points)}
-        yMax={axisTop(highest)}
         height={TREND_HEIGHT}
-        series={[
-          {
-            name: 'Breaks at',
-            tone: 'danger',
-            dash: true,
-            values: points.map((point) => point.breaking_level_users),
-          },
-          { name: 'Safe load', tone: 'success', values: points.map((point) => point.safe_load_users) },
-        ]}
+        series={series}
       />
       {skipped.length ? <p className={styles.note}>Not charted: {skipped.join('; ')}.</p> : null}
     </PlotCard>
@@ -192,6 +225,7 @@ export function CapacityBlock({
   slug,
   home,
   targetId,
+  choices,
   onTargetChange,
   canStart,
   cannotStartReason,
@@ -199,6 +233,7 @@ export function CapacityBlock({
   slug: string;
   home: PerformanceHome;
   targetId: string;
+  choices?: Choice[];
   onTargetChange: (id: string) => void;
   canStart: boolean;
   cannotStartReason?: string;
@@ -221,22 +256,7 @@ export function CapacityBlock({
       wrap
       actions={
         <div className={styles.aside}>
-          {targets.length > SWITCH_LIMIT ? (
-            <Select
-              label="Target"
-              hideLabel
-              items={targets.map((item) => ({ key: item.id, label: item.name }))}
-              value={targetId}
-              onChange={(key) => (key === null ? undefined : onTargetChange(String(key)))}
-            />
-          ) : (
-            <SegmentedControl
-              label="Target"
-              options={targets.map((item) => ({ value: item.id, label: item.name }))}
-              value={targetId}
-              onChange={onTargetChange}
-            />
-          )}
+          <TargetPicker targets={choices ?? targets} value={targetId} onChange={onTargetChange} />
           <StateTag tone={target.sign_in_ready ? 'success' : 'warning'}>
             {target.sign_in_ready ? 'Sign-in saved' : 'No sign-in saved'}
           </StateTag>
@@ -271,7 +291,11 @@ export function CapacityBlock({
         <Card>
           <EmptyState
             compact
-            title={`No capacity result for ${target.name} yet`}
+            title={
+              <>
+                No capacity result for <Name text={target.name} /> yet
+              </>
+            }
             body="A capacity result needs a Breakpoint run that finishes."
           />
         </Card>
@@ -309,7 +333,7 @@ export function CapacityFrame() {
             {pending('the target')} · users · one point per Breakpoint run that gave a result, in date order
           </>
         }
-        legend={<TrendLegend />}
+        legend={pending('the legend')}
       >
         <Skeleton kind="chart" height={TREND_HEIGHT} label="Loading the capacity over time" />
       </PlotCard>

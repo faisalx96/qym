@@ -122,7 +122,7 @@ it('shows the runner, the run in progress, the capacity of its target and every 
   expect(within(card).getByText('Measuring now')).toBeInTheDocument();
 
   const capacity = block('capacity')!;
-  expect(within(capacity).getByRole('radio', { name: 'Preprod' })).toBeChecked();
+  expect(within(capacity).getByRole('button', { name: 'Preprod Target' })).toHaveTextContent('Preprod');
   await waitFor(() => expect(capacity).toHaveTextContent('Recommended maximum'));
   inOrder(capacity.textContent ?? '', [
     'Safe load',
@@ -247,8 +247,10 @@ it('reads a narrowed list from the address and says what it was filtered from', 
 
 it('reads the capacity target from the address (?capacity=)', async () => {
   open(performanceHomeRunning, { path: '/projects/demo/performance?capacity=target-production' });
-  expect(await screen.findByRole('radio', { name: 'Production' })).toBeChecked();
-  expect(within(block('capacity')!).getByRole('radio', { name: 'Preprod' })).not.toBeChecked();
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: 'Production Target' }));
+  expect(screen.getByRole('option', { name: 'Production', selected: true })).toBeInTheDocument();
+  expect(screen.getByRole('option', { name: 'Preprod', selected: false })).toBeInTheDocument();
 });
 
 it('stops the run in progress with the reason that was typed', async () => {

@@ -72,27 +72,24 @@ export function WizardFrame({
       </div>
       <LaunchBar>
         <div className={bar.start}>
-          <BarButton
-            part="bar-skip"
-            aria-label="Skip to review"
-            variant="text"
-            isDisabled={review}
-            onPress={() => go(3)}
-          >
-            Skip<span className={bar.long}> to review</span>
-          </BarButton>
+          {!review && (
+            <BarButton part="bar-skip" aria-label="Skip to review" onPress={() => go(3)}>
+              Skip<span className={bar.long}> to review</span>
+            </BarButton>
+          )}
           <BarButton part="bar-cancel" isDisabled={busy} onPress={onCancel}>
             Cancel
           </BarButton>
         </div>
         <div className={bar.status}>Step {step + 1} of 4</div>
         <div className={bar.end}>
-          <BarButton part="bar-back" variant="text" isDisabled={!step || busy} onPress={() => go(step - 1)}>
+          <BarButton part="bar-back" isDisabled={!step || busy} onPress={() => go(step - 1)}>
             Back
           </BarButton>
           {review ? (
             <BarButton
               part="bar-continue"
+              className={bar.primary}
               variant="primary"
               isDisabled={!!blocked}
               disabledReason={blocked}
@@ -102,7 +99,12 @@ export function WizardFrame({
               Start run
             </BarButton>
           ) : (
-            <BarButton part="bar-continue" variant="primary" onPress={() => go(step + 1)}>
+            <BarButton
+              part="bar-continue"
+              variant="primary"
+              className={bar.primary}
+              onPress={() => go(step + 1)}
+            >
               Continue
             </BarButton>
           )}

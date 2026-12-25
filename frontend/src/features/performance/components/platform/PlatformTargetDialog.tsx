@@ -170,7 +170,7 @@ export function PlatformTargetDialog({
           <div className={styles.stack}>
             <div className={styles.row}>
               <strong>Sign-in</strong>
-              <StateTag tone="warning">Needed</StateTag>
+              <StateTag tone="warning">No sign-in saved</StateTag>
             </div>
             <TextField
               label="Cookie header"

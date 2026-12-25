@@ -6,6 +6,7 @@ import { limitWords } from './limitWords';
 const columns: Column<PerformanceThreshold>[] = [
   {
     id: 'limit',
+    wrap: true,
     header: 'Limit',
     minWidth: 220,
     flex: true,
@@ -51,6 +52,8 @@ export function Limits({ thresholds }: { thresholds: PerformanceThreshold[] }) {
         aria-label="Limits"
         variant="embedded"
         stripe="report"
+        verticalAlign="first-line-center"
+        fit="declared"
         density="compact"
         densityLocked
         columns={columns}

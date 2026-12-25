@@ -1,7 +1,9 @@
 /** Runner page: is the runner connected, what it does, and the facts it reported about itself. */
 import type { PerformanceRunnerRead, PerformanceRunnerStatus } from '@/api/performance';
 import { formatTableDate } from '@/lib/dates';
-import { Card, CardTitle, KeyValueGrid, Skeleton, StatStrip, StateTag, type StatStripItem } from '@/ui';
+import { CopyButton, StateTag, type StatStripItem } from '@/ui';
+import { Name } from '../shared/Name';
+import { RunnerFacts } from './RunnerFacts';
 import { count, span } from '../../lib/format';
 import { lastReport } from '../home/RunnerLine';
 import styles from './runner.module.css';
@@ -19,62 +21,8 @@ function doing(read: PerformanceRunnerRead, runner: PerformanceRunnerStatus): st
   return `Running run ${active.number}`;
 }
 
-const STATE_LABELS = ['Runner', 'Doing', 'Last report', 'Problems in the last hour'] as const;
-const FACT_LABELS = [
-  'Name',
-  'Runs in',
-  'Host',
-  'Runner version',
-  'Test suite version',
-  'Connected since',
-  'Counts as connected',
-  'A run is ended',
-  'A queued run waits',
-  'A late result is taken',
-] as const;
-
 /** A phrase in a stat value is sans with tabular figures; only a bare id or value stays mono (§1). */
 const words = (text: string) => <span className={styles.words}>{text}</span>;
-
-/** The status while the page loads: the same card, strip and facts with skeleton values (§7). */
-export function StatusFrame() {
-  const pending = (label: string) => <Skeleton kind="value" label={`Loading: ${label}`} />;
-  return (
-    <Card
-      as="section"
-      aria-label="Status"
-      header={<CardTitle title="Status" />}
-      data-performance-block="runner-status"
-    >
-      <div className={styles.stack}>
-        <StatStrip
-          variant="compact"
-          pairs
-          aria-label="Runner status"
-          items={STATE_LABELS.map((label) => ({
-            key: label,
-            label,
-            // The state is a tag; the other values are one line of the value's own type.
-            value: (
-              <Skeleton
-                kind="value"
-                height={label === 'Runner' ? 'var(--badge-height)' : '1lh'}
-                label={`Loading: ${label}`}
-              />
-            ),
-          }))}
-        />
-        <div className={styles.rule}>
-          <KeyValueGrid
-            columns={4}
-            aria-label="About the runner"
-            items={FACT_LABELS.map((label) => ({ key: label, label, value: pending(label) }))}
-          />
-        </div>
-      </div>
-    </Card>
-  );
-}
 
 export function StatusCard({
   read,
@@ -105,65 +53,62 @@ export function StatusCard({
       tone: problems > 0 ? 'warning' : undefined,
     },
   ];
+  const commit = runner.info.suite_commit;
   return (
-    <Card
-      as="section"
-      aria-label="Status"
-      header={<CardTitle title="Status" />}
-      data-performance-block="runner-status"
-    >
-      <div className={styles.stack}>
-        <StatStrip variant="compact" pairs aria-label="Runner status" items={state} />
-        <div className={styles.rule}>
-          <KeyValueGrid
-            columns={4}
-            aria-label="About the runner"
-            items={[
-              // A runner's name is a name, not an id: sans (§1).
-              { key: 'name', label: 'Name', value: runner.name },
-              { key: 'location', label: 'Runs in', value: runner.info.location ?? '–' },
-              { key: 'host', label: 'Host', value: runner.info.host ?? '–', mono: true },
-              {
-                key: 'version',
-                label: 'Runner version',
-                value: runner.info.runner_version ?? '–',
-                mono: true,
-              },
-              {
-                key: 'suite',
-                label: 'Test suite version',
-                value: runner.info.suite_commit ?? '–',
-                mono: true,
-              },
-              {
-                key: 'since',
-                label: 'Connected since',
-                value: runner.registered_at ? formatTableDate(runner.registered_at) : '–',
-              },
-              {
-                key: 'fresh',
-                label: 'Counts as connected',
-                value: `while it reported within ${span(limits.fresh_within_s)}`,
-              },
-              {
-                key: 'stale',
-                label: 'A run is ended',
-                value: `after ${span(limits.stale_after_s)} of silence`,
-              },
-              {
-                key: 'queue',
-                label: 'A queued run waits',
-                value: `up to ${span(limits.queue_timeout_s)}`,
-              },
-              {
-                key: 'late',
-                label: 'A late result is taken',
-                value: `up to ${span(limits.late_window_s)} after the end`,
-              },
-            ]}
-          />
-        </div>
-      </div>
-    </Card>
+    <RunnerFacts
+      state={state}
+      facts={[
+        // A runner's name is a name, not an id: sans (§1).
+        { key: 'name', label: 'Name', value: <Name text={runner.name} /> },
+        { key: 'location', label: 'Runs in', value: runner.info.location ?? '–' },
+        { key: 'host', label: 'Host', value: runner.info.host ?? '–', mono: true },
+        {
+          key: 'version',
+          label: 'Runner version',
+          value: runner.info.runner_version ?? '–',
+          mono: true,
+        },
+        {
+          key: 'suite',
+          label: 'Test suite version',
+          value: commit ? (
+            <span className={styles.copyLine}>
+              <span title={commit}>{commit.slice(0, 12)}</span>
+              <CopyButton text={commit} label="Copy the test suite version" />
+            </span>
+          ) : (
+            '–'
+          ),
+          mono: true,
+        },
+        {
+          key: 'since',
+          label: 'Connected since',
+          value: runner.registered_at ? formatTableDate(runner.registered_at) : '–',
+        },
+      ]}
+      rules={[
+        {
+          key: 'fresh',
+          label: 'Counts as connected',
+          value: `while it reported within ${span(limits.fresh_within_s)}`,
+        },
+        {
+          key: 'stale',
+          label: 'A run is ended',
+          value: `after ${span(limits.stale_after_s)} of silence`,
+        },
+        {
+          key: 'queue',
+          label: 'A queued run waits',
+          value: `up to ${span(limits.queue_timeout_s)}`,
+        },
+        {
+          key: 'late',
+          label: 'A late result is taken',
+          value: `up to ${span(limits.late_window_s)} after the end`,
+        },
+      ]}
+    />
   );
 }

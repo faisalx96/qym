@@ -58,9 +58,9 @@ def active_run(db: Session, project_id: str) -> Optional[VizAgentRun]:
 
 def _pinned(db: Session, project_id: str, run: Optional[VizAgentRun]) -> Optional[dict]:
     if run:
-        return {"version": run.settings_version, "values": run.settings}
+        return {"version": run.settings_version, "values": settings.stored_values(run.settings)}
     latest = settings.current(db, project_id)
-    return {"version": latest.version, "values": latest.values} if latest else None
+    return {"version": latest.version, "values": settings.stored_values(latest.values)} if latest else None
 
 
 def check_public_data(

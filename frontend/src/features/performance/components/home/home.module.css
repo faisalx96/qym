@@ -9,7 +9,7 @@
 .body {
   display: flex;
   flex-direction: column;
-  gap: var(--space-md);
+  gap: var(--space-lg);
   min-inline-size: 0;
 }
 
@@ -20,7 +20,7 @@
 .stack {
   display: flex;
   flex-direction: column;
-  gap: var(--space-md);
+  gap: var(--space-lg);
   min-inline-size: 0;
 }
 
@@ -39,7 +39,13 @@
   min-inline-size: 0;
 }
 
+.runHead .row > span {
+  max-inline-size: 100%;
+}
+
 .inline {
+  max-inline-size: 100%;
+  white-space: normal;
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
@@ -88,9 +94,8 @@
   overflow-wrap: anywhere;
 }
 
-/* The titled blocks of Home are Sections: they stack with no gap of their own, so the hairline and the section gap
-   between them are the Section's (§3.2). */
 .sections {
+  gap: var(--space-lg);
   display: flex;
   flex-direction: column;
   min-inline-size: 0;
@@ -101,20 +106,15 @@
   display: contents;
 }
 
-/* The runner line: its strip of facts, then the ways to the Targets and Runner pages at the end. */
 .runnerLine {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-sm) var(--space-lg);
-  min-inline-size: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-sm);
 }
 
-/* The strip keeps at least a reading width and takes the rest of the line; the links wrap under it when both do not
-   fit (the strip is a size container, so its content gives it no width of its own). */
-.runnerLine > :first-child {
-  flex: 999 1 var(--section-text-min);
-  min-inline-size: 0;
+.runnerLine > .row {
+  justify-content: flex-end;
+  column-gap: var(--space-md);
 }
 
 .rule {
@@ -144,11 +144,23 @@
 
 /* The controls at the end of the capacity title row. */
 .aside {
+  inline-size: max-content;
+  min-inline-size: 0;
+  max-inline-size: 100%;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--space-xs) var(--space-md);
+  gap: var(--space-sm);
+  white-space: nowrap;
+}
+
+/* Take the page's full line under the heading once the sidebar collapses. */
+@media (max-width: 1023px) {
+  .aside {
+    inline-size: 100cqi;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
 }
 
 /* The three numbered sentences of a project with no run yet. */
@@ -176,10 +188,6 @@
   .steps {
     grid-template-columns: minmax(0, 1fr);
   }
-
-  .aside {
-    justify-content: flex-start;
-  }
 }
 
 /* Placeholder rows of a loading table: one bone per text line, the lines as far apart as a cell's own lines. */
@@ -187,4 +195,13 @@
   display: inline-flex;
   flex-direction: column;
   gap: var(--space-xs);
+}
+
+.switcher > label {
+  min-inline-size: 0;
+}
+
+.switcher {
+  min-inline-size: 0;
+  max-inline-size: min(var(--search-width), 100%);
 }

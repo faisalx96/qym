@@ -1,0 +1,89 @@
+{
+  "updatedAt": "2026-12-23T18:26:22.814Z",
+  "missions": [
+    {
+      "id": "session:18b99f30-69db-4b67-9b64-ff364e2e53b6:none",
+      "source": "session",
+      "name": "none",
+      "objective": "Session mission",
+      "createdAt": "2026-12-23T17:57:44.865Z",
+      "updatedAt": "2026-12-23T18:26:22.814Z",
+      "status": "done",
+      "workerCount": 3,
+      "taskCounts": {
+        "total": 3,
+        "pending": 0,
+        "blocked": 0,
+        "inProgress": 0,
+        "completed": 3,
+        "failed": 0
+      },
+      "agents": [
+        {
+          "name": "codex:codex-rescue:af7bac9",
+          "role": "codex:codex-rescue",
+          "ownership": "af7bac94ffe59f1d3",
+          "status": "done",
+          "currentStep": null,
+          "latestUpdate": "completed",
+          "completedSummary": null,
+          "updatedAt": "2026-12-23T18:04:48.261Z"
+        },
+        {
+          "name": "codex:codex-rescue:a48d45e",
+          "role": "codex:codex-rescue",
+          "ownership": "a48d45e81a0a53317",
+          "status": "done",
+          "currentStep": null,
+          "latestUpdate": "completed",
+          "completedSummary": null,
+          "updatedAt": "2026-12-23T18:11:21.397Z"
+        },
+        {
+          "name": "codex:codex-rescue:a19ad44",
+          "role": "codex:codex-rescue",
+          "ownership": "a19ad449524c59881",
+          "status": "done",
+          "currentStep": null,
+          "latestUpdate": "completed",
+          "completedSummary": null,
+          "updatedAt": "2026-12-23T18:26:22.814Z"
+        }
+      ],
+      "timeline": [
+        {
+          "id": "session-start:a48d45e81a0a53317:2026-12-23T18:08:11.477Z",
+          "at": "2026-12-23T18:08:11.477Z",
+          "kind": "update",
+          "agent": "codex:codex-rescue:a48d45e",
+          "detail": "started codex:codex-rescue:a48d45e",
+          "sourceKey": "session-start:a48d45e81a0a53317"
+        },
+        {
+          "id": "session-stop:a48d45e81a0a53317:2026-12-23T18:11:21.397Z",
+          "at": "2026-12-23T18:11:21.397Z",
+          "kind": "completion",
+          "agent": "codex:codex-rescue:a48d45e",
+          "detail": "completed",
+          "sourceKey": "session-stop:a48d45e81a0a53317"
+        },
+        {
+          "id": "session-start:a19ad449524c59881:2026-12-23T18:20:06.853Z",
+          "at": "2026-12-23T18:20:06.853Z",
+          "kind": "update",
+          "agent": "codex:codex-rescue:a19ad44",
+          "detail": "started codex:codex-rescue:a19ad44",
+          "sourceKey": "session-start:a19ad449524c59881"
+        },
+        {
+          "id": "session-stop:a19ad449524c59881:2026-12-23T18:26:22.814Z",
+          "at": "2026-12-23T18:26:22.814Z",
+          "kind": "completion",
+          "agent": "codex:codex-rescue:a19ad44",
+          "detail": "completed",
+          "sourceKey": "session-stop:a19ad449524c59881"
+        }
+      ]
+    }
+  ]
+}

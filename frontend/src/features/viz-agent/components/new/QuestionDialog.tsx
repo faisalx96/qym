@@ -4,6 +4,7 @@ import { uploadDataset } from '@/api/datasets';
 import { performanceKeys } from '@/api/performance';
 import { vizKeys } from '@/api/vizAgent';
 import { Checks } from '@/features/performance/components/new/parts';
+import { Name } from '@/features/performance/components/shared/Name';
 import styles from '@/features/performance/components/new/newRun.module.css';
 import {
   datasetNameFromFile,
@@ -70,6 +71,7 @@ function WrittenQuestions({ rows, onChange }: { rows: Written[]; onChange: (rows
                   if (pasted.length) replace(index, ...pasted);
                 }}
               >
+                <span className={local.mobileLabel}>Question {index + 1}</span>
                 <TextField
                   label={`Question ${index + 1}`}
                   hideLabel
@@ -78,6 +80,7 @@ function WrittenQuestions({ rows, onChange }: { rows: Written[]; onChange: (rows
                 />
               </div>
               <div role="cell">
+                <span className={local.mobileLabel}>Chart asked</span>
                 <TextField
                   label={`Chart asked ${index + 1}`}
                   hideLabel
@@ -184,7 +187,7 @@ function FileQuestions({ file, onChange }: { file: Upload | null; onChange: (fil
     <Stack gap="sm">
       <Row wrap>
         <span>
-          {file.name} · {describeStructure(file.data)}
+          <Name text={file.name} /> · {describeStructure(file.data)}
         </span>
         <Button onPress={() => onChange(null)}>Another file</Button>
       </Row>
@@ -194,7 +197,7 @@ function FileQuestions({ file, onChange }: { file: Upload | null; onChange: (fil
             key={key}
             label={columns[key]}
             isRequired={key === 'question'}
-            wrapValue
+            renderValue={(item) => <Name text={item.label} />}
             value={file.map[key] || null}
             placeholder={key === 'question' ? 'Choose a column' : 'Leave out'}
             items={key === 'question' ? fields : [{ key: '', label: 'Leave out' }, ...fields]}
@@ -356,7 +359,7 @@ export function QuestionDialog({
             {existing ? (
               <Select
                 label="Dataset"
-                wrapValue
+                renderValue={(item) => <Name text={item.label} />}
                 value={id}
                 items={datasets.map((d) => ({ key: d.id, label: d.name }))}
                 onChange={(key) => setId(key == null ? null : String(key))}

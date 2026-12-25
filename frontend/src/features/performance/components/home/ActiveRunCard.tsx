@@ -4,10 +4,12 @@ import { Link } from 'react-router-dom';
 import type { PerformanceActiveRun, PerformanceRunRow } from '@/api/performance';
 import { performanceRunPath } from '@/app/routes';
 import { formatTime } from '@/lib/dates';
-import { Button, Card, DatasetTag, Icon, StatStrip, Text, UserName } from '@/ui';
+import { Button, Card, DatasetTag, Icon, StatStrip, Text } from '@/ui';
+import { Name, Person } from '../shared/Name';
 import { P95_HINT, TEST_NAME, count, pct, secs, span } from '../../lib/format';
+import { noAnswersSucceeded } from '../run/answers';
 import { Seconds } from './Seconds';
-import { Legend, Quantity, RunStatus, Stepladder } from '../shared';
+import { Quantity, RunStatus, Stepladder, StepladderLegend } from '../shared';
 import { StopRunDialog } from './StopRunDialog';
 import { activeOutcomes, comingUp, planBaseline, planTop } from './model';
 import styles from './home.module.css';
@@ -27,10 +29,13 @@ export function ActiveRunCard({
 }) {
   const [asking, setAsking] = useState(false);
   const stages = active.stages ?? [];
+  const outcomes = activeOutcomes(active);
   const top = planTop(stages);
-  const finished = active.answers_finished ?? 0;
-  const ok = finished - (active.errors ?? 0);
-  const share = active.p95_ms === null ? null : Math.round((active.p95_ms / active.limit_ms) * 100);
+  const finished = active.answers_finished;
+  const ok = finished != null && active.errors != null ? finished - active.errors : null;
+  const noneSucceeded = noAnswersSucceeded({ finished, errors: active.errors });
+  const p95 = noneSucceeded ? null : (active.p95_ms ?? null);
+  const share = p95 === null ? undefined : `${Math.round((p95 / active.limit_ms) * 100)}% of the time limit`;
   const to = performanceRunPath(slug, active.id);
   const stopAsked = active.stop_requested || active.status === 'stopping';
   const started = active.started_at
@@ -51,11 +56,11 @@ export function ActiveRunCard({
             </div>
             <div className={styles.row}>
               <span>
-                {TEST_NAME[active.test_type]} on {active.target.name}
+                {TEST_NAME[active.test_type]} on <Name text={active.target.name} />
               </span>
-              {row ? <DatasetTag name={row.dataset.name} version={row.dataset.version} /> : null}
+              {row ? <DatasetTag truncate name={row.dataset.name} version={row.dataset.version} /> : null}
               <span className={styles.figures}>{started}</span>
-              <UserName id={active.requested_by_user_id} name={active.requested_by} />
+              <Person id={active.requested_by_user_id} name={active.requested_by} />
             </div>
           </div>
           {/* No Open beside the title: the title already opens the run (Q07 B). */}
@@ -93,14 +98,19 @@ export function ActiveRunCard({
                   key: 'p95',
                   label: 'p95 so far',
                   help: P95_HINT,
-                  value: <Seconds ms={active.p95_ms} after={`of ${secs(active.limit_ms, 0)}`} />,
-                  sub: share === null ? 'no answers yet' : `${share}% of the time limit`,
+                  value: <Seconds ms={p95} after={`of ${secs(active.limit_ms, 0)}`} />,
+                  sub: noneSucceeded ? 'no successful answers yet' : share,
                 },
                 {
                   key: 'answered',
                   label: 'Answered',
-                  value: finished ? pct((ok / finished) * 100) : '–',
-                  sub: finished ? `${count(ok)} of ${count(finished)} questions` : 'no answers yet',
+                  value: finished && ok != null ? pct((ok / finished) * 100) : '–',
+                  sub:
+                    finished === 0
+                      ? 'no answers yet'
+                      : finished != null
+                        ? `${count(ok)} of ${count(finished)} questions`
+                        : undefined,
                 },
                 {
                   key: 'left',
@@ -116,18 +126,12 @@ export function ActiveRunCard({
               <Stepladder
                 stages={stages}
                 baseline={planBaseline(stages)}
-                outcomes={activeOutcomes(active)}
+                outcomes={outcomes}
                 nowS={active.elapsed_s ?? undefined}
                 height={96}
                 compact
               />
-              <Legend
-                items={[
-                  { label: 'Passed', tone: 'success' },
-                  { label: 'Measuring now', tone: 'info' },
-                  { label: 'Not measured', tone: 'neutral' },
-                ]}
-              />
+              <StepladderLegend stages={stages} outcomes={outcomes} />
             </div>
           ) : null}
         </div>

@@ -33,6 +33,7 @@ const values: SettingsValues = {
   drawing: {
     width: 702,
     mode: 'dark',
+    theme: 'default',
     scale: 2,
     tiny_text_px: 11,
     map_min_area_px2: 36,

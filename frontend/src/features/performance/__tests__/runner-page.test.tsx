@@ -84,8 +84,7 @@ it('shows a connected runner: four stats, ten facts, the key it uses, how to con
 
   expect(keySelect()).toHaveTextContent('Performance runner · qym_7f3a');
   expect(within(block('runner-key')!).getByText('The runner uses this key')).toBeInTheDocument();
-  expect(save()).toBeDisabled();
-  expect(save()).toHaveAccessibleDescription('No changes to save');
+  expect(within(block('runner-key')!).queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
 
   const connect = block('runner-connect')!;
   expect(connect).toHaveTextContent(performanceRunnerRead.connect.project_id);
@@ -105,7 +104,7 @@ it('shows a connected runner: four stats, ten facts, the key it uses, how to con
 it('says a silent runner is not reporting, and does not guess what it does', async () => {
   const view = open(performanceRunnerReadSilent, { events: performanceRunnerEventsSilent });
   const notice = await screen.findByTestId('performance-runner-notice');
-  expect(notice).toHaveTextContent(/^Not reporting\./);
+  expect(notice).toHaveTextContent(/^Not connected\./);
   expect(notice).toHaveTextContent('has not reported for 6m 12s');
   expect(notice).toHaveTextContent('ended after 2m of silence');
   const status = screen.getByRole('region', { name: 'Status' });
@@ -123,7 +122,7 @@ it('says a runner is not reporting as soon as it stops counting as connected, be
     runner: { ...performanceRunnerRead.runner!, fresh: false, stale: false, seconds_since_heartbeat: 45 },
   });
   const notice = await screen.findByTestId('performance-runner-notice');
-  expect(notice).toHaveTextContent(/^Not reporting\./);
+  expect(notice).toHaveTextContent(/^Not connected\./);
   expect(notice).toHaveTextContent('has not reported for 45s');
   expect(notice).toHaveTextContent('If the silence reaches 2m, a run in progress is ended');
   expect(notice).not.toHaveTextContent('is ended after 2m of silence');
@@ -173,14 +172,14 @@ it('shows a refused key change in the words of the answer and reads the page aga
   await waitFor(() => expect(reads(view.fetch, '/runner').length).toBeGreaterThan(before));
 });
 
-it('shows a person who is not a manager the chosen key, with the choice and Save locked and the reason', async () => {
+it('shows a person who is not a manager the chosen key, with the choice locked, the reason and no Save', async () => {
   open({ ...performanceRunnerRead, api_keys: [], can_manage: false }, { role: 'member' });
   await screen.findByText('The runner uses this key');
   const card = screen.getByRole('region', { name: 'Runner key' });
   expect(keySelect()).toHaveTextContent('Performance runner · qym_7f3a');
   expect(keySelect()).toBeDisabled();
-  expect(save()).toBeDisabled();
-  expect(save()).toHaveAccessibleDescription('Only a project manager can choose the runner key');
+  expect(within(card).queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+  expect(keySelect()).toHaveAccessibleDescription('Only a project manager can choose the runner key');
   expect(card.querySelector('[data-performance-key="chosen"]')).toHaveTextContent(/^Chosen .+ by /);
 });
 

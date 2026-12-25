@@ -15,14 +15,14 @@ export function stopWords(read: PerformanceRunRead): string {
   const { progress, run } = read;
   if (!progress)
     return `Run ${run.number} has not started yet. It is taken out of the queue and nothing is sent to the target. A stopped run cannot continue later.`;
-  const passed = progress.levels
+  const passed = (progress.levels ?? [])
     .filter((item) => item.state === 'done' && item.result === 'pass')
     .map((item) => item.level);
-  const where = progress.level === null ? '' : ` and is measuring ${progress.level} users`;
+  const where = progress.level == null ? '' : ` and is measuring ${progress.level} users`;
   const kept = passed.length
     ? `The result will cover what is measured so far: ${passed.join(' and ')} users passed.`
     : 'The result will cover what is measured so far.';
-  const hold = progress.level === null ? '' : ' The level in progress will say how much of its hold ran.';
+  const hold = progress.level == null ? '' : ' The level in progress will say how much of its hold ran.';
   return `Run ${run.number} is ${span(progress.elapsed_s)} in${where}. The users leave within a few seconds and the answers still in flight are dropped. A stopped run cannot continue later. ${kept}${hold}`;
 }
 

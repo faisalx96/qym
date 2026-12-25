@@ -40,6 +40,7 @@ export interface ConnectionFieldsProps {
   /** The stored key cannot follow a new host (C004): the key is required again. */
   needsKey: boolean;
   storedKeyHint?: string | null;
+  apiKeyHelp?: string;
   baseUrlHelp: string;
   modelHelp?: string;
   errors: ConnectionErrors;
@@ -54,6 +55,7 @@ export function ConnectionFields({
   onApiKey,
   needsKey,
   storedKeyHint,
+  apiKeyHelp,
   baseUrlHelp,
   modelHelp,
   errors,
@@ -95,6 +97,7 @@ export function ConnectionFields({
               : 'API key'
         }
         autoComplete="new-password"
+        help={errors.key ? undefined : apiKeyHelp}
         errorMessage={errors.key}
       />
     </>

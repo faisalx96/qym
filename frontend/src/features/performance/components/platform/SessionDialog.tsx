@@ -6,7 +6,8 @@ import {
   type PlatformTarget,
   type PlatformTokenHint,
 } from '@/api/performancePlatform';
-import { Button, Dialog, InlineNotice, StateTag, TextField, UserName } from '@/ui';
+import { Button, Dialog, InlineNotice, StateTag, TextField } from '@/ui';
+import { Person } from '../shared/Name';
 import { COOKIE_INSTRUCTIONS, signInError, platformCount } from './words';
 import styles from './platform.module.css';
 
@@ -111,8 +112,8 @@ export function SessionHint({ token }: { token: PlatformTokenHint }) {
   return (
     <span>
       {sessionCount(token.hint)} · {token.updated_by ? 'saved' : 'renewed'}{' '}
-      <span className={styles.number}>{formatTableDate(token.updated_at)}</span> by{' '}
-      {token.updated_by ? <UserName id={token.updated_by_user_id} name={token.updated_by} /> : 'the runner'}
+      <span className={styles.words}>{formatTableDate(token.updated_at)}</span> by{' '}
+      {token.updated_by ? <Person id={token.updated_by_user_id} name={token.updated_by} /> : 'the runner'}
     </span>
   );
 }
@@ -134,7 +135,7 @@ export function PlatformSignIn({
       <div className={styles.row}>
         <strong>Sign-in</strong>
         <StateTag tone={ready ? 'success' : 'warning'}>
-          {ready ? 'Saved' : token?.expired ? 'Expired' : 'Needed'}
+          {ready ? 'Sign-in saved' : token?.expired ? 'Sign-in ran out' : 'No sign-in saved'}
         </StateTag>
       </div>
       {token ? (

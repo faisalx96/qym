@@ -7,6 +7,7 @@ export type Steady = 'same' | 'changed' | 'different' | null;
 export type RunStatus =
   | 'queued' | 'running' | 'waiting_for_token' | 'stopping' | 'finished' | 'stopped' | 'failed';
 export type JudgeItem = 'answers' | 'type' | 'clear' | 'title';
+export type ChartTheme = 'default' | 'gold' | 'executive';
 export type Person = { id: string; name: string };
 
 export type PairCounts = Record<Verdict, number>;
@@ -81,6 +82,7 @@ export type SteadyCount = { tool: string; same: number; total: number };
 export type TypeCount = { key: string; label: string; count: number };
 
 export type RunDetail = RunSummary & {
+  chart_theme: ChartTheme;
   faults: FaultRow[];
   steady: SteadyCount[];
   types: TypeCount[];
@@ -233,7 +235,8 @@ export type SettingsValues = {
     good_min: number; better_by: number; serious_drawing_below: number; clear_cap: number;
   };
   drawing: {
-    width: number; mode: 'dark' | 'light'; scale: number; tiny_text_px: number; map_min_area_px2: number;
+    width: number; mode: 'dark' | 'light'; theme: ChartTheme; scale: number;
+    tiny_text_px: number; map_min_area_px2: number;
     map_name_limit: number; shortened_weight: number; shortened_cap: number;
   };
   chart_types: {

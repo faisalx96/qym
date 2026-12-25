@@ -61,6 +61,7 @@ import {
   type NewRunDraft,
   type StepNumber,
 } from './components/new/model';
+import { Name } from './components/shared/Name';
 import styles from './components/new/newRun.module.css';
 import { cachedRunnerState } from './lib/cached';
 import { KINDS } from './lib/format';
@@ -98,6 +99,7 @@ export function NewRunView({ slug, initial }: { slug: string; initial?: NewRunIn
   return (
     <div className={styles.page} data-performance-block="content" data-performance-page="new-run">
       <PageHeader
+        wrap
         title="New run"
         description="Set up a load test, look at the plan, then start it. Nothing runs until you confirm."
       />
@@ -177,8 +179,7 @@ function NewRunFrame({ onCancel, blocked }: { onCancel: () => void; blocked: boo
 
 /**
  * The bar under the steps: the launch wizard's bar (DESIGN_LANGUAGE §3.2 "Sticky bars", §7), sticky at the bottom
- * while the page is taller than the window. The same five slots on every step: Skip to review and Cancel at the far
- * left, the status in the centre, Back and the primary slot at the far right. A slot that does not apply is disabled.
+ * while the page is taller than the window. Skip leads to the review from earlier steps. Back and the primary action stay together.
  */
 export function StepBar({
   step,
@@ -206,15 +207,17 @@ export function StepBar({
     <div className={styles.barHost} data-performance-block="step-bar">
       <LaunchBar>
         <div className={barStyles.start}>
-          <BarButton
-            part="bar-skip"
-            isDisabled={reading || !next}
-            disabledReason={reading ? waiting : 'This is the review'}
-            aria-label="Skip to review and start"
-            onPress={() => onGo(5)}
-          >
-            Skip<span className={barStyles.long}> to review</span>
-          </BarButton>
+          {next ? (
+            <BarButton
+              part="bar-skip"
+              isDisabled={reading}
+              disabledReason={waiting}
+              aria-label="Skip to review and start"
+              onPress={() => onGo(5)}
+            >
+              Skip<span className={barStyles.long}> to review</span>
+            </BarButton>
+          ) : null}
           <BarButton part="bar-cancel" onPress={onCancel}>
             Cancel
           </BarButton>
@@ -242,6 +245,7 @@ export function StepBar({
             <BarButton
               part="bar-continue"
               data-action="continue"
+              variant="primary"
               className={barStyles.primary}
               isDisabled={reading}
               disabledReason={waiting}
@@ -485,7 +489,7 @@ function NewRunForm({
       ) : null}
       {step === 1 && target && target.id === signInCleared && !target.sign_in_ready ? (
         <InlineNotice tone="warning" lead="Sign-in removed.">
-          The change to {target.name} removed its saved sign-in. Paste the tokens again below.
+          The change to <Name text={target.name} /> removed its saved sign-in. Paste the tokens again below.
         </InlineNotice>
       ) : null}
       <Stepper

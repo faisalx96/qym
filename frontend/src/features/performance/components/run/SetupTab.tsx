@@ -1,6 +1,7 @@
 /** Performance run page, Setup tab: the run's frozen settings. */
 import type { PerformanceRunRead } from '@/api/performance';
-import { Card, CardTitle, KeyValueGrid, UserName } from '@/ui';
+import { Card, CardTitle, KeyValueGrid } from '@/ui';
+import { Name, Person } from '../shared/Name';
 import { KINDS, KIND_NAME, TEST_NAME, count, secs, span } from '../../lib/format';
 import styles from './run.module.css';
 
@@ -32,7 +33,7 @@ export function SetupTab({ read }: { read: PerformanceRunRead }) {
             label: 'Target',
             value: (
               <span className={styles.tight}>
-                <span>{config.target.name}</span>
+                <Name text={config.target.name} />
                 <span className={styles.host}>
                   {config.target.base_url}
                   {config.target.chat_path}
@@ -43,7 +44,12 @@ export function SetupTab({ read }: { read: PerformanceRunRead }) {
           {
             key: 'questions',
             label: 'Questions',
-            value: `${config.dataset.name} ${config.dataset.version}, ${count(config.dataset.item_count)} questions`,
+            value: (
+              <>
+                <Name text={config.dataset.name} /> {config.dataset.version},{' '}
+                {count(config.dataset.item_count)} questions
+              </>
+            ),
           },
           {
             key: 'mix',
@@ -100,10 +106,10 @@ export function SetupTab({ read }: { read: PerformanceRunRead }) {
           {
             key: 'by',
             label: 'Started by',
-            value: <UserName id={run.requested_by_user_id} name={run.requested_by} />,
+            value: <Person id={run.requested_by_user_id} name={run.requested_by} />,
           },
           // A runner's name is a name people gave it, so sans (B15); only a bare id or value is mono.
-          { key: 'runner', label: 'Runner', value: runner?.name ?? '–' },
+          { key: 'runner', label: 'Runner', value: <Name text={runner?.name ?? '–'} /> },
         ]}
       />
     </Card>

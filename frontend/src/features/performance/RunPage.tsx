@@ -3,11 +3,19 @@ import {
   isPlatformRun,
   type MixedPerformanceRunRow,
 } from '@/api/performancePlatform';
+import { levelsColumns, useTableSize } from './components/shared/columns';
+import { Person } from './components/shared/Name';
 import { PlatformRun } from './components/platform/PlatformRun';
 /** One performance run, while it goes on and after it ends: header, what happened, numbers, then tabs. */
 import { useState, type ReactNode } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
-import { isPerformanceRunActive, isPerformanceSwitchedOff } from '@/api/performance';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  fetchPerformanceQuestions,
+  performanceKeys,
+  type PerformanceRunRead,
+  isPerformanceRunActive,
+  isPerformanceSwitchedOff,
+} from '@/api/performance';
 import { performancePath } from '@/app/routes';
 import { useDocumentTitle } from '@/features/shell/hooks';
 import { fullWidth } from '@/features/shell/layout';
@@ -25,12 +33,13 @@ import {
   Skeleton,
   StaleBanner,
   StatStrip,
+  TextLink,
   TabPanel,
   Tabs,
-  UserName,
   type Column,
   type StatStripItem,
 } from '@/ui';
+import { ChatPathCheck, noSuccessfulAnswers } from './components/run/answers';
 import { ChartsTab } from './components/run/ChartsTab';
 import { LogTab, type LogMode } from './components/run/LogTab';
 import { ProgressTab, levelFrameColumns } from './components/run/ProgressTab';
@@ -77,10 +86,50 @@ function NoticeText({ notice }: { notice: RunNotice }) {
   return (
     <>
       {before}
-      <UserName id={person.id} name={person.name} />
+      <Person id={person.id} name={person.name} />
       {after}
     </>
   );
+}
+
+function RunNoticeLine({ slug, read }: { slug: string; read: PerformanceRunRead }) {
+  const [check] = useState(() => new ChatPathCheck());
+  const received = read.counts.questions_received;
+  const candidate =
+    received > 0 &&
+    !read.counts.questions_dropped &&
+    (read.progress?.dropped?.questions ?? 0) === 0 &&
+    (noSuccessfulAnswers(read) || (!read.progress && !read.summary));
+  const result = useQuery({
+    queryKey: [...performanceKeys.runQuestions(slug, read.run.id), 'chat-path', received],
+    enabled: candidate,
+    queryFn: ({ signal }) =>
+      check.allNotFound(received, async (after_seq) => {
+        const page = await fetchPerformanceQuestions(slug, read.run.id, {
+          after_seq,
+          page_size: 200,
+          status: ['error'],
+        });
+        signal.throwIfAborted();
+        return page;
+      }),
+    staleTime: Infinity,
+  });
+  if (candidate && result.data) {
+    const edit = `${performancePath(slug, 'targets')}?edit=${encodeURIComponent(read.config.target.id)}`;
+    return (
+      <InlineNotice tone="danger" lead="Chat path not found (404)." data-testid="performance-run-notice">
+        Every answer so far failed because the target’s chat path was not found.{' '}
+        <TextLink to={edit}>Edit target</TextLink>
+      </InlineNotice>
+    );
+  }
+  const line = runNotice(read);
+  return line ? (
+    <InlineNotice tone={line.tone} lead={line.lead} data-testid="performance-run-notice">
+      <NoticeText notice={line} />
+    </InlineNotice>
+  ) : null;
 }
 
 /** A bone at the height of a tag, so a skeleton line is as tall as the line it stands for. */
@@ -97,7 +146,6 @@ const FRAME_CELLS: StatStripItem[] = ['a', 'b', 'c', 'd', 'e', 'f'].map((key) =>
   key,
   label: bone('5em'),
   value: bone('3em'),
-  sub: bone('7em'),
 }));
 
 /** A Breakpoint plan's usual six levels: the frame cannot know the count before the read (see the report). */
@@ -107,21 +155,29 @@ const FRAME_LEVELS = [1, 2, 3, 4, 5, 6];
 const LIMIT_FRAME_COLUMNS: Column<number>[] = [
   {
     id: 'limit',
+    priority: 1,
     header: 'Limit',
     minWidth: 220,
     flex: true,
     primary: true,
     cell: () => textBone('14em', 'Loading the limits'),
   },
-  { id: 'scope', header: 'Where', width: 120, cell: () => textBone('6em', 'Loading the limits') },
+  {
+    id: 'scope',
+    priority: 2,
+    header: 'Where',
+    width: 120,
+    cell: () => textBone('6em', 'Loading the limits'),
+  },
   {
     id: 'measured',
+    priority: 2,
     header: 'Measured',
     width: 110,
     align: 'center',
     cell: () => textBone('4em', 'Loading the limits'),
   },
-  { id: 'result', header: 'Result', width: 110, cell: () => bone('4em', 'Loading the limits') },
+  { id: 'result', priority: 1, header: 'Result', width: 110, cell: () => bone('4em', 'Loading the limits') },
 ];
 
 /** The Questions tab with a bone for its count, so the tab keeps its width when the count arrives. */
@@ -145,11 +201,13 @@ const FRAME_TABS = TABS().map((item) =>
  * run in a cached runs list tells the frame the run's number, whether it ended (its result has limits) and its test.
  */
 function RunFrame({ row }: { row?: MixedPerformanceRunRow }) {
+  const size = useTableSize();
   const ended = row ? !isPerformanceRunActive(row.status) : false;
   const breakpoint = row ? row.test_type === 'breakpoint' : true;
   return (
     <div className={frame} data-performance-block="content" data-performance-frame="" aria-busy="true">
       <PageHeader
+        wrap
         title={row ? `Run ${row.number}` : 'Run'}
         // State and verdict, test, target and host, who and when, dataset: as wide as their words, so the line wraps
         // where the loaded one does.
@@ -169,7 +227,13 @@ function RunFrame({ row }: { row?: MixedPerformanceRunRow }) {
       <div className={styles.body}>
         <InlineNotice tone="neutral">{textBone('min(40em, 100%)', 'Loading what happened')}</InlineNotice>
         <div data-performance-block="numbers">
-          <StatStrip variant="compact-header" aria-label="The run in numbers" items={FRAME_CELLS} />
+          <StatStrip
+            variant="compact-header"
+            stacked
+            pairs
+            aria-label="The run in numbers"
+            items={FRAME_CELLS}
+          />
         </div>
         <Tabs
           fitNarrow
@@ -199,6 +263,8 @@ function RunFrame({ row }: { row?: MixedPerformanceRunRow }) {
                     aria-label="Limits"
                     variant="embedded"
                     stripe="report"
+                    verticalAlign="first-line-center"
+                    fit="declared"
                     density="compact"
                     densityLocked
                     columns={LIMIT_FRAME_COLUMNS}
@@ -223,13 +289,13 @@ function RunFrame({ row }: { row?: MixedPerformanceRunRow }) {
                     aria-label="Levels"
                     variant="embedded"
                     stripe="report"
-                    columns={levelFrameColumns()}
+                    columns={levelsColumns(levelFrameColumns(), size)}
                     rows={FRAME_LEVELS}
                     rowKey={(r) => r}
-                    responsive="scroll"
+                    responsive="cards"
+                    verticalAlign="first-line-center"
                     fit="declared"
                     stickyHeader={false}
-                    minWidth={1122}
                   />
                 </Card>
               ) : null}
@@ -261,7 +327,7 @@ export function RunPage({ slug, runId, now = Date.now, initial }: RunPageProps) 
   if (isPerformanceSwitchedOff(query.error))
     return (
       <div className={frame} data-performance-block="content" data-performance-state="switched-off">
-        <PageHeader title="Run" />
+        <PageHeader wrap title="Run" />
         <div className={styles.body}>
           <EmptyState
             icon={<Icon name="ban" />}
@@ -275,7 +341,7 @@ export function RunPage({ slug, runId, now = Date.now, initial }: RunPageProps) 
   if (!read)
     return query.isError ? (
       <div className={frame} data-performance-block="content">
-        <PageHeader title="Run" />
+        <PageHeader wrap title="Run" />
         <div className={styles.body}>
           <ErrorState
             error={query.error}
@@ -304,7 +370,6 @@ export function RunPage({ slug, runId, now = Date.now, initial }: RunPageProps) 
 
   const { run, summary } = read;
   const done = !active;
-  const line = runNotice(read);
   const where = done
     ? null
     : whereLine(read, read.seconds_since_report === null ? null : read.seconds_since_report + age);
@@ -333,11 +398,7 @@ export function RunPage({ slug, runId, now = Date.now, initial }: RunPageProps) 
             onRetry={() => void query.refetch()}
           />
         ) : null}
-        {line ? (
-          <InlineNotice tone={line.tone} lead={line.lead} data-testid="performance-run-notice">
-            <NoticeText notice={line} />
-          </InlineNotice>
-        ) : null}
+        <RunNoticeLine key={run.id} slug={slug} read={read} />
         {where ? (
           // Where the run is, as one line under the header (B22): no card of its own between the header and the tabs.
           <div role="group" aria-label="Where the run is" data-performance-block="status-line">
@@ -350,6 +411,8 @@ export function RunPage({ slug, runId, now = Date.now, initial }: RunPageProps) 
         <div data-performance-block="numbers">
           <StatStrip
             variant="compact-header"
+            stacked
+            pairs
             aria-label="The run in numbers"
             live={!done}
             items={summary ? finalStrip(read) : liveStrip(read)}

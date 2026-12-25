@@ -1,6 +1,8 @@
 /** Performance area: the two small charts over named points (levels, runs): lines, and one bar per level. */
 import { EmptyState } from '@/ui';
 import { Mark, TipBody } from '@/ui/Chart';
+import { axisScale, labelIndices } from './axis';
+import { Legend, type LegendItem } from './marks';
 import { Plot } from './Plot';
 import styles from './shared.module.css';
 
@@ -37,6 +39,21 @@ export interface ChartLimit {
   label: string;
 }
 
+const hasValues = (line: LineSeries) => line.values.some((value) => value != null);
+
+/** Use the plot's series directly so gaps never create a key for a missing line. */
+export function LineLegend({ series, limit }: { series: LineSeries[]; limit?: ChartLimit }) {
+  const items: LegendItem[] = series.filter(hasValues).map((line) => ({
+    label: line.name,
+    tone: line.tone,
+    series: line.series,
+    line: line.dash,
+  }));
+  if (!items.length) return null;
+  if (limit) items.push({ label: limit.label, tone: 'danger', line: true });
+  return <Legend items={items} />;
+}
+
 /** Lines over a few named points (levels, runs), with an optional limit line. */
 export function LineChart({
   label,
@@ -48,62 +65,74 @@ export function LineChart({
   xTitle,
   height = 220,
   empty = NO_VALUES,
-  formatY = Math.round,
 }: {
   label: string;
   xs: string[];
   series: LineSeries[];
-  yMax: number;
+  /** Optional lower bound on the peak, before headroom. */
+  yMax?: number;
   unit?: string;
-  formatY?: (value: number) => string | number;
   limit?: ChartLimit;
   xTitle?: string;
   height?: number;
   /** Shown instead of bare axes when no series has a value. */
   empty?: ChartEmpty;
 }) {
-  const m = { l: 44, r: 16, t: 16, b: xTitle ? 38 : 26 };
-  if (series.every((line) => line.values.every((value) => value === null)))
-    return <EmptyPlot height={height} empty={empty} />;
+  const lines = series.filter(hasValues);
+  if (!lines.length) return <EmptyPlot height={height} empty={empty} />;
+  const scale = axisScale(
+    lines.flatMap((line) => line.values),
+    Math.max(limit?.value ?? 0, yMax ?? 0),
+    !unit,
+  );
+  const m = {
+    l: Math.max(44, ...scale.ticks.map((tick) => (String(tick).length + unit.length) * 7 + 8)),
+    r: 16,
+    t: 16,
+    b: xTitle ? 42 : 26,
+  };
   return (
     <Plot height={height} label={label}>
       {(width) => {
+        const labels = labelIndices(xs, width - m.l - m.r);
         const x = (index: number) =>
           m.l + (xs.length === 1 ? 0.5 : index / (xs.length - 1)) * (width - m.l - m.r);
-        const y = (value: number) => height - m.b - (value / yMax) * (height - m.t - m.b);
+        const y = (value: number) => height - m.b - (value / scale.max) * (height - m.t - m.b);
         return (
           <>
-            {[0, 1, 2, 3, 4].map((step) => {
-              const value = (yMax / 4) * step;
+            {scale.ticks.map((value) => {
               return (
-                <g key={step}>
+                <g key={value}>
                   <line className={styles.gridLine} x1={m.l} x2={width - m.r} y1={y(value)} y2={y(value)} />
                   <text className={styles.tick} x={m.l - 6} y={y(value) + 4} textAnchor="end">
-                    {formatY(value)}
+                    {value}
                     {unit}
                   </text>
                 </g>
               );
             })}
-            {xs.map((name, index) => (
-              <text
-                key={name}
-                className={styles.tick}
-                x={x(index)}
-                y={height - m.b + 16}
-                textAnchor={
-                  xs.length === 1
-                    ? 'middle'
-                    : index === 0
-                      ? 'start'
-                      : index === xs.length - 1
-                        ? 'end'
-                        : 'middle'
-                }
-              >
-                {name}
-              </text>
-            ))}
+            {xs.map(
+              (name, index) =>
+                labels.has(index) && (
+                  <text
+                    key={name}
+                    className={styles.tick}
+                    x={x(index)}
+                    y={height - m.b + 16}
+                    textAnchor={
+                      xs.length === 1
+                        ? 'middle'
+                        : index === 0
+                          ? 'start'
+                          : index === xs.length - 1
+                            ? 'end'
+                            : 'middle'
+                    }
+                  >
+                    {name}
+                  </text>
+                ),
+            )}
             {xTitle ? (
               <text className={styles.tick} x={width - m.r} y={height - 4} textAnchor="end">
                 {xTitle}
@@ -118,12 +147,9 @@ export function LineChart({
                   y1={y(limit.value)}
                   y2={y(limit.value)}
                 />
-                <text className={styles.limitText} x={width - m.r} y={y(limit.value) - 5} textAnchor="end">
-                  {limit.label}
-                </text>
               </g>
             ) : null}
-            {series.map((line) => {
+            {lines.map((line) => {
               let path = '';
               let pen = false;
               line.values.forEach((value, index) => {
@@ -169,35 +195,38 @@ export function LineChart({
 export function ErrorBars({
   xs,
   values,
-  yMax,
   limit,
   height = 210,
   empty = NO_VALUES,
 }: {
   xs: string[];
   values: (number | null)[];
-  yMax: number;
   limit: ChartLimit;
   height?: number;
   /** Shown instead of bare axes when no level has a value. */
   empty?: ChartEmpty;
 }) {
-  const m = { l: 44, r: 16, t: 16, b: 38 };
+  const scale = axisScale(values, limit.value);
+  const m = {
+    l: Math.max(44, ...scale.ticks.map((tick) => String(tick).length * 7 + 16)),
+    r: 16,
+    t: 16,
+    b: 42,
+  };
   if (values.every((value) => value === null)) return <EmptyPlot height={height} empty={empty} />;
   return (
     <Plot height={height} label="Errors by level">
       {(width) => {
         const band = (width - m.l - m.r) / Math.max(1, xs.length);
-        const y = (value: number) => height - m.b - (value / yMax) * (height - m.t - m.b);
+        const y = (value: number) => height - m.b - (value / scale.max) * (height - m.t - m.b);
         return (
           <>
-            {[0, 1, 2, 3].map((step) => {
-              const value = (yMax / 3) * step;
+            {scale.ticks.map((value) => {
               return (
-                <g key={step}>
+                <g key={value}>
                   <line className={styles.gridLine} x1={m.l} x2={width - m.r} y1={y(value)} y2={y(value)} />
                   <text className={styles.tick} x={m.l - 6} y={y(value) + 4} textAnchor="end">
-                    {Math.round(value)}%
+                    {value}%
                   </text>
                 </g>
               );
@@ -205,8 +234,10 @@ export function ErrorBars({
             {xs.map((name, index) => {
               const value = values[index] ?? null;
               const center = m.l + band * (index + 0.5);
-              const barWidth = Math.min(44, band - 8);
-              const top = Math.min(y(value ?? 0), y(0) - 3);
+              const barWidth = Math.max(1, Math.min(44, band - 8));
+              const top = value !== null && value > 0 ? Math.min(y(value), y(0) - 3) : y(0);
+              // Keep a zero label above the limit even when the limit is on or very near the axis.
+              const clearLimit = Math.abs(y(limit.value) - (top - 10)) > 10;
               // A short bar keeps a 24px hit area: a transparent box at least 24 x 24 around it, ending on the axis.
               const hitWidth = Math.max(2 * HIT, barWidth);
               const hitTop = Math.min(top, y(0) - 2 * HIT);
@@ -231,22 +262,34 @@ export function ErrorBars({
                           width={hitWidth}
                           height={y(0) - hitTop}
                         />
-                        <rect
-                          className={styles.bar}
-                          x={center - barWidth / 2}
-                          y={top}
-                          width={barWidth}
-                          height={Math.max(3, y(0) - y(value))}
-                        />
+                        {value > 0 ? (
+                          <rect
+                            className={styles.bar}
+                            x={center - barWidth / 2}
+                            y={top}
+                            width={barWidth}
+                            height={y(0) - top}
+                          />
+                        ) : null}
                       </Mark>
-                      <text className={styles.tick} x={center} y={top - 5} textAnchor="middle">
-                        {value.toFixed(1)}%
-                      </text>
+                      {band >= 48 && (value === 0 || clearLimit) ? (
+                        <text
+                          className={styles.tick}
+                          data-caption=""
+                          x={center}
+                          y={(clearLimit ? top : y(limit.value)) - 5}
+                          textAnchor="middle"
+                        >
+                          {value.toFixed(1)}%
+                        </text>
+                      ) : null}
                     </>
                   )}
-                  <text className={styles.tick} x={center} y={height - m.b + 16} textAnchor="middle">
-                    {name}
-                  </text>
+                  {index % Math.max(1, Math.ceil(28 / band)) === 0 ? (
+                    <text className={styles.tick} x={center} y={height - m.b + 16} textAnchor="middle">
+                      {name}
+                    </text>
+                  ) : null}
                 </g>
               );
             })}
@@ -260,9 +303,6 @@ export function ErrorBars({
               y1={y(limit.value)}
               y2={y(limit.value)}
             />
-            <text className={styles.limitText} x={width - m.r} y={y(limit.value) - 5} textAnchor="end">
-              {limit.label}
-            </text>
           </>
         );
       }}

@@ -138,6 +138,36 @@ it('keeps the question result separate from a reading, changes asks and hides on
   expect(screen.getByText('No picture available')).toBeVisible();
 });
 
+it('warns for a measured deduction even above the pass threshold and passes only a clean check', async () => {
+  const charts = [
+    {
+      ...side.charts[0],
+      marks: [{ n: 1, kind: 'shortened', severity: 'warning', text: 'Shortened label', box: null }],
+      checks: [
+        { key: 'drawing', ok: true, text: '1 label is shortened.' },
+        { key: 'numbers', ok: true, text: 'All points match.' },
+      ],
+    },
+    {
+      ...side.charts[1],
+      marks: [],
+      checks: [
+        { key: 'drawing', ok: true, text: 'The labels fit the picture.' },
+        { key: 'numbers', ok: false, text: 'One point differs.' },
+      ],
+    },
+  ];
+  const { user } = setup('runs/1/questions/one', () => ({ ...question, sides: [{ ...side, charts }] }));
+  const badge = (text: string, label: string) =>
+    within(screen.getByText(text).parentElement!).getByText(label);
+  await screen.findByText('Checked by code');
+  expect(badge('1 label is shortened.', 'Check')).toHaveAttribute('data-tone', 'warning');
+  expect(badge('All points match.', 'Pass')).toHaveAttribute('data-tone', 'success');
+  await user.click(screen.getByRole('button', { name: /Ask 2/ }));
+  expect(badge('The labels fit the picture.', 'Pass')).toHaveAttribute('data-tone', 'success');
+  expect(badge('One point differs.', 'Check')).toHaveAttribute('data-tone', 'warning');
+});
+
 it('reloads a replaced picture and thumbnail even when the first image failed', async () => {
   let url = '/api/charts/0/picture?v=1';
   setup('runs/1/questions/one', () => ({

@@ -1,10 +1,12 @@
 /** Performance run page, Progress tab: users over time, then one row per level. */
 import { isPerformanceRunActive, type PerformanceRunRead } from '@/api/performance';
 import { Card, CardTitle, DataTable, Skeleton, StateTag, type Column } from '@/ui';
+import { levelsColumns, useTableSize } from '../shared/columns';
 import { KINDS, KIND_NAME, P95_HINT, count, pct, seconds, secs } from '../../lib/format';
 import { OUTCOME_TONE, levelOutcomes } from '../../lib/status';
-import { Legend, PlotCard, Stepladder } from '../shared';
+import { PlotCard, Stepladder, StepladderLegend } from '../shared';
 import { Limits } from './Limits';
+import { runThresholds } from './limitWords';
 import { levelRows, type LevelRow } from './levels';
 import styles from './run.module.css';
 
@@ -19,15 +21,16 @@ function levelColumns(): Column<LevelRow>[] {
       width: 60,
       mono: true,
       primary: true,
-      cell: (r) => r.level,
+      cell: (r, ctx) => (ctx.card ? `Level ${r.level}` : r.level),
     },
     {
       id: 'result',
       header: 'Result',
       width: 170,
-      cell: (r) => (
-        <span data-performance-level-result={r.level}>
+      cell: (r, ctx) => (
+        <span className={styles.inline} data-performance-level-result={r.level}>
           <StateTag tone={OUTCOME_TONE[r.outcome]}>{r.word}</StateTag>
+          {ctx.card && r.note ? <> {r.note}</> : null}
         </span>
       ),
       secondary: (r) => r.note ?? null,
@@ -144,11 +147,14 @@ export function levelFrameColumns(): Column<number>[] {
 }
 
 export function ProgressTab({ read }: { read: PerformanceRunRead }) {
+  const size = useTableSize();
   const { config, progress } = read;
   const done = !isPerformanceRunActive(read.effective_status);
   const rows = levelRows(read);
+  // A live report hasn't supplied p99 yet. Keep its column stable until the run finishes.
+  const showP99 = read.effective_status !== 'finished' || rows.some((row) => row.p99_ms != null);
+  const columns = levelColumns().filter((column) => column.id !== 'p99' || showP99);
   const outcomes = levelOutcomes(read);
-  const unfinished = Object.values(outcomes).includes('not_finished');
   // The second the run ended at: the length its result states, else the last second it reported.
   const reached =
     read.summary?.headline.duration_s ?? progress?.elapsed_s ?? read.run.duration_s ?? undefined;
@@ -156,18 +162,7 @@ export function ProgressTab({ read }: { read: PerformanceRunRead }) {
     <div className={styles.stack}>
       <PlotCard
         title="Users over time"
-        legend={
-          <Legend
-            items={[
-              { label: 'Passed', tone: 'success' },
-              { label: 'Broke a limit', tone: 'danger' },
-              { label: 'Not counted', tone: 'warning' },
-              ...(done ? [] : [{ label: 'Measuring', tone: 'info' as const }]),
-              ...(unfinished ? [{ label: 'Not finished', tone: 'neutral' as const }] : []),
-              { label: done ? 'Not reached' : 'Waiting', tone: 'neutral' },
-            ]}
-          />
-        }
+        legend={<StepladderLegend stages={config.plan.stages} outcomes={outcomes} done={done} />}
       >
         <Stepladder
           stages={config.plan.stages}
@@ -181,7 +176,7 @@ export function ProgressTab({ read }: { read: PerformanceRunRead }) {
         />
       </PlotCard>
       {/* The limits of the result sit here, above the levels, not between the header and the tabs (B22). */}
-      {read.summary?.thresholds.length ? <Limits thresholds={read.summary.thresholds} /> : null}
+      {read.summary?.thresholds.length ? <Limits thresholds={runThresholds(read)} /> : null}
       {config.test_type === 'breakpoint' ? (
         <Card
           flush
@@ -199,14 +194,14 @@ export function ProgressTab({ read }: { read: PerformanceRunRead }) {
             aria-label="Levels"
             variant="embedded"
             stripe="report"
-            columns={levelColumns()}
+            columns={levelsColumns(columns, size)}
             rows={rows}
             rowKey={(r) => r.level}
             rowProps={(r) => ({ 'data-performance-level-row': String(r.level) })}
-            responsive="scroll"
+            responsive="cards"
+            verticalAlign="first-line-center"
             fit="declared"
             stickyHeader={false}
-            minWidth={1122}
           />
         </Card>
       ) : null}

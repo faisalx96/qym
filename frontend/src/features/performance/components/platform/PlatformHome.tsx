@@ -30,18 +30,20 @@ import {
   SearchField,
   Select,
   Section,
-  SegmentedControl,
   StateTag,
   StatStrip,
   StaleBanner,
   TextLink,
   type Column,
 } from '@/ui';
-import { Legend, LineChart, PlotCard, RunStatus, Verdict } from '../shared';
+import { LineChart, LineLegend, PlotCard, RunStatus, Verdict } from '../shared';
 import { RunnerLine } from '../home/RunnerLine';
 import { ActiveRunCard } from '../home/ActiveRunCard';
 import { FirstRunCard } from '../home/FirstRunCard';
-import { CapacityBlock } from '../home/CapacityBlock';
+import { runsColumns, useTableSize } from '../shared/columns';
+import { Name } from '../shared/Name';
+import { noSuccess } from '../run/answers';
+import { CapacityBlock, capacitySeries, TargetPicker } from '../home/CapacityBlock';
 import { count, secs, span, TEST_NAME } from '../../lib/format';
 import styles from '../home/home.module.css';
 import { PlatformVerdict, PlatformUsers } from './PlatformMarks';
@@ -70,7 +72,11 @@ function PlatformActiveCard({
       header={
         <CardTitle
           title={<TextLink to={performanceRunPath(slug, active.id)}>Run {active.number}</TextLink>}
-          description={`${TEST_NAME[active.test_type]} · Estishraf platform · ${active.target.name}`}
+          description={
+            <>
+              {TEST_NAME[active.test_type]} · Estishraf platform · <Name text={active.target.name} />
+            </>
+          }
         />
       }
     >
@@ -93,8 +99,8 @@ function PlatformActiveCard({
               ? SIGN_IN_SAVED
               : 'Sign-in needed. Open the run to save a new sign-in.'
             : progress?.phase === 'preflight'
-              ? progress.message
-              : progress?.message.replace(/holding/gi, 'Measuring').replace(/\bhold\b/gi, 'level')}
+              ? (progress.message ?? '–')
+              : progress?.message?.replace(/holding/gi, 'Measuring').replace(/\bhold\b/gi, 'level')}
         </div>
         <StatStrip
           live
@@ -122,15 +128,19 @@ function PlatformCapacity({
   slug,
   card,
   home,
+  choices,
   onTarget,
 }: {
   slug: string;
   card: PlatformCapacityCard;
   home: MixedPerformanceHome;
+  choices: MixedPerformanceHome['targets'];
   onTarget: (id: string) => void;
 }) {
   const result = card.result && !invalidCapacity(card.result.verdict) ? card.result : null;
+  const signInReady = choices.find((item) => item.id === card.target.id)?.sign_in_ready;
   const points = home.platform_safe_load_trend.filter((point) => point.target_id === card.target.id);
+  const series = capacitySeries(points);
   return (
     <Section
       title="Latest capacity result"
@@ -139,21 +149,14 @@ function PlatformCapacity({
       bodyClassName={styles.stack}
       actions={
         <div className={styles.aside}>
-          <SegmentedControl
-            label="Target"
-            value={card.target.id ?? ''}
-            onChange={onTarget}
-            options={home.targets.map((target) => ({ value: target.id, label: target.name }))}
-          />
-          <StateTag
-            tone={home.targets.find((t) => t.id === card.target.id)?.sign_in_ready ? 'success' : 'warning'}
-          >
-            {home.targets.find((t) => t.id === card.target.id)?.sign_in_ready
-              ? 'Sign-in saved'
-              : 'No sign-in saved'}
+          <TargetPicker targets={choices} value={card.target.id ?? ''} onChange={onTarget} />
+          <StateTag tone={signInReady ? 'success' : 'warning'}>
+            {signInReady ? 'Sign-in saved' : 'No sign-in saved'}
           </StateTag>
           {home.can.start ? (
             <LinkButton
+              isDisabled={!home.runner?.fresh}
+              disabledReason="The runner is not connected"
               to={`${performancePath(slug, 'new')}?target=${encodeURIComponent(card.target.id ?? '')}`}
             >
               Run on this target
@@ -212,29 +215,17 @@ function PlatformCapacity({
       {points.length ? (
         <PlotCard
           title="Capacity over time"
-          legend={
-            <Legend
-              items={[
-                { label: 'Safe load', tone: 'success' },
-                { label: 'Breaks at', tone: 'danger' },
-              ]}
-            />
+          legend={<LineLegend series={series} />}
+          caption={
+            <>
+              <Name text={card.target.name} /> · users · one point per Breakpoint result
+            </>
           }
-          caption={`${card.target.name} · users · one point per Breakpoint result`}
         >
           <LineChart
             label="Platform capacity over time"
             xs={points.map((point) => `Run ${point.number}`)}
-            yMax={Math.max(1, ...points.map((point) => point.breaking_level_users ?? point.safe_load_users))}
-            series={[
-              { name: 'Safe load', tone: 'success', values: points.map((point) => point.safe_load_users) },
-              {
-                name: 'Breaks at',
-                tone: 'danger',
-                dash: true,
-                values: points.map((point) => point.breaking_level_users),
-              },
-            ]}
+            series={series}
           />
         </PlotCard>
       ) : null}
@@ -253,10 +244,20 @@ export function MixedHome({
   onRetry: () => void;
 }) {
   const project = useOptionalProject();
+  const size = useTableSize();
   const canStop = home.can.start || !(project?.viewer ?? false);
   const { params, replaceUrlQuery } = useSearchParamsState();
   const [tests, setTests] = useState<Set<Key>>(new Set(params.getAll('test')));
-  const targetId = params.get('capacity') ?? home.capacity_cards?.[0]?.target.id ?? home.targets[0]?.id ?? '';
+  const choices = home.targets.filter((item) =>
+    item.kind === 'estishraf_platform' ? !item.archived_at : !item.archived,
+  );
+  const activeIds = new Set(choices.map((item) => item.id));
+  const chosen = params.get('capacity');
+  const targetId =
+    chosen && activeIds.has(chosen)
+      ? chosen
+      : (home.capacity_cards?.find(({ target }) => target.id && activeIds.has(target.id))?.target.id ??
+        choices[0]?.id);
   const target = params.get('target') ?? 'all';
   const search = params.get('q') ?? '';
   const page = Math.max(1, Number(params.get('page')) || 1);
@@ -278,6 +279,8 @@ export function MixedHome({
   const columns: Column<MixedPerformanceRunRow>[] = [
     {
       id: 'run',
+      priority: 1,
+      width: 62,
       header: 'Run',
       type: 'id',
       primary: true,
@@ -287,11 +290,27 @@ export function MixedHome({
         </Link>
       ),
     },
-    { id: 'kind', header: 'Kind', cell: (r) => (isPlatformRun(r) ? 'Estishraf platform' : 'Insightor chat') },
-    { id: 'test', header: 'Test', cell: (r) => TEST_NAME[r.test_type] },
-    { id: 'target', header: 'Target', wrap: true, cell: (r) => r.target.name },
+    {
+      id: 'kind',
+      priority: 2,
+      width: 110,
+      wrap: true,
+      header: 'Kind',
+      cell: (r) => (isPlatformRun(r) ? 'Estishraf platform' : 'Insightor chat'),
+    },
+    { id: 'test', priority: 2, width: 76, header: 'Test', cell: (r) => TEST_NAME[r.test_type] },
+    {
+      id: 'target',
+      priority: 2,
+      header: 'Target',
+      flex: true,
+      minWidth: 120,
+      cell: (r) => <Name text={r.target.name} />,
+    },
     {
       id: 'status',
+      priority: 1,
+      width: 180,
       header: 'Result',
       cell: (r) =>
         r.verdict ? (
@@ -306,32 +325,42 @@ export function MixedHome({
     },
     {
       id: 'safe',
+      priority: 2,
+      width: 94,
       header: 'Safe load',
       type: 'number',
       cell: (r) => count(isPlatformRun(r) && invalidCapacity(r.verdict) ? null : r.safe_load_users),
     },
     {
       id: 'break',
+      priority: 2,
+      width: 94,
       header: 'Breaks at',
       type: 'number',
       cell: (r) => count(isPlatformRun(r) && invalidCapacity(r.verdict) ? null : r.breaking_level_users),
     },
     {
       id: 'p95',
+      priority: 2,
+      width: 68,
       header: 'p95',
       headerCase: 'as-written',
       type: 'number',
-      cell: (r) => secs(isPlatformRun(r) ? r.open_p95_ms : r.p95_ms),
+      cell: (r) => secs(isPlatformRun(r) ? r.open_p95_ms : noSuccess(r) ? null : r.p95_ms),
       hint: 'Dashboard open time for platform tests; response time for chat tests.',
     },
     {
       id: 'dashboards',
+      priority: 2,
+      width: 102,
       header: 'Dashboards',
       type: 'number',
       cell: (r) => (isPlatformRun(r) ? count(r.coverage_counts?.dashboards_exercised) : '–'),
     },
     {
       id: 'coverage',
+      priority: 2,
+      width: 86,
       header: 'Coverage',
       cell: (r) =>
         isPlatformRun(r)
@@ -342,9 +371,18 @@ export function MixedHome({
               : '–'
           : '–',
     },
-    { id: 'length', header: 'Length', type: 'duration', cell: (r) => span(r.duration_s) },
+    {
+      id: 'length',
+      priority: 2,
+      width: 70,
+      header: 'Length',
+      type: 'duration',
+      cell: (r) => span(r.duration_s),
+    },
     {
       id: 'when',
+      priority: 2,
+      width: 110,
       header: 'Started',
       type: 'date',
       cell: (r) => formatTableDate(r.started_at ?? r.requested_at),
@@ -353,11 +391,17 @@ export function MixedHome({
   return (
     <div className={`${fullWidth} ${styles.page}`} data-performance-block="content">
       <PageHeader
+        wrap
         title="Performance"
         description="Load tests: safe load, where it breaks, and a recommended maximum."
         actions={
           home.can.start ? (
-            <LinkButton variant="primary" to={performancePath(slug, 'new')}>
+            <LinkButton
+              variant="primary"
+              to={performancePath(slug, 'new')}
+              isDisabled={!home.runner?.fresh}
+              disabledReason="The runner is not connected"
+            >
               New run
             </LinkButton>
           ) : undefined
@@ -428,37 +472,34 @@ export function MixedHome({
           )
         ) : null}
         <div className={styles.sections}>
-          {card?.kind !== 'estishraf_platform' ? (
-            <Select
-              label="Capacity target"
-              value={targetId}
-              onChange={(id) => replaceUrlQuery({ capacity: String(id) })}
-              items={home.targets.map((item) => ({ key: item.id, label: item.name }))}
-            />
-          ) : null}
           {card?.kind === 'estishraf_platform' ? (
             <PlatformCapacity
               slug={slug}
               home={home}
               card={card}
+              choices={choices}
               onTarget={(id) => replaceUrlQuery({ capacity: id })}
             />
           ) : targetId ? (
             <CapacityBlock
               slug={slug}
               home={chatHome}
+              choices={choices}
               targetId={targetId}
               onTargetChange={(id) => replaceUrlQuery({ capacity: id })}
-              canStart={home.can.start}
+              canStart={home.can.start && Boolean(home.runner?.fresh)}
+              cannotStartReason={!home.runner?.fresh ? 'The runner is not connected' : undefined}
             />
           ) : null}
           <DataTable
             aria-label="Performance runs"
             rows={shown?.rows ?? []}
-            columns={columns}
+            columns={runsColumns(columns, size)}
             rowKey={(r) => r.id}
             rowHref={(r) => performanceRunPath(slug, r.id)}
-            responsive="scroll"
+            responsive="cards"
+            verticalAlign="first-line-center"
+            fit="declared"
             loading={!shown}
             error={runs.error}
             errorTitle="Couldn’t load the runs"
@@ -479,6 +520,7 @@ export function MixedHome({
                   <Select
                     label="Target"
                     triggerVariant="bar"
+                    renderItem={(item) => <Name text={item.label} />}
                     value={target}
                     onChange={(id) =>
                       replaceUrlQuery({ target: id === 'all' ? null : String(id), page: null })

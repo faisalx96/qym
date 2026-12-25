@@ -29,6 +29,8 @@ import {
   type StateTagTone,
 } from '@/ui';
 import { KINDS, KIND_NAME, clock, count, plus, secs } from '../../lib/format';
+import { failureLabel } from './answers';
+import { useTableSize } from '../shared/columns';
 import { KindTag } from '../shared';
 import { useSettled } from './hooks';
 import styles from './run.module.css';
@@ -45,46 +47,72 @@ const RESULTS: { key: QuestionStatus; label: string }[] = [
 /** How one answer ended, in the words of the Result column. */
 export function questionResult(row: PerformanceQuestionRow, limitMs: number): [StateTagTone, string] {
   if (row.status === 'interrupted') return ['neutral', 'Cut off'];
-  if (row.status === 'error')
-    return row.error_kind === 'auth'
-      ? ['warning', 'Sign-in error']
-      : row.error_kind === 'network'
-        ? ['danger', 'Timeout']
-        : row.error_kind === 'rate_limit'
-          ? ['danger', 'Rate limit']
-          : ['danger', 'Server error'];
+  if (row.status === 'error') {
+    const fallback =
+      row.error_kind === 'auth'
+        ? 'Sign-in error'
+        : row.error_kind === 'network'
+          ? 'Timeout'
+          : row.error_kind === 'rate_limit'
+            ? 'Rate limit'
+            : 'Failed';
+    return [row.error_kind === 'auth' ? 'warning' : 'danger', failureLabel(row.http_status, fallback)];
+  }
   if (row.duration_ms >= limitMs) return ['warning', 'Slow'];
   return row.no_data ? ['neutral', 'No data'] : ['success', 'OK'];
 }
 
 const answeredAt = (row: PerformanceQuestionRow) => clock(plus(row.asked_at, row.duration_ms / 1000));
 
-function questionColumns(limitMs: number): Column<PerformanceQuestionRow>[] {
-  return [
-    { id: 'seq', header: 'No.', type: 'number', width: 64, cell: (r) => `#${r.seq}` },
+function questionColumns(
+  limitMs: number,
+  size: ReturnType<typeof useTableSize>,
+  hasErrors: boolean,
+): Column<PerformanceQuestionRow>[] {
+  const columns: Column<PerformanceQuestionRow>[] = [
+    {
+      id: 'seq',
+      header: 'No.',
+      priority: 1,
+      cardTitle: true,
+      type: 'number',
+      width: 64,
+      cell: (r) => `#${r.seq}`,
+    },
     {
       id: 'answered',
       header: 'Answered',
+      priority: 2,
       hint: 'When the answer finished.',
       width: 92,
       cell: (r) => <span className={styles.figures}>{answeredAt(r)}</span>,
     },
-    { id: 'level', header: 'Level', width: 64, align: 'center', mono: true, cell: (r) => r.level ?? '–' },
+    {
+      id: 'level',
+      header: 'Level',
+      priority: 2,
+      width: 64,
+      align: 'center',
+      mono: true,
+      cell: (r) => r.level ?? '–',
+    },
     {
       id: 'kind',
       header: 'Kind',
-      width: 168,
+      priority: 2,
+      width: 100,
       cell: (r) => (
         <span className={styles.row}>
           <KindTag kind={r.tier} />
-          {r.is_followup ? <span className={styles.muted}>follow-up</span> : null}
+          {r.is_followup ? <span className={styles.followUp}>follow-up</span> : null}
         </span>
       ),
     },
     {
       id: 'question',
       header: 'Question',
-      minWidth: 320,
+      priority: 2,
+      minWidth: 148,
       flex: true,
       wrap: true,
       primary: true,
@@ -93,23 +121,26 @@ function questionColumns(limitMs: number): Column<PerformanceQuestionRow>[] {
     {
       id: 'duration',
       header: 'Duration',
+      priority: 2,
       width: 88,
       align: 'center',
       mono: true,
-      cell: (r) => secs(r.duration_ms),
+      cell: (r) => (r.status === 'ok' ? secs(r.duration_ms) : '–'),
     },
     {
       id: 'first-byte',
       header: 'First byte',
+      priority: 2,
       hint: 'Time until the first part of the answer arrived.',
       width: 92,
       align: 'center',
       mono: true,
-      cell: (r) => secs(r.ttfb_ms),
+      cell: (r) => (r.status === 'ok' ? secs(r.ttfb_ms) : '–'),
     },
     {
       id: 'quality',
       header: 'Quality',
+      priority: 2,
       width: 76,
       align: 'center',
       mono: true,
@@ -118,13 +149,19 @@ function questionColumns(limitMs: number): Column<PerformanceQuestionRow>[] {
     {
       id: 'result',
       header: 'Result',
-      width: 124,
+      priority: 1,
+      // Reserve the full HTTP status label only on pages that actually show errors.
+      width: hasErrors ? 138 : 74,
       cell: (r) => {
         const [tone, word] = questionResult(r, limitMs);
         return <StateTag tone={tone}>{word}</StateTag>;
       },
     },
   ];
+  return columns.filter(({ id }) => {
+    if (size === 'small') return ['seq', 'question', 'duration', 'result'].includes(id);
+    return size !== 'medium' || !['quality', 'first-byte', 'answered'].includes(id);
+  });
 }
 
 function QuestionDetail({ row, storesAnswers }: { row: PerformanceQuestionRow; storesAnswers: boolean }) {
@@ -147,6 +184,10 @@ function QuestionDetail({ row, storesAnswers }: { row: PerformanceQuestionRow; s
           },
           { key: 'by', label: 'Asked by', value: <span className={styles.figures}>User {row.user}</span> },
           { key: 'id', label: 'Question id', value: row.question_id, mono: true },
+          { key: 'kind', label: 'Kind', value: KIND_NAME[row.tier] },
+          { key: 'level', label: 'Level', value: row.level ?? '–' },
+          { key: 'first-byte', label: 'First byte', value: row.status === 'ok' ? secs(row.ttfb_ms) : '–' },
+          { key: 'quality', label: 'Quality', value: row.quality ?? '–' },
         ]}
       />
       <div className={`${styles.tight} ${styles.detailWide}`}>
@@ -187,6 +228,7 @@ export function QuestionsTab({
   /** The `seq` of a row that is open when the tab mounts. */
   initialOpen?: number;
 }) {
+  const size = useTableSize();
   const active = isPerformanceRunActive(read.effective_status);
   const { params, replaceUrlQuery } = useSearchParamsState();
   const planLevels = read.config.plan.levels;
@@ -217,6 +259,7 @@ export function QuestionsTab({
     { active },
   );
   const data = query.data;
+  const hasErrors = data?.rows.some((r) => r.status === 'error') ?? false;
   const facets = data?.facets;
   const filters = [kinds, levels, results].filter((set) => set.size > 0).length;
   const narrowed = Boolean(q) || filters > 0;
@@ -254,7 +297,7 @@ export function QuestionsTab({
       ) : null}
       <DataTable
         aria-label="Questions asked"
-        columns={questionColumns(read.config.plan.limit_ms)}
+        columns={questionColumns(read.config.plan.limit_ms, size, hasErrors)}
         rows={data?.rows ?? []}
         rowKey={(r) => r.seq}
         rowProps={(r) => ({ 'data-performance-question': String(r.seq) })}
@@ -285,9 +328,9 @@ export function QuestionsTab({
             title={onlySearch ? `No questions match “${q}”` : 'No questions match these filters'}
           />
         }
-        responsive="scroll"
+        responsive="cards"
+        verticalAlign="first-line-center"
         fit="declared"
-        minWidth={1020}
       >
         <DataTable.Toolbar
           search={

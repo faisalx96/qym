@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/http';
 import { connectionFieldOf, httpsError } from '../ConnectionFields';
-import { ConnectionForm } from '../LlmConnectionsTab';
+import { ConnectionForm } from '../ConnectionForm';
 
 describe('one connection form (C157)', () => {
   it('places server messages under the field they concern', () => {

@@ -9,7 +9,7 @@
 .body {
   display: flex;
   flex-direction: column;
-  gap: var(--space-md);
+  gap: var(--space-lg);
   min-inline-size: 0;
 }
 
@@ -26,6 +26,8 @@
 }
 
 .lines {
+  white-space: normal;
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
@@ -55,4 +57,27 @@
 /* A loading frame adds no box of its own: its blocks sit in the page exactly as the loaded ones do. */
 .frame {
   display: contents;
+}
+
+.saved {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  color: var(--text-muted);
+  font-size: var(--font-sm);
+}
+
+.savedBy {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-xs);
+  max-inline-size: 100%;
+}
+
+.metadata [data-part='disclosure-content'] {
+  padding-block: var(--space-xs) 0;
+  color: var(--text-muted);
+  font-size: var(--font-sm);
 }

@@ -11,7 +11,14 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(19rem, 28.5%);
   align-items: start;
-  gap: var(--space-md);
+  gap: var(--space-lg);
+}
+
+.layout .save {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 1;
+  box-shadow: var(--shadow-popover);
 }
 
 .disclosure {
@@ -20,8 +27,18 @@
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
   gap: var(--space-md);
+}
+
+/* Each row shares label, control, help and optional error tracks. */
+.grid > .numberField {
+  display: grid;
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--space-xs);
+  align-items: start;
 }
 
 .grow {
