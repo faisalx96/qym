@@ -429,11 +429,15 @@ def test_page_template_hash_and_tokens(client, ready):
     assert _upload_template(client, data).status_code == 204
 
 
-def test_live_page_rebuilt_and_cleared_on_replacement(client, ready):
+def test_live_page_rebuilt_and_cleared_on_replacement(client, ready, session_factory):
     path, question = _chart_paths(client, ready)
     saved = client.put(path, headers=headers(), json=CHART).json()
     read = PAGE + f"/charts/{saved['chart_id']}/page"
-    template = b'<html><head><title>T</title></head><body>{{qym-part:data}}\r\n{{qym-part:map}}</body></html>'
+    hostile = "<!--><script>x</script>-->"
+    template = (
+        "\ufeff" + hostile + "<html><head><title>T</title></head><body>"
+        "{{qym-part:data}}\r\n{{qym-part:map}}</body></html>"
+    ).encode()
     parts = {"data": ' ["{{qym-part:map}}","أ"] ', "map": r'{"name":"a\nb"}'}
     page = {"template": hashlib.sha256(template).hexdigest(), "parts": parts, "width": 736, "height": 496}
     missing = client.put(path + "/page", headers=headers(), json=page)
@@ -451,10 +455,32 @@ def test_live_page_rebuilt_and_cleared_on_replacement(client, ready):
         "img-src data: blob:; font-src data:; worker-src blob:; child-src blob:; "
         "connect-src data: blob:; base-uri 'none'; form-action 'none'"
     )
-    assert response.headers["Content-Security-Policy"] == policy + "; sandbox allow-scripts"
     meta = f'<meta http-equiv="Content-Security-Policy" content="{policy}">'
-    expected = f'<html><head>{meta}<title>T</title></head><body>{parts["data"]}\r\n{parts["map"]}</body></html>'
+    expected = (
+        f'<!doctype html><html><head><meta charset="utf-8">{meta}{hostile}'
+        f'<html><head><title>T</title></head><body>{parts["data"]}\r\n{parts["map"]}</body></html>'
+    )
+    assert response.status_code == 200
     assert response.content == expected.encode()
+    etag = f'"{hashlib.sha256(response.content).hexdigest()}"'
+    conditional = {**MEMBER, "If-None-Match": etag}
+    cached = client.get(read, headers=conditional)
+    assert cached.status_code == 304 and not cached.content
+    for result in (response, cached):
+        assert result.headers["ETag"] == etag
+        assert result.headers["Cache-Control"] == "private, no-cache"
+        assert result.headers["Content-Security-Policy"] == policy + "; sandbox allow-scripts"
+        assert result.headers["X-Content-Type-Options"] == "nosniff"
+
+    with session_factory() as db:
+        dataset = db.scalar(select(Dataset))
+        dataset.access_mode = "restricted"
+        db.commit()
+        denied = client.get(read, headers=conditional)
+        assert denied.status_code == 404 and denied.json()["error"]["code"] == "page_not_found"
+        dataset.access_mode = "project"
+        db.commit()
+
     client.put(path, headers=headers(), json={**CHART, "title": "Changed"}).raise_for_status()
     assert client.get(read, headers=MEMBER).status_code == 404
     chart = client.get(question, headers=MEMBER).json()["sides"][0]["charts"][0]

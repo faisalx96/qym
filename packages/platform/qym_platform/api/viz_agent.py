@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
@@ -159,6 +160,13 @@ def choose_key(
     return card
 
 
+def _matches_etag(request: Request, etag: str) -> bool:
+    return any(
+        tag.strip().removeprefix("W/") in (etag, "*")
+        for tag in request.headers.get("if-none-match", "").split(",")
+    )
+
+
 @viz_agent_router.get("/charts/{chart_id}/picture")
 @answers_refusals
 def picture(
@@ -167,8 +175,7 @@ def picture(
     row = runs.picture(db, context.project.id, chart_id, context.principal)
     etag = f'"{row.sha256}"'
     headers = {"Cache-Control": "private, no-cache", "ETag": etag, "X-Content-Type-Options": "nosniff"}
-    if any(tag.strip().removeprefix("W/") in (etag, "*")
-           for tag in request.headers.get("if-none-match", "").split(",")):
+    if _matches_etag(request, etag):
         return Response(status_code=304, headers=headers)
     return Response(row.image, media_type=row.content_type, headers=headers)
 
@@ -176,10 +183,16 @@ def picture(
 @viz_agent_router.get("/charts/{chart_id}/page")
 @answers_refusals
 def page(
-    chart_id: str, context: Context = Depends(_reader), db: Session = Depends(get_db),
+    chart_id: str, request: Request, context: Context = Depends(_reader), db: Session = Depends(get_db),
 ) -> Response:
-    body = pages.read_page(db, context.project.id, chart_id, context.principal)
-    return Response(body, media_type="text/html; charset=utf-8", headers={
+    body = pages.read_page(db, context.project.id, chart_id, context.principal).encode("utf-8")
+    etag = f'"{hashlib.sha256(body).hexdigest()}"'
+    headers = {
+        "Cache-Control": "private, no-cache",
+        "ETag": etag,
         "Content-Security-Policy": pages.POLICY + "; sandbox allow-scripts",
-        "X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=3600",
-    })
+        "X-Content-Type-Options": "nosniff",
+    }
+    if _matches_etag(request, etag):
+        return Response(status_code=304, headers=headers)
+    return Response(body, media_type="text/html; charset=utf-8", headers=headers)

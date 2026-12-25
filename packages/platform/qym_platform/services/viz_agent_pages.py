@@ -25,22 +25,11 @@ POLICY = (
 )
 _META = f'<meta http-equiv="Content-Security-Policy" content="{POLICY}">'
 _PART = re.compile(r"\{\{qym-part:([a-z0-9-]{1,40})\}\}")
-# Only look for head in the document prefix. A string inside a script or a
-# comment must never cause policy enforcement to start after that script.
-_ATTRIBUTES = r"""(?:[^<>"']|"[^"<>]*"|'[^'<>]*')*"""
-_HTML = re.compile(r"<html(?=[ \t\n\r\f>])" + _ATTRIBUTES + ">", re.I | re.ASCII)
-_HEAD = re.compile(r"<head(?=[ \t\n\r\f>])" + _ATTRIBUTES + ">", re.I | re.ASCII)
-_PROLOG = re.compile(r"[ \t\n\r\f]+|<!doctype\s+html[^<>]*>|<!--[^>]*-->", re.I | re.ASCII)
 
 
 def _with_policy(html: str) -> str:
-    pos = int(html.startswith("\ufeff"))
-    while match := _PROLOG.match(html, pos) or _HTML.match(html, pos):
-        pos = match.end()
-    head = _HEAD.match(html, pos)
-    if head:
-        return html[:head.end()] + _META + html[head.end():]
-    return html[:pos] + "<head>" + _META + "</head>" + html[pos:]
+    # The browser must see the policy before it parses any worker markup.
+    return '<!doctype html><html><head><meta charset="utf-8">' + _META + html.removeprefix("\ufeff")
 
 
 def _part_ids(template: str) -> set[str]:
