@@ -7,7 +7,9 @@ export type Steady = 'same' | 'changed' | 'different' | null;
 export type RunStatus =
   | 'queued' | 'running' | 'waiting_for_token' | 'stopping' | 'finished' | 'stopped' | 'failed';
 export type JudgeItem = 'answers' | 'type' | 'clear' | 'title';
-export type ChartTheme = 'default' | 'gold' | 'executive';
+export type ChartTheme = 'account' | 'default' | 'gold' | 'executive';
+export type DrawnWith = { renderer: string; theme: string; colours: ChartTheme };
+export type AnswerLinks = { chat_url: string | null; trace_url: string | null };
 export type Person = { id: string; name: string };
 
 export type PairCounts = Record<Verdict, number>;
@@ -28,6 +30,7 @@ export type WorkerCard = {
   last_contact_at: string | null;
   worker_version: string | null;
   chart_package_version: string | null;
+  theme_package_version?: string | null;
   recorded_questions: number;
   settings_version: number | null;
   models: ModelHealth[];
@@ -83,6 +86,7 @@ export type TypeCount = { key: string; label: string; count: number };
 
 export type RunDetail = RunSummary & {
   chart_theme: ChartTheme;
+  drawn_with: DrawnWith[];
   faults: FaultRow[];
   steady: SteadyCount[];
   types: TypeCount[];
@@ -110,7 +114,13 @@ export type JudgeView = {
   error: string | null;
 };
 
-export type Chart = {
+export type Chart = AnswerLinks & {
+  site_shows: 'chart' | 'table' | 'map' | 'nothing' | null;
+  site_note: string | null;
+  drawn_with: DrawnWith | null;
+  has_page: boolean;
+  page: { width: number; height: number } | null;
+  page_version: string | null;
   id: string;
   ask: number;
   state: State;
@@ -146,7 +156,7 @@ export type Result =
 export type Review = { user: Person; agree: boolean; reason: string; updated_at: string };
 export type People = { agree: number; disagree: number; mine: Review | null; all: Review[] };
 
-export type QuestionRow = {
+export type QuestionRow = AnswerLinks & {
   key: string; seq: number; question: string; group: string | null; group_label: string | null;
   asked_type: { key: string; label: string } | null;
   sides: Side[];
@@ -244,6 +254,7 @@ export type SettingsValues = {
     list_scores: Record<'best' | 'acceptable' | 'unlisted' | 'never', number>;
   };
   answers: { contract: Record<string, unknown> | null };
+  links?: { langfuse_url: string | null };
   asking: { asks: 1 | 3 | 5; parallel: number; timeout_s: number; pause_s: number };
 };
 export type SettingsVersion = {

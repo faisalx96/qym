@@ -1,4 +1,7 @@
-# Viz agent worker protocol v1.0
+# Viz agent worker protocol v1.1
+
+Everything new in 1.1 is optional for a 1.0 worker. On an older qym, skip
+unsupported additions and log an unknown page route (404 or 405) only once.
 
 The worker calls qym. All example paths start at
 `/v1/projects/{project_id}/viz-agent/workers/{key}`. Use the project ID.
@@ -26,7 +29,8 @@ or bodies, control documents, claims or token replies.
 ```json
 {
   "name":"Chart worker",
-  "info":{"worker_version":"1.0","engine_version":"1.0","chart_package_version":"0.2.0",
+  "info":{"worker_version":"1.0","engine_version":"1.0","chart_package_version":"0.5.3",
+          "theme_package_version":"1.2.0",
           "host":"worker-1","recorded_questions":12},
   "defaults":{"instructions":"Check the chart.","contract":{},
               "chart_types":[{"key":"bar","label":"Bars","old":["bar"],"new":["bar"]}]}
@@ -47,7 +51,8 @@ seconds of silence with no active run. Otherwise expect `worker_limit_reached`.
   "limits":{"heartbeat_interval_s":10,"control_interval_idle_s":10,
             "control_interval_run_s":2,"progress_interval_s":5,"stale_after_s":120,
             "progress_max_bytes":65536,"chart_max_bytes":524288,
-            "picture_max_bytes":2097152,"questions_per_run_max":2000}
+            "picture_max_bytes":2097152,"page_max_bytes":524288,
+            "page_template_max_bytes":8388608,"questions_per_run_max":2000}
 }
 ```
 
@@ -122,9 +127,17 @@ in `charts_done` only after the picture upload succeeds. Recorded answers
 use `kind: recorded`, a null target ID and no tokens.
 
 Use the run's asks and readings (1, 3 or 5) over the defaults in settings.
-Settings contain judge, instructions, scoring, drawing, chart_types, answers
-and asking. Null text or contract selects the worker's built-in values.
-`drawing.theme` sets the new tool's chart colours (`default` | `gold` | `executive`). Missing means `default`.
+Settings contain judge, instructions, scoring, drawing, chart_types, answers,
+asking and links. Null text or contract selects the worker's built-in values.
+`drawing.width` defaults to 736 CSS px, the width of the Insightor chat column.
+When resuming a run, keep its pinned width.
+`drawing.theme` sets the new tool's chart colours (`account` | `default` | `gold` | `executive`).
+Missing means `account`, the colours saved in the signed-in Insightor account.
+For recorded answers, `account` uses the Insightor default.
+`links.langfuse_url` is the Langfuse base address (HTTP or HTTPS, up to 500
+characters, trailing slashes removed). Empty or null hides the trace link.
+When set, build `trace_url` as `{langfuse_url}/trace/{trace_id}`.
+
 The model list starts empty. Judging requires a connection and one to five
 model names. Try them in order. Divide point settings and weights by 100.
 For chat, renew at `auth_server` (or `base_url` if null) plus `auth_path`.
@@ -206,6 +219,9 @@ Move between `running` and `waiting_for_token`, then report `finished`,
 Report `stopping` only after a stop request. A finish without chart
 records becomes a failure. Saved charts remain readable.
 
+Use `warnings` for run-wide messages, including differences between the site's
+chart code version and the version the worker used to draw the pictures.
+
 Report `seconds_per_ask` as mean time per ask and `seconds_per_chart` as
 mean judging time for **one chart**, summing its readings. Exclude queue
 time and do not divide by concurrency. For example, three readings of
@@ -234,6 +250,16 @@ question key, ask number (starting at 1) and tool key
 }
 ```
 
+The chart report also accepts these optional fields. Each defaults to null.
+
+| Field | Meaning |
+| --- | --- |
+| `chat_url` | This ask's Insightor conversation, HTTP or HTTPS, at most 2,000 characters. |
+| `trace_url` | This answer's Langfuse trace, HTTP or HTTPS, at most 2,000 characters. |
+| `site_shows` | The saved conversation's display for this tool, `chart`, `table`, `map` or `nothing`. Use null when unknown. |
+| `site_note` | Plain text explaining the display, up to 300 characters. |
+| `drawn_with` | Chart code, theme package and colours used, e.g. `{"renderer":"0.5.3","theme":"1.2.0","colours":"account"}`. |
+
 Success is 200 with `{"chart_id":"c1"}`. State is `good`, `problems`,
 `wrong` or `not_judged`. Scores are 0 to 1. Group names are `answers`,
 `type`, `clear`, `title`, `numbers`, `drawing`, `text` and `delivered`.
@@ -254,8 +280,8 @@ If the answer finished but an expected chart was missing, send `wrong` and
 "No chart was delivered."
 
 Run totals and reviews wait for all asks from all known tools until the run ends.
-Replacing a chart clears its picture and the question's reviews. An identical
-retry keeps both. A newly discovered second tool resets single-tool reviews.
+Replacing a chart clears its picture, live page and the question's reviews. An identical
+retry keeps all three. A newly discovered second tool resets single-tool reviews.
 Group status is `pass`, `partial`, `fail` or `skipped`. Judge is null without
 a judge. Its overall word is `good`, `weak` or `bad`. Each mark has `n`,
 `kind`, `text`, severity `error` or `warning`, and a null box or a box with
@@ -278,10 +304,41 @@ Success is 204. A repeat replaces the image. Use PNG or WebP.
 Content and dimensions must match the headers. Each dimension is
 1 to 16,384 pixels.
 
+## 10. Live chart page
+
+After the chart report and checked picture, optionally send a self-contained
+HTML page. No network requests are allowed. A page failure never changes the
+picture, verdict, resume list or `charts_done`. Log a warning and continue.
+
+Replace the verbatim text in JSON script elements (including `chart-data`
+and any map, theme or host data) with `{{qym-part:<id>}}` tokens. Each ID
+matches `^[a-z0-9-]{1,40}$` and occurs once, with at most eight tokens.
+Name this template by its lowercase SHA-256 hex digest over the UTF-8 bytes.
+Keep the removed strings exactly as written so substitution restores the page
+byte for byte.
+
+`PUT /runs/r1/charts/0123456789abcdef/1/bars/page` with JSON, up to
+`page_max_bytes`. Width and height are CSS pixels from 1 to 16,384.
+
+```json
+{"template":"<sha256>","parts":{"chart-data":"[1,2]","chart-map":"null"},"width":736,"height":496}
+```
+
+Success is 204. A repeat replaces the page. An unknown chart returns 404.
+The part IDs must match the template exactly or qym returns 422.
+On 409 with `error.code` equal to `template_missing`, upload the template,
+then repeat the page request once.
+
+`PUT /page-templates/{sha256}` with `Content-Type: text/html` and the raw
+UTF-8 template bytes, up to `page_template_max_bytes`. Only the chosen
+worker key may upload. A bad digest or malformed or duplicate token returns
+422. A saved or existing template returns 204 and is shared across the project's runs.
+
 ## Limits and errors
 
 Use the limits returned at registration. Defaults in bytes are 524288
-for registration and charts, 2097152 for pictures and 65536 for heartbeat,
+for registration and charts, 2097152 for pictures, 524288 for live pages,
+8388608 for templates and 65536 for heartbeat,
 token and progress bodies. JSON depth is at most 32. A run has at most
 2,000 questions. The worker appears offline after 30 seconds.
 

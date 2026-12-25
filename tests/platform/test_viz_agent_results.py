@@ -406,11 +406,11 @@ def test_settings_differ_uses_frozen_values_not_version_numbers():
 
     after.judge_enabled = False
     before.settings = {"drawing": {"width": 800}}
-    after.settings["drawing"]["theme"] = "default"
+    after.settings["drawing"]["theme"] = "account"
     assert results.settings_differ(before, after) == []
     after.settings["drawing"]["theme"] = "executive"
     assert results.settings_differ(before, after) == [
-        "Chart colours changed from Insightor default to Executive."
+        "Chart colours changed from Same as the Insightor account to Executive."
     ]
 
 

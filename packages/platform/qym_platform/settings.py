@@ -278,6 +278,8 @@ class PlatformSettings(BaseSettings):
     viz_agent_enabled: bool = Field(default=True)
     viz_agent_worker_fresh_seconds: int = Field(default=30, ge=1)
     viz_agent_stale_after_seconds: int = Field(default=120, ge=1)
+    viz_agent_page_max_bytes: int = Field(default=512 * 1024, ge=1)
+    viz_agent_page_template_max_bytes: int = Field(default=8 * 1024 * 1024, ge=1)
     viz_agent_picture_max_bytes: int = Field(default=2 * 1024 * 1024, ge=1)
     viz_agent_chart_max_bytes: int = Field(default=512 * 1024, ge=1)
     viz_agent_picture_retention_days: int = Field(default=730, ge=1)

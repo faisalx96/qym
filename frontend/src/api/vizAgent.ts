@@ -137,6 +137,23 @@ export function useVizQuestion(slug: string, id: string, key: string, filters: V
   });
 }
 
+export function useVizChartPage(slug: string, chart: Chart, live: boolean) {
+  const path = `/charts/${enc(chart.id)}/page`;
+  const version = chart.page_version ? `?v=${enc(chart.page_version)}` : '';
+  return useQuery({
+    queryKey: [...vizKeys.all(slug), path, version],
+    queryFn: async ({ signal }) => {
+      const html = await api.get<string>(vizApiPath(slug, path) + version, { signal });
+      if (typeof html !== 'string' || !html) throw new Error('Missing chart page');
+      return html;
+    },
+    enabled: !!slug && !!chart.has_page && live,
+    retry: false,
+    staleTime: Infinity,
+    gcTime: 0,
+  });
+}
+
 export function useVizCompareOptions(slug: string) {
   return useQuery(read<CompareOption[]>(slug, '/compare/options'));
 }
@@ -160,9 +177,9 @@ export function useVizSettings(slug: string) {
   return useQuery(read<SettingsPage>(slug, '/settings'));
 }
 
-export function useVizSettingsVersion(slug: string, version: number | null) {
+export function useVizSettingsVersion(slug: string, version: number | null, run?: number) {
   return useQuery({
-    ...read<SettingsVersion>(slug, `/settings/versions/${version}`),
+    ...read<SettingsVersion>(slug, `/settings/versions/${version}${run ? `?run=${run}` : ''}`),
     enabled: !!slug && version != null,
   });
 }

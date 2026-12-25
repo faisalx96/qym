@@ -1,7 +1,9 @@
+import { traceHref } from '@/features/live/components/turn/presentation';
 import type { StateTagTone } from '@/ui';
 import type { Chart, ChartTheme, RunResult, SideDetail, State, ToolRef, Verdict } from './types';
 
 export const chartThemeLabel: Record<ChartTheme, string> = {
+  account: 'Same as the Insightor account',
   default: 'Insightor default',
   gold: 'Gold',
   executive: 'Executive',
@@ -90,6 +92,17 @@ export function headline(result: RunResult, compare: boolean) {
     `${toolName(result.a)} did better on ${a} of ${questions(total)}.`,
     `${toolName(result.b)} did better on ${b}.`,
   ];
+}
+
+export function chartHref(value: string | null) {
+  if (!value || !/^https?:\/\/[^/]/i.test(value) || /[\s\\]/.test(value)) return null;
+  return traceHref(value);
+}
+
+export function defaultChartView(chart: Pick<Chart, 'marks' | 'state' | 'failure'>): 'live' | 'picture' {
+  return chart.marks.length || chart.failure || chart.state === 'wrong' || chart.state === 'problems'
+    ? 'picture'
+    : 'live';
 }
 
 export function unanswered(chart: Chart) {

@@ -22,6 +22,7 @@ import {
 import { pageSize } from '../filters';
 import { stateTone, verdictTone } from '../results';
 import type { CompareQuestion, QuestionDetail } from '../types';
+import { QuestionLinks } from './AnswerLinks';
 import { ChartPanel } from './ChartPanel';
 import { Change, ResultTag } from './QuestionResults';
 import s from '../viz.module.css';
@@ -162,6 +163,7 @@ export function QuestionView({ detail }: { detail: QuestionDetail | CompareQuest
                 <Change value={detail.result.difference} />
               </span>
             )}
+            <QuestionLinks detail={detail} />
             <TextLink arrow={false} to={go(null, neighbours.position)}>
               {runLabel ?? 'Back to the comparison'}
             </TextLink>

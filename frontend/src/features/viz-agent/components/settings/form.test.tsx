@@ -31,9 +31,9 @@ const values: SettingsValues = {
     clear_cap: 50,
   },
   drawing: {
-    width: 702,
+    width: 736,
     mode: 'dark',
-    theme: 'default',
+    theme: 'account',
     scale: 2,
     tiny_text_px: 11,
     map_min_area_px2: 36,
@@ -49,6 +49,7 @@ const values: SettingsValues = {
   },
   answers: { contract: null },
   asking: { asks: 3, parallel: 1, timeout_s: 300, pause_s: 0 },
+  links: { langfuse_url: null },
 };
 
 const client = new QueryClient({
@@ -56,7 +57,7 @@ const client = new QueryClient({
 });
 afterEach(() => client.clear());
 
-function renderSettings(editable = true, models = values.judge.models, search = '') {
+function renderSettings(editable = true, saved = values, search = '') {
   const writes = vi.fn();
   const previous = {
     version: 1,
@@ -68,7 +69,7 @@ function renderSettings(editable = true, models = values.judge.models, search = 
     ...previous,
     version: 2,
     note: 'Current',
-    values: { ...values, judge: { ...values.judge, models } },
+    values: saved,
   };
   const page = {
     current,
@@ -80,6 +81,11 @@ function renderSettings(editable = true, models = values.judge.models, search = 
     defaults: { instructions: 'Read the title.', contract: { event: 'chart' }, chart_types: [] },
   };
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (String(url).endsWith('/versions/1?run=1'))
+      return response({
+        ...previous,
+        values: { ...previous.values, drawing: { ...values.drawing, width: 702 } },
+      });
     if (String(url).endsWith('/versions/1')) return response(previous);
     if (init.method === 'POST') {
       writes(JSON.parse(String(init.body)));
@@ -122,8 +128,29 @@ it('checks both weight totals, numeric bounds and JSON objects without changing 
   });
 });
 
+it.each([null, 'unavailable'])(
+  'keeps legacy settings clean until an edit with judge connection %s',
+  async (connection) => {
+    const legacy = structuredClone(values);
+    legacy.drawing.width = 702;
+    Reflect.deleteProperty(legacy.drawing, 'theme');
+    delete legacy.links;
+    legacy.judge.connection_id = connection;
+    const { user } = renderSettings(true, legacy);
+    expect(await screen.findByText('Same as v2')).toBeVisible();
+    const save = () => screen.getByRole('button', { name: 'Save as v3' });
+    expect(save()).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: /Drawing limits/ }));
+    const width = screen.getByRole('textbox', { name: /Picture width/ });
+    fireEvent.change(width, { target: { value: '800' } });
+    expect(screen.getByText('Unsaved changes since v2')).toBeVisible();
+    if (connection) expect(save()).toBeDisabled();
+    else expect(save()).toBeEnabled();
+  },
+);
+
 it('shows an empty model list as saved and validates the first added model', async () => {
-  const { user } = renderSettings(true, []);
+  const { user } = renderSettings(true, { ...values, judge: { ...values.judge, models: [] } });
   await user.click(await screen.findByRole('button', { name: /Add a model name/ }));
   expect(screen.getByText('Same as v2')).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'Add a model name' }));
@@ -161,6 +188,7 @@ it.each([true, false])(
     const { user, writes } = renderSettings(editable, undefined, '?version=1&run=1');
     expect(await screen.findByText('Settings version 1, used by run 1')).toBeVisible();
     expect(screen.getByText(/Ask each question 5 times/)).toBeVisible();
+    expect(screen.getByText(/702 px wide/)).toBeVisible();
     expect(screen.queryByRole('button', { name: /Save as|Restore/ })).toBeNull();
     await user.click(screen.getByRole('link', { name: 'Current settings' }));
     expect(await screen.findByText(/Ask each question 3 times/)).toBeVisible();

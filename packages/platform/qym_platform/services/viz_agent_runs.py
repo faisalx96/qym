@@ -22,7 +22,7 @@ from qym_platform.auth import Principal
 from qym_platform.datetime_utils import to_api_timestamp, utc_now_naive
 from qym_platform.db.models import (
     Dataset, DatasetItem, DatasetVersion, DatasetVersionStatus,
-    PerformanceTarget, Project, VizAgentChart, VizAgentPicture,
+    PerformanceTarget, Project, VizAgentChart, VizAgentPage, VizAgentPageTemplate, VizAgentPicture,
     VizAgentReview, VizAgentRun, VizAgentWorker,
 )
 from qym_platform.permissions import can_view_dataset_items, dataset_access_levels, is_platform_admin
@@ -401,7 +401,7 @@ def claim(db: Session, worker: VizAgentWorker, run: VizAgentRun, now: datetime) 
         "run": {
             "id": run.id, "number": run.number, "asks": run.asks,
             "judge_enabled": run.judge_enabled, "readings": run.readings,
-            "settings": settings.stored_values(run.settings),
+            "settings": settings.pinned_values(run.settings),
             "environment": {"kind": run.environment_kind, "id": run.target_id, **run.environment},
         },
         "tokens": (
@@ -539,6 +539,7 @@ def save_chart(
         if all(getattr(chart, k) == v for k, v in values.items()):
             return {"chart_id": chart.id}
         db.execute(delete(VizAgentPicture).where(VizAgentPicture.chart_id == chart.id))
+        db.execute(delete(VizAgentPage).where(VizAgentPage.chart_id == chart.id))
         db.execute(delete(VizAgentReview).where(
             VizAgentReview.run_id == run.id, VizAgentReview.question_key == key
         ))
@@ -592,6 +593,15 @@ def _webp_size(data: bytes) -> tuple[int, int]:
     return size
 
 
+def delivered_chart(
+    db: Session, run: VizAgentRun, key: str, ask: int, tool: str,
+) -> VizAgentChart:
+    chart = _chart(db, run, key, ask, tool)
+    if not chart or not chart.delivered:
+        raise PerformanceError("chart_not_found", 404, "Chart not found")
+    return chart
+
+
 def save_picture(
     db: Session, run: VizAgentRun, key: str, ask: int, tool: str, data: bytes,
     content_type: str, width: int, height: int, now: datetime,
@@ -607,9 +617,7 @@ def save_picture(
         raise PerformanceError("invalid_picture", 422, "The picture is invalid.") from None
     if dimensions != (width, height) or not (0 < width <= 16384 and 0 < height <= 16384):
         raise PerformanceError("picture_size", 422, "Check the picture width and height.")
-    chart = _chart(db, run, key, ask, tool)
-    if not chart or not chart.delivered:
-        raise PerformanceError("chart_not_found", 404, "Chart not found")
+    chart = delivered_chart(db, run, key, ask, tool)
     picture = db.get(VizAgentPicture, chart.id)
     if not picture:
         picture = VizAgentPicture(chart_id=chart.id)
@@ -636,6 +644,7 @@ def _delete_runs(db: Session, ids: list[str]) -> None:
     # SQLite connections may not have foreign keys enabled.
     chart_ids = select(VizAgentChart.id).where(VizAgentChart.run_id.in_(ids))
     db.execute(delete(VizAgentPicture).where(VizAgentPicture.chart_id.in_(chart_ids)))
+    db.execute(delete(VizAgentPage).where(VizAgentPage.chart_id.in_(chart_ids)))
     db.execute(delete(VizAgentReview).where(VizAgentReview.run_id.in_(ids)))
     db.execute(delete(VizAgentChart).where(VizAgentChart.run_id.in_(ids)))
     db.execute(delete(VizAgentRun).where(VizAgentRun.id.in_(ids)))
@@ -648,7 +657,7 @@ def delete_project_rows(db: Session, project_id: str) -> None:
     runs = select(VizAgentRun.id).where(VizAgentRun.project_id == project_id)
     while ids := db.scalars(runs.limit(50).with_for_update()).all():
         _delete_runs(db, ids)
-    for model in (VizAgentSettings, VizAgentWorker):
+    for model in (VizAgentPageTemplate, VizAgentSettings, VizAgentWorker):
         db.execute(delete(model).where(model.project_id == project_id))
 
 

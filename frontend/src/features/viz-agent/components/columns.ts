@@ -35,6 +35,7 @@ export function useQuestionColumns(compare: boolean, single = false) {
     change: compare ? { header: 'Change', priority: 2 as const, width: 88 } : null,
     result: { header: 'Result', priority: 2 as const, width: 104 },
     reason: small && !single ? null : { priority: 2 as const, width: narrow ? 148 : 236 },
+    links: compare ? null : { header: 'Links', priority: 2 as const, width: 104, flex: false },
     people: compare || narrow ? null : { header: 'People', priority: 2 as const, width: 104 },
   };
 }

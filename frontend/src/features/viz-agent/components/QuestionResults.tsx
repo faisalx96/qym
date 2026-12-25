@@ -14,7 +14,7 @@ import {
   type Column,
 } from '@/ui';
 import { pageSize, useVizFilters } from '../filters';
-import { resultCounts, toolName, verdictLabel, verdictTone } from '../results';
+import { chartHref, resultCounts, toolName, verdictLabel, verdictTone } from '../results';
 import type {
   ComparePage,
   CompareRow,
@@ -25,6 +25,7 @@ import type {
   Side,
   ToolRef,
 } from '../types';
+import { AnswerLinks } from './AnswerLinks';
 import { ResultsSummary } from './ResultsSummary';
 import { useQuestionColumns } from './columns';
 import { Score, StateTag } from './shared';
@@ -177,6 +178,16 @@ export function QuestionResults({ data, runId, judged, busy, active }: Props) {
           </div>
         );
       },
+    });
+  if (
+    layout.links &&
+    !compare &&
+    data.items.some((row) => chartHref(row.chat_url) || chartHref(row.trace_url))
+  )
+    columns.push({
+      id: 'links',
+      ...layout.links,
+      cell: (row) => ('sides' in row ? <AnswerLinks links={row} compact /> : null),
     });
   const shownFault = data.faults.find((f) => f.key === filters.fault)?.label;
   const shownResult = result && resultCounts(result, compare).find((r) => r.key === filters.result);

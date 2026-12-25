@@ -26,6 +26,7 @@ from qym_platform.datetime_utils import to_api_timestamp, utc_now_naive
 from qym_platform.db.models import (
     User,
     VizAgentChart as Chart,
+    VizAgentPage as Page,
     VizAgentPicture as Picture,
     VizAgentReview as Review,
     VizAgentRun as Run,
@@ -35,10 +36,13 @@ from qym_platform.services import viz_agent_verdicts as rules
 from qym_platform.services.performance_runs import PerformanceError
 from qym_platform.services.performance_views import Access, csv_safe
 from qym_platform.services.viz_agent_runs import run_summary
-from qym_platform.services.viz_agent_settings import stored_values
+from qym_platform.services.viz_agent_settings import pinned_values
 from qym_platform.services.viz_agent_workers import ACTIVE
 
-_THEME_LABELS = {"default": "Insightor default", "gold": "Gold", "executive": "Executive"}
+_THEME_LABELS = {
+    "account": "Same as the Insightor account", "default": "Insightor default",
+    "gold": "Gold", "executive": "Executive",
+}
 
 _LABELS = {
     "bar": "Bars",
@@ -346,6 +350,8 @@ class Question:
     sides: list[Side]
     pending: bool = False
     paired: bool = True
+    chat_url: Optional[str] = None
+    trace_url: Optional[str] = None
     result: dict = field(default_factory=dict)
     votes: dict = field(default_factory=lambda: {"agree": 0, "disagree": 0, "mine": None})
 
@@ -512,7 +518,7 @@ class Questions:
     def _explain(self, db: Session, page: list[Question]) -> None:
         """Load explanations only after filtering, sorting and pagination."""
         by_id = {
-            chart_id: (side, i)
+            chart_id: (q, side, i)
             for q in page for side in q.sides
             for i, (chart_id, _) in enumerate(side.chart_revisions)
         }
@@ -521,12 +527,16 @@ class Questions:
         wrong = Chart.state == "wrong"
         query = select(
             Chart.id, Chart.says, Chart.delivered, Chart.no_chart_expected, Chart.failure,
+            Chart.chat_url, Chart.trace_url,
             case((wrong, Chart.groups)).label("failed_groups"),
             case((wrong, Chart.judge["items"])).label("failed_items"),
         ).where(Chart.id.in_(by_id))
         for row in db.execute(query.execution_options(yield_per=100)):
-            side, i = by_id[row.id]
+            question, side, i = by_id[row.id]
             ask = side.asks[i]
+            if ask.ask == 1:
+                question.chat_url = question.chat_url or row.chat_url
+                question.trace_url = question.trace_url or row.trace_url
             failure = None
             if ask.state == "wrong":
                 failure = rules.failure_cause(
@@ -659,6 +669,7 @@ def question_page(db: Session, run: Run, user_id: str, filters: Filters) -> dict
         "items": [
             {
                 **q.metadata(questions.labels), "seq": q.seq, "group": q.group,
+                "chat_url": q.chat_url, "trace_url": q.trace_url,
                 "sides": [s.payload(questions.labels) for s in q.sides], "people": q.votes,
             }
             for q in questions.page(db, filters)
@@ -716,9 +727,13 @@ def run_detail(
     outcome = _result(questions.tools, questions.counts()), people
     summary = run_summary(db, run, access, outcome=outcome)
     suggestion = None if scope is None or run.status in ACTIVE else _compare_with(db, run, scope)
+    versions = db.scalars(
+        select(Chart.drawn_with).where(Chart.run_id == run.id, Chart.drawn_with.is_not(None)).distinct()
+    )
     return {
         **summary, **questions.totals(steady=True), "compare_with": suggestion,
-        "chart_theme": stored_values(run.settings)["drawing"]["theme"],
+        "drawn_with": sorted((v for v in versions if v), key=lambda v: (v["renderer"], v["theme"], v["colours"])),
+        "chart_theme": pinned_values(run.settings)["drawing"]["theme"],
     }
 
 
@@ -755,6 +770,7 @@ def _judge(chart: Chart) -> Optional[dict]:
 
 def _chart(
     chart: Chart, width: Optional[int], height: Optional[int], digest: Optional[str],
+    page_width: Optional[int], page_height: Optional[int], page_received: Optional[datetime],
     slug: str, labels: dict,
 ) -> dict:
     unanswered = _unanswered(chart)
@@ -767,6 +783,11 @@ def _chart(
         }
     return {
         "id": chart.id, "ask": chart.ask, "state": chart.state,
+        "chat_url": chart.chat_url, "trace_url": chart.trace_url,
+        "site_shows": chart.site_shows, "site_note": chart.site_note, "drawn_with": chart.drawn_with,
+        "has_page": page_width is not None,
+        "page": {"width": page_width, "height": page_height} if page_width else None,
+        "page_version": to_api_timestamp(page_received),
         "score": None if unanswered else rules.points(chart.score),
         "delivered": chart.delivered, "no_chart_expected": chart.no_chart_expected,
         "failure": chart.failure, "title": chart.title, "says": chart.says,
@@ -785,13 +806,14 @@ def _chart(
 def question_sides(db: Session, slug: str, runs: Sequence[Run], q: Question, labels: dict) -> list[dict]:
     charts = defaultdict(list)
     query = (
-        select(Chart, Picture.width, Picture.height, Picture.sha256)
+        select(Chart, Picture.width, Picture.height, Picture.sha256, Page.width, Page.height, Page.received_at)
         .outerjoin(Picture, Picture.chart_id == Chart.id)
+        .outerjoin(Page, Page.chart_id == Chart.id)
         .where(Chart.run_id.in_([r.id for r in runs]), Chart.question_key == q.key)
         .order_by(Chart.ask)
     )
-    for chart, width, height, digest in db.execute(query):
-        charts[chart.run_id, chart.tool_key].append(_chart(chart, width, height, digest, slug, labels))
+    for chart, *media in db.execute(query):
+        charts[chart.run_id, chart.tool_key].append(_chart(chart, *media, slug, labels))
     return [
         {
             **s.payload(labels), "charts": charts[r.id, s.tool["key"]],
@@ -830,7 +852,7 @@ def settings_differ(a: Run, b: Run) -> list[str]:
         differences.append(
             f"The judge read each chart {_times(a.readings)} before and {_times(b.readings)} after."
         )
-    before, after = stored_values(a.settings), stored_values(b.settings)
+    before, after = pinned_values(a.settings), pinned_values(b.settings)
     for section, message in (
         ("judge", "The judge settings changed."),
         ("instructions", "The judge received different instructions."),
@@ -838,6 +860,7 @@ def settings_differ(a: Run, b: Run) -> list[str]:
         ("drawing", "The rules for drawing and checking charts changed."),
         ("chart_types", "The chart type rules changed."),
         ("answers", "The rules for reading answers changed."),
+        ("links", "Langfuse address changed."),
     ):
         if section in ("judge", "instructions") and not (a.judge_enabled and b.judge_enabled):
             continue

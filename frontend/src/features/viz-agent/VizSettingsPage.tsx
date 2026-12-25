@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useBlocker, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSaveVizSettings, useVizSettings, useVizSettingsVersion, vizKeys } from '@/api/vizAgent';
@@ -40,7 +40,7 @@ export function VizSettingsPage() {
   const version = params.has('version') ? Number(params.get('version')) : null;
   const run = Number(params.get('run'));
   const query = useVizSettings(slug);
-  const snapshot = useVizSettingsVersion(slug, version);
+  const snapshot = useVizSettingsVersion(slug, version, run);
   if (query.isPending || (version !== null && snapshot.isPending)) return <VizSettingsSkeleton />;
   const pinned = snapshot.data?.values && { ...snapshot.data, values: snapshot.data.values };
   const unavailable = version !== null && !pinned;
@@ -76,7 +76,7 @@ export function VizSettingsPage() {
         ) : null}
         {query.data && !unavailable ? (
           <SettingsForm
-            key={`${slug}:${version}`}
+            key={`${slug}:${version}:${run}`}
             page={query.data}
             pinned={pinned}
             slug={slug}
@@ -111,13 +111,19 @@ function SettingsForm({
   const history = useVizSettingsVersion(slug, restoring);
   const save = useSaveVizSettings(slug);
   const client = useQueryClient();
+  const baseline = useMemo(() => validate(formOf(base.values)), [base.values]);
   const { values, errors } = validate(form);
+  // Invalid input can leave the parsed value unchanged. A saved validation issue isn't an edit.
+  const changed = sections.filter(
+    (key) =>
+      errors[key] !== baseline.errors[key] ||
+      JSON.stringify(values[key]) !== JSON.stringify(baseline.values[key]),
+  );
   const selected = page.connections.some((c) => c.id === values.judge.connection_id);
   if (values.judge.connection_id && !selected)
     errors.judge = 'Choose a connection that still exists or select No connection.';
-  const changed = sections.filter((key) => JSON.stringify(values[key]) !== JSON.stringify(base.values[key]));
   const invalid = sections.filter((key) => errors[key]);
-  const dirty = editable && (!!changed.length || !!invalid.length || !!note);
+  const dirty = editable && (!!changed.length || !!note);
   const stale = !pinned && page.current.version !== base.version;
   const busy = save.isPending || history.isLoading;
   const disabled = !editable || busy;
@@ -166,7 +172,7 @@ function SettingsForm({
     ? 'Discard changes to load the latest version.'
     : invalid.length
       ? `Check ${invalid.map((key) => titles[key]).join(', ')}.`
-      : !changed.length && base.version !== 0
+      : !changed.length
         ? 'No settings have changed.'
         : '';
   function submit() {
@@ -264,7 +270,7 @@ function SettingsForm({
                       onChange={edit}
                       disabled={disabled}
                     />
-                    {errors[section] && section !== 'instructions' && section !== 'answers' ? (
+                    {errors[section] && !['instructions', 'answers', 'links'].includes(section) ? (
                       <InlineNotice tone="danger">{errors[section]}</InlineNotice>
                     ) : null}
                   </Stack>

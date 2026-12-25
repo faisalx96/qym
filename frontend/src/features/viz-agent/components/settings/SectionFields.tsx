@@ -427,19 +427,31 @@ export function SectionFields(props: Props & { section: Section; error?: string 
           </Stack>
           <Select
             label="Chart colours"
-            value={values.drawing.theme}
+            value={values.drawing.theme ?? 'account'}
             isDisabled={disabled}
             items={Object.entries(chartThemeLabel).map(([key, label]) => ({ key, label }))}
             onChange={(theme) => {
               if (theme != null) update({ drawing: { ...values.drawing, theme: theme as ChartTheme } });
             }}
-            help="The colours the new tool's charts are drawn with. The website shows each user their own colours."
+            help="Uses the chart colours saved in the Insightor account the worker signs in with. Recorded answers use the Insightor default."
           />
           {numbers('drawing')}
         </Stack>
       );
     case 'chart_types':
       return <ChartTypes {...props} />;
+    case 'links':
+      return (
+        <TextField
+          label="Langfuse address"
+          help="Used to open each answer's trace. Leave empty to hide the link."
+          inputMode="url"
+          value={form.values.links?.langfuse_url ?? ''}
+          isReadOnly={disabled}
+          errorMessage={error}
+          onChange={(address) => update({ links: { langfuse_url: address || null } })}
+        />
+      );
     case 'asking':
       return (
         <Stack>

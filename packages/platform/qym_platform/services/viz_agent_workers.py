@@ -58,7 +58,7 @@ def active_run(db: Session, project_id: str) -> Optional[VizAgentRun]:
 
 def _pinned(db: Session, project_id: str, run: Optional[VizAgentRun]) -> Optional[dict]:
     if run:
-        return {"version": run.settings_version, "values": settings.stored_values(run.settings)}
+        return {"version": run.settings_version, "values": settings.pinned_values(run.settings)}
     latest = settings.current(db, project_id)
     return {"version": latest.version, "values": settings.stored_values(latest.values)} if latest else None
 
@@ -179,6 +179,8 @@ def register(
             "progress_max_bytes": config.performance_progress_max_bytes,
             "chart_max_bytes": config.viz_agent_chart_max_bytes,
             "picture_max_bytes": config.viz_agent_picture_max_bytes,
+            "page_max_bytes": config.viz_agent_page_max_bytes,
+            "page_template_max_bytes": config.viz_agent_page_template_max_bytes,
             "questions_per_run_max": 2000,
         },
     }, first
@@ -239,6 +241,7 @@ def card(db: Session, project_id: str, access: Access, now: datetime) -> dict:
         "name": worker.name if worker and worker.registered_at else None,
         "worker_version": info.get("worker_version"),
         "chart_package_version": info.get("chart_package_version"),
+        "theme_package_version": info.get("theme_package_version"),
         "recorded_questions": info.get("recorded_questions", 0),
         "settings_version": worker.settings_version if worker else None,
         "models": worker.models if worker else [], "key": selected,

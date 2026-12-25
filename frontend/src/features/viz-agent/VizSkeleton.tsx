@@ -302,6 +302,7 @@ function QuestionsSkeleton({ compare }: { compare: boolean }) {
             layout.result,
             ...(layout.reason ? [{ ...layout.reason, header: 'Judge says' }] : []),
             ...(layout.people ? [layout.people] : []),
+            ...(layout.links ? [layout.links] : []),
           ]}
           toolbar={<Bone control w="min(100%, var(--search-width))" />}
           filters={compare ? undefined : <Bone control w={140} />}
