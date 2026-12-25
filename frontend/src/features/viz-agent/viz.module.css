@@ -311,6 +311,18 @@ button.fault[aria-pressed='true'] {
   max-inline-size: 100%;
 }
 
+.traceLink {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.linkCell {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-xs);
+}
+
 .runMetaItem {
   display: inline-flex;
   align-items: center;

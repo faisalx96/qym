@@ -63,6 +63,25 @@
   border-bottom: 1px solid var(--border-subtle);
 }
 
+.chartHeader > :nth-child(n + 3) {
+  grid-column: 1 / -1;
+}
+
+.liveFrame {
+  position: relative;
+  width: 100%;
+  margin: 0 auto var(--space-sm);
+  overflow: hidden;
+  border-radius: var(--control-radius);
+}
+
+.liveFrame iframe {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  transform-origin: top left;
+}
+
 .score {
   white-space: nowrap;
   align-self: start;

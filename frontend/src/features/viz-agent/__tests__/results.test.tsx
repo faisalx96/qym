@@ -8,6 +8,8 @@ import { VizQuestionPage } from '../VizQuestionPage';
 import { VizRunPage } from '../VizRunPage';
 import { VizComparePage } from '../VizComparePage';
 import { vizRunActive } from '@/api/vizAgent';
+import { AnswerLinks } from '../components/AnswerLinks';
+import { defaultChartView } from '../results';
 
 const tool = { key: 'new', name: 'New charts', version: '2', label: 'New charts 2' };
 const run = {
@@ -112,6 +114,24 @@ function setup(
   );
   return { fetch, user: userEvent.setup() };
 }
+
+it('opens the checked picture for marks or problems and the live chart otherwise', () => {
+  const clear = { marks: [], failure: null, state: 'good' as const };
+  const mark = { n: 1, kind: 'text', text: 'Cut label', severity: 'error' as const, box: null };
+  expect(defaultChartView(clear)).toBe('live');
+  expect(defaultChartView({ ...clear, marks: [mark] })).toBe('picture');
+  expect(defaultChartView({ ...clear, state: 'problems' })).toBe('picture');
+  expect(defaultChartView({ ...clear, state: 'wrong' })).toBe('picture');
+});
+
+it('only links to HTTP and HTTPS answers', () => {
+  const links = { chat_url: 'https://chat.test/one', trace_url: 'http://trace.test/two' };
+  const { rerender } = render(<AnswerLinks links={links} />);
+  expect(screen.getByRole('link', { name: 'Open in Insightor' })).toHaveAttribute('href', links.chat_url);
+  expect(screen.getByRole('link', { name: 'Open in Langfuse' })).toHaveAttribute('href', links.trace_url);
+  rerender(<AnswerLinks links={{ chat_url: 'javascript:alert(1)', trace_url: 'data:text/html,test' }} />);
+  expect(screen.queryAllByRole('link')).toHaveLength(0);
+});
 
 it('keeps the question result separate from a reading, changes asks and hides only the picture marks', async () => {
   const { user } = setup('runs/1/questions/one?steady=not&type=line', () => question, 'viewer');

@@ -18,7 +18,8 @@ from qym_platform.permissions import (
     project_for_read_by_slug, require_project_writable,
 )
 from qym_platform.services import (
-    viz_agent_runs as runs, viz_agent_settings as settings, viz_agent_workers as workers,
+    viz_agent_pages as pages, viz_agent_runs as runs, viz_agent_settings as settings,
+    viz_agent_workers as workers,
 )
 from qym_platform.services.performance_views import Access
 from qym_platform.settings import PlatformSettings
@@ -123,9 +124,18 @@ def save_settings(
 @viz_agent_router.get("/settings/versions/{n}")
 @answers_refusals
 def get_settings_version(
-    n: int, context: Context = Depends(_reader), db: Session = Depends(get_db)
+    n: int, context: Context = Depends(_reader), db: Session = Depends(get_db),
+    run: Optional[int] = Query(None, ge=1, le=2147483647),
 ) -> dict:
-    return settings.version(db, context.project.id, n)
+    version = settings.version(db, context.project.id, n)
+    if run is not None:
+        # Runs using the same settings version can have different pinned widths.
+        scope = runs.visible_runs(db, context.project.id, context.principal)
+        snapshot = runs.get_run(db, context.project.id, str(run), scope=scope)
+        if snapshot.settings_version != n:
+            raise HTTPException(status_code=404, detail="Settings version not found for this run")
+        version["values"] = settings.pinned_values(snapshot.settings)
+    return version
 
 
 @viz_agent_router.get("/worker")
@@ -161,3 +171,15 @@ def picture(
            for tag in request.headers.get("if-none-match", "").split(",")):
         return Response(status_code=304, headers=headers)
     return Response(row.image, media_type=row.content_type, headers=headers)
+
+
+@viz_agent_router.get("/charts/{chart_id}/page")
+@answers_refusals
+def page(
+    chart_id: str, context: Context = Depends(_reader), db: Session = Depends(get_db),
+) -> Response:
+    body = pages.read_page(db, context.project.id, chart_id, context.principal)
+    return Response(body, media_type="text/html; charset=utf-8", headers={
+        "Content-Security-Policy": pages.POLICY + "; sandbox allow-scripts",
+        "X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=3600",
+    })

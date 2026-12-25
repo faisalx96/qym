@@ -3335,6 +3335,11 @@ class VizAgentChart(Base):
     says: Mapped[str] = mapped_column(Text)
     rows_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     asked_seconds: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    chat_url: Mapped[Optional[str]] = mapped_column(String(2000), nullable=True)
+    trace_url: Mapped[Optional[str]] = mapped_column(String(2000), nullable=True)
+    site_shows: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
+    site_note: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)
+    drawn_with: Mapped[Optional[dict[str, str]]] = mapped_column(BIG_JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
@@ -3354,6 +3359,28 @@ class VizAgentPicture(Base):
     height: Mapped[int] = mapped_column(Integer)
     sha256: Mapped[str] = mapped_column(String(64))
     image: Mapped[bytes] = mapped_column(LargeBinary)
+    received_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class VizAgentPageTemplate(Base):
+    __tablename__ = "viz_agent_page_templates"
+
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True)
+    sha256: Mapped[str] = mapped_column(String(64), primary_key=True)
+    body: Mapped[bytes] = mapped_column(LargeBinary)
+    byte_size: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class VizAgentPage(Base):
+    __tablename__ = "viz_agent_pages"
+
+    chart_id: Mapped[str] = mapped_column(ForeignKey("viz_agent_charts.id", ondelete="CASCADE"), primary_key=True)
+    template_sha256: Mapped[str] = mapped_column(String(64))
+    parts: Mapped[dict[str, str]] = mapped_column(BIG_JSON)
+    width: Mapped[int] = mapped_column(Integer)
+    height: Mapped[int] = mapped_column(Integer)
+    byte_size: Mapped[int] = mapped_column(Integer)
     received_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 

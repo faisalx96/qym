@@ -6,8 +6,9 @@ from dataclasses import dataclass
 from typing import Annotated, Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from sqlalchemy.orm import Session
 
 from qym_platform.api.ingest import _read_ingest_body, ingest_settings, require_ingest_open
@@ -21,10 +22,11 @@ from qym_platform.db.models import VizAgentRun, VizAgentWorker
 from qym_platform.deps import get_db
 from qym_platform.permissions import require_project_writable
 from qym_platform.services import (
-    performance_redaction, viz_agent_runs as runs, viz_agent_workers as workers,
+    performance_redaction, viz_agent_pages as pages, viz_agent_runs as runs, viz_agent_workers as workers,
 )
 from qym_platform.services.performance_ingest import refusal
-from qym_platform.services.viz_agent_settings import Name, ToolKey, TypeKey
+from qym_platform.services.performance_validation import safe_errors
+from qym_platform.services.viz_agent_settings import ChartTheme, Name, ToolKey, TypeKey, http_url
 
 viz_agent_ingest_router = APIRouter(
     prefix="/v1/projects/{project_id}/viz-agent/workers/{key}",
@@ -49,6 +51,7 @@ class VizInfo(VizBody):
     worker_version: Optional[Name] = None
     engine_version: Optional[Name] = None
     chart_package_version: Optional[Name] = None
+    theme_package_version: Optional[Name] = None
     host: Optional[str] = Field(default=None, max_length=255)
     recorded_questions: Number = 0
 
@@ -176,6 +179,12 @@ class VizMark(VizBody):
     box: Optional[VizBox] = None
 
 
+class VizDrawnWith(VizBody):
+    renderer: Name
+    theme: Name
+    colours: ChartTheme
+
+
 class VizChart(VizBody):
     tool_version: Optional[Version] = None
     delivered: bool
@@ -196,6 +205,39 @@ class VizChart(VizBody):
     says: str
     rows_hash: Optional[str] = Field(default=None, max_length=64)
     asked_seconds: Optional[Seconds] = None
+    chat_url: Optional[str] = Field(default=None, max_length=2000)
+    trace_url: Optional[str] = Field(default=None, max_length=2000)
+    site_shows: Optional[Literal["chart", "table", "map", "nothing"]] = None
+    site_note: Optional[str] = Field(default=None, max_length=300)
+    drawn_with: Optional[VizDrawnWith] = None
+
+    @field_validator("chat_url", "trace_url")
+    @classmethod
+    def link(cls, value: Optional[str]) -> Optional[str]:
+        return http_url(value) if value is not None else None
+
+
+class VizPage(VizBody):
+    template: str = Field(pattern=r"^[a-f0-9]{64}$")
+    parts: dict[
+        Annotated[str, Field(pattern=r"^[a-z0-9-]{1,40}$")],
+        Annotated[str, Field(pattern=r"^[^\x00]*$")],
+    ] = Field(max_length=8)
+    width: int = Field(strict=True, ge=1, le=16384)
+    height: int = Field(strict=True, ge=1, le=16384)
+
+
+async def _page(request: Request) -> tuple[VizPage, int]:
+    # The usual ingest parser strips NULs. Reject them instead of changing a part or its id.
+    raw = await _read_ingest_body(request, ingest_settings().viz_agent_page_max_bytes)
+    try:
+        return VizPage.model_validate_json(raw), len(raw)
+    except ValidationError as exc:
+        raise RequestValidationError(safe_errors(VizPage, exc)) from None
+
+
+async def _template(request: Request) -> bytes:
+    return await _read_ingest_body(request, ingest_settings().viz_agent_page_template_max_bytes)
 
 
 def _body(model: type[BaseModel], setting: str = "performance_progress_max_bytes"):
@@ -222,10 +264,14 @@ class WorkerRequest:
     def worker(self, *, lock: bool = True) -> VizAgentWorker:
         return workers.registered(self.db, self.project_id, self.key, self.instance, lock=lock)
 
-    def run(self, run_id: str, *, claim: bool = False, progress: bool = False) -> VizAgentRun:
+    def chosen_worker(self) -> VizAgentWorker:
         worker = self.worker()
         if not workers.chosen(self.db, worker, self.principal):
             raise refusal("tokens_not_disclosed")
+        return worker
+
+    def run(self, run_id: str, *, claim: bool = False, progress: bool = False) -> VizAgentRun:
+        worker = self.chosen_worker()
         run = runs.get_run(self.db, self.project_id, run_id, lock=True)
         if run.worker_id != worker.id or run.id != run_id:
             raise refusal("run_not_found")
@@ -385,5 +431,33 @@ def put_picture(
     runs.save_picture(
         scope.db, run, question_key, ask, tool_key, data, content_type, width, height, utc_now_naive()
     )
+    scope.db.commit()
+    return Response(status_code=204)
+
+
+@viz_agent_ingest_router.put("/page-templates/{sha256}", status_code=204)
+@answers_refusals
+def put_page_template(
+    request: Request, scope: Scope, sha256: str, data: bytes = Depends(_template),
+) -> Response:
+    scope.chosen_worker()
+    pages.save_template(
+        scope.db, scope.project_id, sha256, data, utc_now_naive(),
+        bearer=request.headers["authorization"].split()[-1],
+    )
+    scope.db.commit()
+    return Response(status_code=204)
+
+
+@viz_agent_ingest_router.put(CHART + "/page", status_code=204, openapi_extra=_body_openapi(VizPage))
+@answers_refusals
+def put_page(
+    request: Request, scope: Scope, run_id: str, question_key: ChartKey, ask: int,
+    tool_key: ToolPath, upload: tuple[VizPage, int] = Depends(_page),
+) -> Response:
+    run = scope.run(run_id)
+    body, size = upload
+    scope.check(request, body)
+    pages.save_page(scope.db, run, question_key, ask, tool_key, body, size, utc_now_naive())
     scope.db.commit()
     return Response(status_code=204)

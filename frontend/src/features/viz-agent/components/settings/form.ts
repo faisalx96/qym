@@ -1,4 +1,4 @@
-import { chartThemeLabel } from '../../results';
+import { chartHref, chartThemeLabel } from '../../results';
 import type { SettingsValues } from '../../types';
 
 export const titles = {
@@ -9,6 +9,7 @@ export const titles = {
   chart_types: 'Chart types',
   answers: 'Reading the answers',
   asking: 'Asking',
+  links: 'Links',
 } satisfies Record<keyof SettingsValues, string>;
 export type Section = keyof SettingsValues;
 export const sections = Object.keys(titles) as Section[];
@@ -43,7 +44,12 @@ export const fields = {
     clear_cap: ['Readability limit', 'Highest readability score with a serious drawing problem.'],
   },
   drawing: {
-    width: ['Picture width (px)', 'Width of the chart before scaling.', 100, 4096],
+    width: [
+      'Picture width (px)',
+      'The Insightor chat column is 736 px wide. Change it only to test another size.',
+      100,
+      4096,
+    ],
     scale: ['Picture scale', 'Multiply the picture dimensions by this number.', 0.5, 4, true],
     tiny_text_px: ['Small text (px)', 'Flag text smaller than this size.', 1, 100],
     map_min_area_px2: ['Smallest map place (px²)', 'A smaller place is hard to see.', 0, 1000000],
@@ -109,6 +115,8 @@ export function total(weights: Record<string, number>) {
 }
 export function validate(form: Form) {
   const values = structuredClone(form.values);
+  values.drawing.theme ??= 'account';
+  values.links ??= { langfuse_url: null };
   const targets = groups(values);
   const errors: Partial<Record<Section, string>> = {};
   for (const group of Object.keys(fields) as Group[]) {
@@ -141,6 +149,10 @@ export function validate(form: Form) {
     )
   )
     errors.chart_types = 'Complete each pair and name. Check the tool keys.';
+  const address = values.links.langfuse_url?.trim() ?? '';
+  if (address && (address.length > 500 || !chartHref(address)))
+    errors.links = 'Enter an HTTP or HTTPS address of up to 500 characters.';
+  values.links.langfuse_url = address.replace(/\/+$/, '') || null;
   const text = values.instructions.text;
   if (text !== null && (!text.trim() || text.length > 100000))
     errors.instructions = 'Enter 1 to 100,000 characters.';
@@ -170,7 +182,8 @@ export function summaries(v: SettingsValues): Record<Section, string> {
         ? 'Built-in instructions'
         : `Custom instructions · ${v.instructions.text.length} characters`,
     scoring: `Answers ${w.answers}, type ${w.type}, numbers ${w.numbers}, clarity ${w.clear}, title ${w.title} · better by over ${scoring.better_by} points`,
-    drawing: `Text under ${drawing.tiny_text_px} px · map places under ${drawing.map_min_area_px2} px² · ${drawing.width} px wide, ${drawing.mode} · ${chartThemeLabel[drawing.theme]}`,
+    links: v.links?.langfuse_url || 'No Langfuse link',
+    drawing: `Text under ${drawing.tiny_text_px} px · map places under ${drawing.map_min_area_px2} px² · ${drawing.width} px wide, ${drawing.mode} · ${chartThemeLabel[drawing.theme ?? 'account']}`,
     chart_types: `${types.same.length} matching pair${types.same.length === 1 ? '' : 's'} · ${types.names.length} extra names · type lists ${types.use_lists ? 'on' : 'off'}`,
     answers: `${v.answers.contract === null ? 'Built-in' : 'Custom'} event and field names for answers`,
     asking: `Ask each question ${asking.asks === 1 ? 'once' : asking.asks + ' times'} · ${asking.parallel} at a time · ${asking.timeout_s}s limit · ${asking.pause_s}s pause`,

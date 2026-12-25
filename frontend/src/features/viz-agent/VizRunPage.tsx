@@ -20,6 +20,9 @@ function RunFacts({ run }: { run: RunDetail }) {
   const { slug } = useProjectContext();
   const active = vizRunActive(run.status);
   const noCharts = !active && !run.tools.length;
+  const versions = new Set(
+    run.drawn_with?.map(({ renderer, theme }) => `chart code ${renderer} · theme ${theme}`),
+  );
   const start = toDate(run.started_at);
   const end = toDate(run.finished_at);
   const duration = start && end ? formatElapsed((end.getTime() - start.getTime()) / 1000) : null;
@@ -72,7 +75,8 @@ function RunFacts({ run }: { run: RunDetail }) {
         },
         {
           label: 'Chart colours',
-          value: <span className={s.words}>{chartThemeLabel[run.chart_theme ?? 'default']}</span>,
+          value: <span className={s.words}>{chartThemeLabel[run.chart_theme ?? 'account']}</span>,
+          sub: versions.size ? `Drawn with: ${[...versions].join(' / ')}` : undefined,
         },
         {
           label: 'Judge model',
@@ -187,6 +191,12 @@ export function VizRunPage() {
       <div className={s.stack}>
         <LoadError query={detail} />
         {active && <RunProgress key={run.id} run={run} />}
+        {!active &&
+          run.progress?.warnings.map((warning, i) => (
+            <InlineNotice key={i} tone="warning">
+              {warning}
+            </InlineNotice>
+          ))}
         {run.status === 'failed' && (
           <InlineNotice tone="danger" lead="The run failed.">
             {run.error || run.status_reason?.replaceAll('_', ' ') || 'The worker did not give a reason.'}

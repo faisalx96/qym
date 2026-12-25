@@ -387,6 +387,91 @@ def test_stop_and_finish_states(client, ready, session_factory):
     assert response.json()["status"] == stop(run_id) == "failed"
 
 
+def _chart_paths(client, ready):
+    run_id = start(client, {**ready, "asks": 1})
+    path = WORKER + "/runs/" + run_id
+    client.post(path + "/claim", headers=headers()).raise_for_status()
+    key = client.get(path + "/questions", headers=headers()).json()["items"][0]["question_key"]
+    return path + f"/charts/{key}/1/bars", PAGE + f"/runs/{run_id}/questions/{key}"
+
+
+def test_chart_links_and_site_details(client, ready):
+    path, question = _chart_paths(client, ready)
+    fields = {
+        "chat_url": "https://insightor.test/chat/123", "trace_url": "http://trace.test/trace/1",
+        "site_shows": "table", "site_note": "The site shows rows.",
+        "drawn_with": {"renderer": "0.5.3", "theme": "1.2.0", "colours": "account"},
+    }
+    for key in ("chat_url", "trace_url"):
+        bad = client.put(path, headers=headers(), json={**CHART, **fields, key: "javascript:alert(1)"})
+        assert bad.status_code == 422
+    client.put(path, headers=headers(), json={**CHART, **fields}).raise_for_status()
+    chart = client.get(question, headers=MEMBER).json()["sides"][0]["charts"][0]
+    assert {k: chart[k] for k in fields} == fields
+    row = client.get(question.rsplit("/", 1)[0], headers=MEMBER).json()["items"][0]
+    assert (row["chat_url"], row["trace_url"]) == (fields["chat_url"], fields["trace_url"])
+    client.put(path, headers=headers(), json=CHART).raise_for_status()
+    old = client.get(question, headers=MEMBER).json()["sides"][0]["charts"][0]
+    assert all(old[k] is None for k in fields)
+
+
+def _upload_template(client, data, digest=None):
+    path = WORKER + "/page-templates/" + (digest or hashlib.sha256(data).hexdigest())
+    return client.put(path, headers={**headers(), "Content-Type": "text/html"}, content=data)
+
+
+def test_page_template_hash_and_tokens(client, ready):
+    data = b"<html>{{qym-part:chart-data}}</html>"
+    assert _upload_template(client, data, "0" * 64).status_code == 422
+    for bad in (data * 2, b"{{qym-part:BAD}}", b"{{qym-part:data}", b"{{qym-part:}}"):
+        assert _upload_template(client, bad).status_code == 422
+    assert _upload_template(client, data).status_code == 204
+    assert _upload_template(client, data).status_code == 204
+
+
+def test_live_page_rebuilt_and_cleared_on_replacement(client, ready):
+    path, question = _chart_paths(client, ready)
+    saved = client.put(path, headers=headers(), json=CHART).json()
+    read = PAGE + f"/charts/{saved['chart_id']}/page"
+    template = b'<html><head><title>T</title></head><body>{{qym-part:data}}\r\n{{qym-part:map}}</body></html>'
+    parts = {"data": ' ["{{qym-part:map}}","أ"] ', "map": r'{"name":"a\nb"}'}
+    page = {"template": hashlib.sha256(template).hexdigest(), "parts": parts, "width": 736, "height": 496}
+    missing = client.put(path + "/page", headers=headers(), json=page)
+    assert missing.status_code == 409 and missing.json()["error"]["code"] == "template_missing"
+    assert _upload_template(client, template).status_code == 204
+    for bad in ({"data": "[]"}, {**parts, "extra": ""}):
+        assert client.put(path + "/page", headers=headers(), json={**page, "parts": bad}).status_code == 422
+    assert client.put(path + "/page", headers=headers(), json=page).status_code == 204
+    client.put(path, headers=headers(), json=CHART).raise_for_status()
+    chart = client.get(question, headers=MEMBER).json()["sides"][0]["charts"][0]
+    assert chart["has_page"] and chart["page"] == {"width": 736, "height": 496}
+    response = client.get(read, headers=MEMBER)
+    policy = (
+        "default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; "
+        "img-src data: blob:; font-src data:; worker-src blob:; child-src blob:; "
+        "connect-src data: blob:; base-uri 'none'; form-action 'none'"
+    )
+    assert response.headers["Content-Security-Policy"] == policy + "; sandbox allow-scripts"
+    meta = f'<meta http-equiv="Content-Security-Policy" content="{policy}">'
+    expected = f'<html><head>{meta}<title>T</title></head><body>{parts["data"]}\r\n{parts["map"]}</body></html>'
+    assert response.content == expected.encode()
+    client.put(path, headers=headers(), json={**CHART, "title": "Changed"}).raise_for_status()
+    assert client.get(read, headers=MEMBER).status_code == 404
+    chart = client.get(question, headers=MEMBER).json()["sides"][0]["charts"][0]
+    assert not chart["has_page"] and chart["page"] is None
+
+
+def test_langfuse_address(client, ready):
+    def save(url, version=0):
+        values = {"links": {"langfuse_url": url}}
+        return client.post(PAGE + "/settings", headers=OWNER, json={"based_on": version, "values": values})
+
+    assert save("javascript:alert(1)").status_code == 422
+    current = save(" https://traces.test/// ").json()["current"]
+    assert current["values"]["links"]["langfuse_url"] == "https://traces.test"
+    assert save("", 1).json()["current"]["values"]["links"]["langfuse_url"] is None
+
+
 def test_picture_content_upsert_and_retention(client, ready, session_factory, monkeypatch):
     run_id = start(client, {**ready, "asks": 1})
     path = WORKER + "/runs/" + run_id
@@ -553,20 +638,25 @@ def test_two_starts_create_one_run_and_one_first_version(tmp_path, monkeypatch, 
 
 def test_replacement_acknowledges_stop_and_pinned_settings(client, ready, session_factory):
     run_id = start(client, ready)
-    # Simulate a version and a frozen run saved before chart colours were added.
+    # Simulate a version and a frozen run saved before the chat column width changed.
     with session_factory.begin() as db:
         saved = db.scalar(select(VizAgentSettings).filter_by(project_id=PROJECT, version=1))
-        legacy = {**saved.values, "drawing": dict(saved.values["drawing"])}
+        assert saved.values["drawing"]["width"] == 736
+        legacy = {**saved.values, "drawing": {**saved.values["drawing"], "width": 702}}
         del legacy["drawing"]["theme"]
+        del legacy["links"]
         saved.values = legacy
         db.get(VizAgentRun, run_id).settings = legacy
     current = client.get(PAGE + "/settings", headers=OWNER).json()["current"]
-    assert current["values"]["drawing"]["theme"] == "default"
+    assert current["values"]["drawing"]["theme"] == "account"
+    assert current["values"]["drawing"]["width"] == 736
     assert current["changed_sections"] == []
-    assert client.get(PAGE + f"/runs/{run_id}", headers=MEMBER).json()["chart_theme"] == "default"
+    pinned = client.get(PAGE + "/settings/versions/1?run=1", headers=MEMBER).json()
+    assert pinned["values"]["drawing"]["width"] == 702
+    assert client.get(PAGE + f"/runs/{run_id}", headers=MEMBER).json()["chart_theme"] == "account"
     path = WORKER + "/runs/" + run_id
     assert client.post(path + "/claim", headers=headers()).is_success
-    body = {"values": {"asking": {"asks": 5}, "drawing": {"theme": "gold"}}, "based_on": 1}
+    body = {"values": {"asking": {"asks": 5}, "drawing": {"theme": "gold", "width": 800}}, "based_on": 1}
     page = client.post(PAGE + "/settings", headers=OWNER, json=body).json()
     assert page["running_version"] == 1 and page["current"]["version"] == 2
     assert page["current"]["changed_sections"] == ["drawing", "asking"]
@@ -577,11 +667,13 @@ def test_replacement_acknowledges_stop_and_pinned_settings(client, ready, sessio
     assert client.put(WORKER, headers=new, json=REGISTER).json()["resumable_run_id"] == run_id
     control = client.get(WORKER + "/control", headers=new).json()
     assert control["settings"]["version"] == 1 and control["run"]["stop_requested"]
-    assert control["settings"]["values"]["drawing"]["theme"] == "default"
+    assert control["settings"]["values"]["drawing"]["theme"] == "account"
+    assert control["settings"]["values"]["drawing"]["width"] == 702
     claim = client.post(path + "/claim", headers=new).json()
     assert claim["tokens"] == {"refresh_token": None, "access_token": None}
     assert claim["run"]["settings"]["asking"]["asks"] == 3
-    assert claim["run"]["settings"]["drawing"]["theme"] == "default"
+    assert claim["run"]["settings"]["drawing"]["theme"] == "account"
+    assert claim["run"]["settings"]["drawing"]["width"] == 702
     assert client.get(path + "/tokens", headers=new).status_code == 409
     rotation = {"previous_version": 1, "value": token_hex(20)}
     denied = client.put(path + "/tokens/refresh_token", headers=new, json=rotation)
@@ -590,6 +682,7 @@ def test_replacement_acknowledges_stop_and_pinned_settings(client, ready, sessio
     assert done.json()["status"] == "stopped"
     latest = client.get(WORKER + "/control", headers=new).json()["settings"]
     assert latest["version"] == 2 and latest["values"]["drawing"]["theme"] == "gold"
+    assert latest["values"]["drawing"]["width"] == 800
 
 
 def test_new_worker_name_requires_stale_registration_and_no_active_run(client, ready, session_factory):

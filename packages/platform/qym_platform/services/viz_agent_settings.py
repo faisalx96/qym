@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Any, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -24,6 +24,18 @@ Name = Annotated[str, Field(min_length=1, max_length=200)]
 TypeKey = Annotated[str, Field(min_length=1, max_length=60)]
 ToolKey = Annotated[str, Field(pattern=r"^[a-z0-9_-]{1,40}$")]
 Count = Literal[1, 3, 5]
+ChartTheme = Literal["account", "default", "gold", "executive"]
+
+
+def http_url(value: str) -> str:
+    """Validate a link without rewriting its path or query."""
+    scheme, _, address = value.partition("://")
+    if scheme.lower() not in ("http", "https") or not address or address.startswith("/") or any(
+        c.isspace() or c == "\\" or ord(c) < 32 for c in value
+    ):
+        raise ValueError("Use an http or https address.")
+    AnyHttpUrl(value)
+    return value
 
 
 class Values(BaseModel):
@@ -81,7 +93,7 @@ class Scoring(Values):
 
 
 class Drawing(Values):
-    width: int = Field(default=702, ge=100, le=4096)
+    width: int = Field(default=736, ge=100, le=4096)
     mode: Literal["dark", "light"] = "dark"
     scale: float = Field(default=2, ge=0.5, le=4)
     tiny_text_px: int = Field(default=11, ge=1, le=100)
@@ -89,7 +101,16 @@ class Drawing(Values):
     map_name_limit: int = Field(default=7, ge=0, le=1000)
     shortened_weight: Points = 50
     shortened_cap: Points = 50
-    theme: Literal["default", "gold", "executive"] = "default"
+    theme: ChartTheme = "account"
+
+
+class Links(Values):
+    langfuse_url: Optional[str] = Field(default=None, max_length=500)
+
+    @field_validator("langfuse_url")
+    @classmethod
+    def address(cls, value: Optional[str]) -> Optional[str]:
+        return http_url(value).rstrip("/") if value else None
 
 
 class TypeName(Values):
@@ -133,6 +154,7 @@ class SettingsValues(Values):
     chart_types: ChartTypes = Field(default_factory=ChartTypes)
     answers: Answers = Field(default_factory=Answers)
     asking: Asking = Field(default_factory=Asking)
+    links: Links = Field(default_factory=Links)
 
 
 class SaveSettings(Values):
@@ -145,12 +167,22 @@ def defaults() -> dict[str, Any]:
     return SettingsValues().model_dump(mode="json")
 
 
+def pinned_values(values: dict[str, Any]) -> dict[str, Any]:
+    """Fill missing fields without changing any setting pinned by a run."""
+    return {
+        **values,
+        "drawing": {"theme": Drawing().theme, **values.get("drawing", {})},
+        "links": {"langfuse_url": None, **values.get("links", {})},
+    }
+
+
 def stored_values(values: dict[str, Any]) -> dict[str, Any]:
-    """Supply the theme for older versions and runs without rewriting their JSON."""
-    drawing = values.get("drawing", {})
-    if "theme" in drawing:
-        return values
-    return {**values, "drawing": {**drawing, "theme": Drawing().theme}}
+    """Read a project settings version for editing or starting a new run."""
+    result = pinned_values(values)
+    # 702 was the default before the worker matched the site's 736 px chat column.
+    if result["drawing"].get("width") == 702:
+        result["drawing"]["width"] = Drawing().width
+    return result
 
 
 def current(db: Session, project_id: str) -> Optional[VizAgentSettings]:

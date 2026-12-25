@@ -1,8 +1,21 @@
 import { useState } from 'react';
-import { vizPictureUrl } from '@/api/vizAgent';
+import { Focusable } from 'react-aria-components';
+import { useVizChartPage, vizPictureUrl } from '@/api/vizAgent';
 import { Name } from '@/features/performance/components/shared/Name';
-import { Card, CardTitle, EmptyState, InlineNotice, StateTag as Tag } from '@/ui';
-import { askSummary, scoreSummary, stateLabel, times, unanswered } from '../results';
+import { useMeasuredWidth } from '@/features/run-detail/components/charts/Charts';
+import { useProjectContext } from '@/features/shell/ProjectContext';
+import { textDirAttrs } from '@/lib/text';
+import {
+  Card,
+  CardTitle,
+  EmptyState,
+  InlineNotice,
+  SegmentedControl,
+  Skeleton,
+  StateTag as Tag,
+  Tooltip,
+} from '@/ui';
+import { askSummary, defaultChartView, scoreSummary, stateLabel, times, unanswered } from '../results';
 import type { Chart, JudgeItem, JudgeView, Mark, SideDetail } from '../types';
 import { Score, StateTag, ToolTag } from './shared';
 import s from '../viz.module.css';
@@ -239,19 +252,142 @@ function Picture({ chart, showMarks }: { chart: Chart; showMarks: boolean }) {
   );
 }
 
-export function ChartPanel({
-  side,
-  showMarks,
-  judged,
-  prefix,
-  series,
+function SiteDisplay({ chart }: { chart: Chart }) {
+  if (!chart.site_shows) return null;
+  const drawn = chart.site_shows === 'chart' || chart.site_shows === 'map';
+  const differs = drawn !== !!chart.picture;
+  const badge = <Tag tone={differs ? 'warning' : 'neutral'}>Site shows: {chart.site_shows}</Tag>;
+  return differs ? (
+    <Tooltip content="This differs from what was drawn here.">
+      <Focusable>
+        <span>{badge}</span>
+      </Focusable>
+    </Tooltip>
+  ) : (
+    badge
+  );
+}
+
+function LiveChart({
+  page,
+  html,
+  title,
 }: {
+  page: NonNullable<Chart['page']>;
+  html?: string;
+  title: string;
+}) {
+  const [ref, width] = useMeasuredWidth<HTMLDivElement>(page.width);
+  const scale = Math.min(1, width / page.width);
+  return (
+    <div className={c.pictureBlock}>
+      <div
+        ref={ref}
+        className={c.liveFrame}
+        style={{ maxWidth: page.width, aspectRatio: `${page.width} / ${page.height}` }}
+      >
+        {html ? (
+          <iframe
+            sandbox="allow-scripts"
+            srcDoc={html}
+            title={title}
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            width={page.width}
+            height={page.height}
+            style={{ transform: `scale(${scale})` }}
+          />
+        ) : (
+          <Skeleton reserve kind="chart" width="100%" height="100%" label="Loading live chart" />
+        )}
+      </div>
+      <div className={s.muted}>
+        Live chart as drawn by the worker. Verdicts and issue squares use the checked picture.
+      </div>
+    </div>
+  );
+}
+
+type PanelProps = {
   side: SideDetail;
   showMarks: boolean;
   judged: boolean;
   prefix?: string;
   series?: 1 | 2;
-}) {
+};
+
+function ChartCard({ chart, side, showMarks, judged, prefix, series }: PanelProps & { chart: Chart }) {
+  const { slug } = useProjectContext();
+  const [choice, setChoice] = useState(() => defaultChartView(chart));
+  const multiple = side.charts.length > 1;
+  const failed = unanswered(chart);
+  const page = chart.has_page && !failed ? chart.page : null;
+  const query = useVizChartPage(slug, chart, !!page && choice === 'live');
+  const unavailable = choice === 'live' && query.isError;
+  const live = choice === 'live' && !unavailable;
+  return (
+    <Card flush className={c.chart}>
+      <div className={c.chartHeader}>
+        <div className={s.row}>
+          {prefix && <strong>{prefix}</strong>}
+          <ToolTag tool={side.tool} series={series} />
+          {multiple && <strong>Ask {chart.ask}</strong>}
+          {chart.type?.label}
+          <SiteDisplay chart={chart} />
+        </div>
+        {failed ? (
+          <StateTag state={chart.state} />
+        ) : (
+          <span className={c.score}>
+            Score <Score score={chart.score} />
+          </span>
+        )}
+        {chart.site_note && (
+          <div className={s.muted} {...textDirAttrs(chart.site_note)}>
+            {chart.site_note}
+          </div>
+        )}
+        {page && (
+          <div className={s.row}>
+            <SegmentedControl
+              label={`Chart view for ${side.tool.label}`}
+              value={live ? 'live' : 'picture'}
+              options={[
+                { value: 'live', label: 'Live' },
+                { value: 'picture', label: 'Checked picture' },
+              ]}
+              onChange={(value) => {
+                setChoice(value);
+                if (value === 'live' && query.isError) void query.refetch();
+              }}
+            />
+          </div>
+        )}
+        {page && unavailable && (
+          <div className={s.muted} role="status">
+            The live chart could not be loaded. The checked picture is still available.
+          </div>
+        )}
+      </div>
+      {failed ? (
+        <div className={c.pictureBlock} dir="auto">
+          {chart.failure}
+        </div>
+      ) : (
+        <>
+          {page && live ? (
+            <LiveChart page={page} html={query.data} title={chart.title || `Chart for ask ${chart.ask}`} />
+          ) : (
+            <Picture key={chart.picture?.url ?? chart.id} chart={chart} showMarks={showMarks} />
+          )}
+          <ChartReport chart={chart} judged={judged} />
+        </>
+      )}
+    </Card>
+  );
+}
+
+export function ChartPanel({ side, showMarks, judged, prefix, series }: PanelProps) {
   const [selected, setSelected] = useState<number | null>(null);
   const chart = side.charts.find((item) => item.ask === selected) ?? side.charts[0];
   if (!chart)
@@ -264,7 +400,6 @@ export function ChartPanel({
       </div>
     );
   const multiple = side.charts.length > 1;
-  const failed = unanswered(chart);
   return (
     <div className={c.panel}>
       {multiple && (
@@ -302,33 +437,15 @@ export function ChartPanel({
           </div>
         </>
       )}
-      <Card flush className={c.chart}>
-        <div className={c.chartHeader}>
-          <div className={s.row}>
-            {prefix && <strong>{prefix}</strong>}
-            <ToolTag tool={side.tool} series={series} />
-            {multiple && <strong>Ask {chart.ask}</strong>}
-            {chart.type?.label}
-          </div>
-          {failed ? (
-            <StateTag state={chart.state} />
-          ) : (
-            <span className={c.score}>
-              Score <Score score={chart.score} />
-            </span>
-          )}
-        </div>
-        {failed ? (
-          <div className={c.pictureBlock} dir="auto">
-            {chart.failure}
-          </div>
-        ) : (
-          <>
-            <Picture key={chart.picture?.url ?? chart.id} chart={chart} showMarks={showMarks} />
-            <ChartReport chart={chart} judged={judged} />
-          </>
-        )}
-      </Card>
+      <ChartCard
+        key={`${chart.id}:${chart.page_version ?? ''}`}
+        chart={chart}
+        side={side}
+        showMarks={showMarks}
+        judged={judged}
+        prefix={prefix}
+        series={series}
+      />
     </div>
   );
 }

@@ -24,6 +24,7 @@ from qym_platform.services import performance_redaction, performance_targets
 from qym_platform.services import viz_agent_results as results
 from qym_platform.services import viz_agent_verdicts as rules
 from qym_platform.services.performance_views import Access
+from qym_platform.services.viz_agent_settings import http_url
 
 MAX_PICTURE_BYTES = 40 * 1024 * 1024
 _SCRIPT = """
@@ -295,6 +296,11 @@ class _Report:
             ("Ended", run.finished_at), ("Duration", _duration(run)),
         ])
         notes = ""
+        versions = dict.fromkeys(
+            f"chart code {v['renderer']}, theme {v['theme']}" for v in d["drawn_with"]
+        )
+        if versions:
+            notes += f'<p>Drawn with {self.text(" · ".join(versions))}</p>'
         if d["status_reason"]:
             notes += f'<p dir="auto">{self.text(d["status_reason"].replace("_", " "))}</p>'
         if d["error"]:
@@ -466,6 +472,12 @@ class _Report:
             yield f'<p class="meta" dir="auto">{others}</p>'
         else:
             yield f'<p>{tag} <bdi dir="auto">{summary}</bdi></p>'
+        for chart in charts:
+            if chart["site_shows"] or chart["site_note"]:
+                ask = f"Ask {chart['ask']} · " if len(charts) > 1 else ""
+                site = f"Site shows: {chart['site_shows']}" if chart["site_shows"] else ""
+                note = " · ".join(filter(None, [site, chart["site_note"]]))
+                yield f'<p class="meta" dir="auto">{ask}{self.text(note)}</p>'
         yield self._picture(main)
         yield self._notes(main, side)
         for chart in charts:
@@ -480,6 +492,24 @@ class _Report:
                     )
         yield "</div>"
 
+    def _links(self, details: list[dict]) -> Iterator[str]:
+        asks: dict[int, dict[str, str]] = defaultdict(dict)
+        for detail in details:
+            for chart in detail["charts"]:
+                for key, label in (("chat_url", "Open in Insightor"), ("trace_url", "Open in Langfuse")):
+                    if not chart[key]:
+                        continue
+                    try:
+                        href = self.text(http_url(chart[key]))
+                    except ValueError:
+                        continue
+                    asks[chart["ask"]][label] = (
+                        f'<a href="{href}" target="_blank" rel="noopener noreferrer">{label}</a>'
+                    )
+        for ask, links in sorted(asks.items()):
+            prefix = f"Ask {ask} · " if self.run.asks > 1 else ""
+            yield f'<p>{prefix}{" · ".join(links.values())}</p>'
+
     def _question(self, n: int, q: results.Question) -> Iterator[str]:
         labels = self.questions.labels
         meta = q.metadata(labels)
@@ -489,11 +519,13 @@ class _Report:
             f'<article><h3><span dir="ltr">{self.text(n)}.</span>'
             f'<bdi dir="auto">{self.text(q.question)}</bdi></h3>'
             f'<div class="row"><span>Chart asked for: <bdi dir="auto">{self.text(asked)}</bdi></span>'
-            f'{self._tag(key, self.labels[key])}</div><div class="tools">'
+            f'{self._tag(key, self.labels[key])}</div>'
         )
         details = results.question_sides(
             self.db, self.project.slug, [self.run] * len(q.sides), q, labels,
         )
+        yield from self._links(details)
+        yield '<div class="tools">'
         for side, detail in zip(q.sides, details):
             yield from self._tool(side, detail)
         people = q.votes

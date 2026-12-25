@@ -247,12 +247,12 @@ A component that tries to write anywhere else now fails loudly
 
 ## Migrations and large tables
 
-The combined migration chain has one head, `0109`, following `0050` through
+The combined migration chain has one head, `0110`, following `0050` through
 `0051`–`0085`. Migrations run before API readiness. Large storage rewrites and index
 builds are deferred to maintenance jobs. Migration `0057` also backfills existing
 pass approvals in bounded batches within its migration transaction; measure its
 startup time on a populated copy before setting deployment readiness deadlines.
-Migrations `0058`–`0084`, `0086`–`0097`, `0099`, `0100` and `0102`–`0109` are quick DDL or small job/queue inserts.
+Migrations `0058`–`0084`, `0086`–`0097`, `0099`, `0100` and `0102`–`0110` are quick DDL or small job/queue inserts.
 `0098` builds one partial index on `dashboard_change_events`; when that table is over
 256 MB it queues the build (`create_deferred_indexes`, CONCURRENTLY) instead.
 `0101` builds two covering indexes (`run_item_pass_scores`, and `spans` on every partition);
@@ -307,6 +307,7 @@ replica and worker.
 | 0070 | — (one job insert) | `build_runs_search_index` — **queued, runs by itself**: runs `CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA public`, then builds `ix_dashboard_run_dimensions_search_trgm` (the Runs search box) CONCURRENTLY. Without the privilege to create the extension it logs "runs search index skipped" and finishes; the search stays correct, only unindexed. Safe to start again: it rebuilds the index |
 | 0108 | Nine empty performance tables: `performance_runners`, `performance_targets`, `performance_target_tokens`, `performance_runs`, `performance_questions`, `performance_dashboard_steps`, `performance_log_lines`, `performance_reports`, `performance_events` (questions, dashboard steps, log lines and the report go with their run, tokens with their target, events with their runner, by `ON DELETE CASCADE`; partial unique indexes allow one queued or active run per runner and per target, and one name and one address per project among targets that are not archived) | None. Quick DDL, nothing to backfill |
 | 0109 | Six empty tables for Viz agent workers, settings, runs, charts, pictures and reviews. A partial unique index allows one active run per project. | None. Quick DDL, nothing to backfill |
+| 0110 | Viz agent chart links, site display and renderer details, plus empty tables for live pages and shared templates. | None. Quick DDL, nothing to backfill |
 | 0107 | `factory_rules.bridge_to_groups` (the groups a bridge rule opens, JSON list) | Data: the `bridge` rows of `factory_rule_links` are deleted and bridge rules become plain rules (name their groups again, or run the analysis). Small table, quick |
 | 0106 | `bookmark_groups` (a user's named folder of bookmarks in a project, pinned or not) and `run_bookmarks.group_id`; `run_bookmarks.pinned` / `pinned_at` dropped | Data: one `General` group per author and project is created and every existing bookmark filed in it (a pinned bookmark pins that group). Small tables, quick |
 | 0105 | Six empty data factory tables: `data_factories`, `factory_grants`, `factory_rule_categories`, `factory_rules`, `factory_rule_links`, `factory_jobs` (rows go with their factory, a factory with its dataset, by `ON DELETE CASCADE`) | None. Quick DDL, nothing to backfill. The factory worker loop (`services/data_factory.py`) starts with the API in `all` mode and with the workers service in split mode |
@@ -476,7 +477,7 @@ WHERE k.revoked_at IS NULL AND (p.is_active IS NOT TRUE OR (m.id IS NULL AND u.r
 ### Deploy and run maintenance
 
 1. Deploy the new API with the default `QYM_ROLE=all`. Wait for migration head
-   `0109` and a healthy API. The API process then runs every queued job itself.
+   `0110` and a healthy API. The API process then runs every queued job itself.
    Do not restart the API while a job runs; the job resumes, but each restart
    costs time. Optional split layout: set `QYM_ROLE=api` on the API and start
    one worker with the same image and configuration, `QYM_ROLE=worker`, and
@@ -700,7 +701,7 @@ Use this layout to keep long maintenance jobs away from API rollouts and probes,
 or to run several API replicas with one background process. Same image as the
 API; only the command and two variables differ. One replica. Inherit maintenance
 mode and retention settings from the same configuration as the API. Start this
-deployment only after the API has migrated to `0109`.
+deployment only after the API has migrated to `0110`.
 
 ```yaml
 apiVersion: apps/v1
