@@ -11,10 +11,10 @@ export function Name({ text }: { text: string }) {
   );
 }
 
-export function Person(props: ComponentProps<typeof UserName>) {
+export function Person({ id, ...props }: ComponentProps<typeof UserName>) {
   return (
     <span className={styles.person} title={props.name ?? undefined}>
-      <UserName {...props} className={styles.personValue} />
+      <UserName id={id} {...props} className={styles.personValue} />
     </span>
   );
 }

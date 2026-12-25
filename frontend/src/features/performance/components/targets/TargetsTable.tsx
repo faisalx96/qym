@@ -8,7 +8,7 @@ import { Link } from 'react-router-dom';
 import type { PerformanceTarget } from '@/api/performance';
 import { performanceRunPath } from '@/app/routes';
 import { formatTableDate } from '@/lib/dates';
-import { DataTable, OnOffFlag, Skeleton, type Column, type RowAction } from '@/ui';
+import { DataTable, Disclosure, OnOffFlag, Skeleton, type Column, type RowAction } from '@/ui';
 import { count, span } from '../../lib/format';
 import { SignInTag } from '../new/parts';
 import { RunStatus, TargetEnvironment } from '../shared';
@@ -85,8 +85,7 @@ function Details({ target, slug, compact }: { target: Target; slug: string; comp
   const settings = isPlatformTarget(target) ? null : target.settings;
   const token = target.tokens.find((t) => t.name === 'refresh_token' || t.name === 'session_cookie');
   return (
-    <details className={styles.details}>
-      <summary>Details</summary>
+    <Disclosure className={styles.metadata} title="Details">
       <div className={styles.lines}>
         {compact ? (
           <>
@@ -123,7 +122,7 @@ function Details({ target, slug, compact }: { target: Target; slug: string; comp
         ) : null}
         {target.archived_at ? <span>Archived {formatTableDate(target.archived_at)}</span> : null}
       </div>
-    </details>
+    </Disclosure>
   );
 }
 

@@ -76,15 +76,8 @@
   max-inline-size: 100%;
 }
 
-.details {
+.metadata [data-part='disclosure-content'] {
+  padding-block: var(--space-xs) 0;
   color: var(--text-muted);
   font-size: var(--font-sm);
-}
-
-.details summary {
-  cursor: pointer;
-}
-
-.details[open] summary {
-  margin-block-end: var(--space-xs);
 }
